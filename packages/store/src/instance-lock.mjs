@@ -1,11 +1,17 @@
 // Single-instance lock: one exclusive-create file holding { pid, hostname, started_at, port }.
-// A lock whose process is gone (or, from another host, older than 24 h) is taken over.
+// A lock whose process is gone (or, from another host, older than 24 h) is taken over. "Gone" includes a pid the OS has since given to a process
+// that started after the lock was written (pid reuse).
+import { execFile } from 'node:child_process';
 import { readFileSync, unlinkSync } from 'node:fs';
 import { open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import os from 'node:os';
+import { promisify } from 'node:util';
 
+const execFileP = promisify(execFile);
 const STALE_OTHER_HOST_MS = 24 * 60 * 60 * 1000;
 const STALE_UNREADABLE_MS = 60 * 1000;
+/** A process that started more than this after the lock's `started_at` is not its holder (covers clock rounding and small clock steps). */
+const PID_START_SLACK_MS = 2000;
 
 /** @param {number} pid */
 function pidAlive(pid) {
@@ -16,6 +22,55 @@ function pidAlive(pid) {
   } catch (e) {
     return /** @type {any} */ (e)?.code === 'EPERM';
   }
+}
+
+/**
+ * When the OS says process `pid` started (ms since epoch), or null when that cannot be found out.
+ * Only asked about a pid that is alive and named by a lock, so the cost (a child process on Windows and macOS) is paid rarely.
+ * @param {number} pid
+ * @returns {Promise<number | null>}
+ */
+async function processStartMs(pid) {
+  try {
+    if (process.platform === 'linux') {
+      const stat = await readFile(`/proc/${pid}/stat`, 'utf8');
+      const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' '); // fields[0] is field 3 (state); starttime is field 22
+      const ticks = Number(fields[19]);
+      const btime = Number(/^btime (\d+)$/m.exec(await readFile('/proc/stat', 'utf8'))?.[1]);
+      // CLK_TCK is 100 on every Linux Node supports; btime is whole seconds, so this can only come out early (the safe side).
+      return Number.isFinite(ticks) && Number.isFinite(btime) ? btime * 1000 + Math.floor((ticks * 1000) / 100) : null;
+    }
+    if (process.platform === 'win32') {
+      const { stdout } = await execFileP(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', `[DateTimeOffset]::new((Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`],
+        { timeout: 15000, windowsHide: true },
+      );
+      const ms = Number(stdout.trim());
+      return Number.isFinite(ms) && ms > 0 ? ms : null;
+    }
+    const { stdout } = await execFileP('ps', ['-o', 'lstart=', '-p', String(pid)], { timeout: 15000, env: { ...process.env, LC_ALL: 'C' } });
+    const ms = Date.parse(stdout.trim()); // whole seconds, truncated: can only come out early (the safe side)
+    return Number.isFinite(ms) ? ms : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Is the lock's holder still running? A live pid is not enough: the OS reuses pids, so a stale lock's pid can belong to an unrelated process.
+ * The holder wrote `started_at` after it started, so a process that started later than that (plus clock slack) cannot be it.
+ * Anything we cannot prove counts as alive: the lock is respected.
+ * @param {{ pid?: unknown, started_at?: unknown }} info
+ */
+async function holderAlive(info) {
+  const pid = Number(info.pid);
+  if (!pidAlive(pid)) return false;
+  const lockedAt = Date.parse(String(info.started_at));
+  if (!Number.isFinite(lockedAt)) return true;
+  const born = await processStartMs(pid);
+  if (born === null) return true;
+  return born <= lockedAt + PID_START_SLACK_MS;
 }
 
 /** @param {string} file @returns {Promise<{ text: string, info: any } | null>} null = file absent */
@@ -39,7 +94,7 @@ async function readLock(file) {
 async function takeoverReason(file, held) {
   if (held.info) {
     const info = held.info;
-    if (info.hostname === os.hostname()) return pidAlive(info.pid) ? null : 'holder process is gone';
+    if (info.hostname === os.hostname()) return (await holderAlive(info)) ? null : 'holder process is gone';
     const started = Date.parse(info.started_at);
     return Number.isFinite(started) && Date.now() - started > STALE_OTHER_HOST_MS ? 'lock from another host is older than 24 hours' : null;
   }
