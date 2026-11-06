@@ -77,14 +77,19 @@ test('2. backup, restore into an empty folder: byte-identical, validates, opens 
 
   const out = await fs.mkdtemp(path.join((await import('node:os')).tmpdir(), 'sf-large-bk-'));
   const zip = path.join(out, 'backup.zip');
+  // Backup and restore fsync every file. On Windows one fsync can stall for seconds while another process loads the disk: restore,
+  // normally ~2 s, was measured at 8-22 s during such stalls, so the default 30 s CLI cap killed it. Neither has a time budget in the
+  // contract (the times are reported, not asserted), so they get a 120 s cap; a kill still fails the test and says so.
+  const cli = { timeoutMs: 120000 };
+  const ran = (x) => `exit ${x.code} signal ${x.signal}: ${x.output}`;
   let t = Date.now();
-  const b = await runCli(['backup', '--library', root, '--book', 'large-book', '--out', zip, '--provenance']);
-  assert.equal(b.code, 0, b.output);
+  const b = await runCli(['backup', '--library', root, '--book', 'large-book', '--out', zip, '--provenance'], cli);
+  assert.equal(b.code, 0, ran(b));
   reportTime('2 backup', Date.now() - t);
   const target = path.join(out, 'restored');
   t = Date.now();
-  const r = await runCli(['restore', '--from', zip, '--to', target]);
-  assert.equal(r.code, 0, r.output);
+  const r = await runCli(['restore', '--from', zip, '--to', target], cli);
+  assert.equal(r.code, 0, ran(r));
   reportTime('2 restore', Date.now() - t);
 
   const a = await readTree(root);
@@ -180,6 +185,7 @@ test('4. 50 scene files rewritten outside the app within 2 s are reconciled with
     await fs.writeFile(file, `${text}${marker} ${i}.\n`);
   });
   const writeMs = Date.now() - t0;
+  reportTime('4 the 50 outside writes', writeMs, 2000);
   assert.ok(writeMs <= 2000, `the 50 writes took ${writeMs} ms (must be within 2 s)`);
 
   const words = async () => new Map((await getJson(app, `/api/books/${bookId}`)).acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes)).map((s) => [s.id, s.word_count]));

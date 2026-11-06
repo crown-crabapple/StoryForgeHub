@@ -77,10 +77,10 @@ export async function startServer(libraryRoot, extra = []) {
   return proc;
 }
 
-/** Run a one-shot CLI command to completion (30 s cap). */
-export async function runCli(args) {
+/** Run a one-shot CLI command to completion (30 s cap by default; a killed command comes back with `code: null` and the `signal`). */
+export async function runCli(args, { timeoutMs = 30000 } = {}) {
   const proc = spawnMain(args);
-  const timer = setTimeout(() => proc.child.kill(), 30000);
+  const timer = setTimeout(() => proc.child.kill(), timeoutMs);
   const r = await proc.exited;
   clearTimeout(timer);
   const out = { code: r.code, signal: r.signal, stdout: proc.stdout(), stderr: proc.stderr(), output: proc.output() };
