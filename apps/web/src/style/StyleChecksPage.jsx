@@ -1,6 +1,7 @@
 // The Style checks page (M13-J03 section 9), presentational: the off state, the scope picker, Run, progress with Cancel, the results grouped by rule or chapter, the Dismissed list
 // and the No longer matching list. The view (StyleChecksView.jsx) owns the data and the requests. Advice only: nothing here changes text except a replacement the author presses.
 import { Link } from '../router.jsx';
+import { bookSettingsHref } from '../routes.js';
 import { ResultCard } from './ResultCard.jsx';
 import { groupFindings, plural, progressText, ruleLabel, styleHref } from './model.js';
 
@@ -94,7 +95,7 @@ export function StyleChecksPage({
       <main id="main" tabIndex={-1} className="page st-page">
         <h1>Style checks</h1>
         <p>
-          Style checks are off for this book. Turn them on in <Link to="/settings">Settings</Link>.
+          Style checks are off for this book. Turn them on in <Link to={bookSettingsHref(bookId, 'checks')}>Book settings</Link>.
         </p>
       </main>
     );

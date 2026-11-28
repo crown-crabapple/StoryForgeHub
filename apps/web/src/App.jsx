@@ -16,6 +16,7 @@ import { InteriorView } from './interior/InteriorView.jsx';
 import { TimerProvider } from './writing/TimerProvider.jsx';
 import { useApi } from './api.js';
 import { SettingsView } from './ai/SettingsView.jsx';
+import { BookSettingsView } from './prefs/BookSettingsView.jsx';
 import { RoutedPrefsProvider, usePrefs } from './prefs/PrefsContext.jsx';
 import { parseRoute, redirectFor, tabModule, tabVisible } from './routes.js';
 import { ShortcutsProvider } from './shortcuts/ShortcutsContext.jsx';
@@ -92,9 +93,13 @@ function Routes() {
   let bookId = null;
   let tab = 'manuscript';
   if (route.name === 'library') view = <LibraryView />;
-  else if (route.name === 'settings') view = <SettingsView />;
+  else if (route.name === 'settings') view = <SettingsView section={route.section} />;
   else if (route.name === 'members') view = <MembersView />;
-  else if (route.name === 'book') {
+  else if (route.name === 'bookSettings') {
+    bookId = route.bookId;
+    tab = 'settings';
+    view = <BookSettingsView key={route.bookId} bookId={route.bookId} section={route.section} books={books ?? null} />;
+  } else if (route.name === 'book') {
     bookId = route.bookId;
     view = <BookView bookId={route.bookId} sceneId={route.sceneId} file={route.file} />;
   } else if (route.name === 'interior') {
@@ -112,7 +117,7 @@ function Routes() {
         <main id="main" tabIndex={-1} className="page">
           <h1>This feature is turned off</h1>
           <p>
-            The {gate} module is off for this profile or this project. Turn it on in <Link to="/settings">Settings</Link> (a project that requires it off must be changed in library.md or book.md).
+            The {gate} module is off for this profile or this project. Turn it on under Features in <Link to="/settings">Settings</Link> (a project that requires it off must be changed in library.md or book.md).
           </p>
         </main>
       );

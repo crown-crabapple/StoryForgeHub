@@ -6,6 +6,7 @@ import { AiActivityView, actorName, whenText } from '../insights/AiActivityPanel
 import { Link } from '../router.jsx';
 import { STEP_LABEL, STEP_LEVEL, levelAllows } from './pipeline.js';
 import { workspaceHref } from './model.js';
+import { bookSettingsHref } from '../routes.js';
 
 const CheckIcon = () => (
   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -38,7 +39,6 @@ export function PipelineRail({ bookId, title, levelLabel, steps, active, progres
   const nav = useRef(/** @type {HTMLElement | null} */ (null));
   // on a phone the steps are a sideways row: keep the open one in view (only the row scrolls, never the page)
   useCurrentInView(nav, active);
-  let stage = '';
   return (
     <aside className="ws-pipeline" aria-label="AI pipeline">
       <div className="ws-pipeline-head">
@@ -60,8 +60,7 @@ export function PipelineRail({ bookId, title, levelLabel, steps, active, progres
       <nav aria-label="AI Workspace sections" className="ws-steps" ref={nav}>
         <ol>
           {steps.map((s, i) => {
-            const head = s.stage !== stage;
-            stage = s.stage;
+            const head = i === 0 || s.stage !== steps[i - 1].stage;
             return (
               <li key={s.key} className="ws-step-item" data-last={i === steps.length - 1 ? 'true' : 'false'}>
                 {head && <p className="ws-stage">{s.stage}</p>}
@@ -146,9 +145,9 @@ export function CompanionTabs({ label, tabs }) {
 /**
  * The workshop column: the AI workshop when the book has an AI provider, else what to do to get one. The AI connections (Claude Desktop, the connector) work
  * through the book itself, so their work shows up in the steps and in AI activity, not here.
- * @param {{ panel?: import('react').ReactNode, aiOn?: boolean }} props `panel`: the workshop, null when there is no provider
+ * @param {{ panel?: import('react').ReactNode, aiOn?: boolean, bookId?: string }} props `panel`: the workshop, null when there is no provider
  */
-export function WorkshopPane({ panel = null, aiOn = true }) {
+export function WorkshopPane({ panel = null, aiOn = true, bookId = '' }) {
   return (
     <section className="ws-chat" aria-label="AI workshop">
       {panel ?? (
@@ -162,7 +161,7 @@ export function WorkshopPane({ panel = null, aiOn = true }) {
           <p className="muted">AI connections such as Claude Desktop work on the book directly; what they change shows in the steps and under AI activity.</p>
           {aiOn && (
             <p>
-              <Link to="/settings" className="btn">
+              <Link to={bookId ? bookSettingsHref(bookId, 'ai') : '/settings/ai'} className="btn">
                 Set up an AI provider
               </Link>
             </p>

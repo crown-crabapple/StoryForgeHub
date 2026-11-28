@@ -102,10 +102,10 @@ function AccessPanel({ member, books, busy, onSave, onCancel }) {
  *   members: any[], invites: any[], shares: any[], settings: { ai_for_members: boolean }, books: { id: string, title: string }[], currentUserId?: string | null,
  *   link?: { kind: string, url: string } | null, error?: string | null, busy?: boolean,
  *   onRole: (user: string, role: string) => void, onBooks: (user: string, books: Record<string, string> | null) => void, onRemove: (user: string) => void, onInvite: (p: { role: string, days: number, books?: Record<string, string> }) => void, onRevokeInvite: (id: string) => void,
- *   onShare: (p: { book: string, scope: string, days: number }) => void, onRevokeShare: (id: string) => void, onAi: (on: boolean) => void, onDismissLink: () => void,
+ *   onShare: (p: { book: string, scope: string, days: number }) => void, onRevokeShare: (id: string) => void, onAi: (on: boolean) => void, onDismissLink: () => void, nav?: import('react').ReactNode,
  * }} props
  */
-export function MembersPage({ members, invites, shares, settings, books, currentUserId = null, link = null, error = null, busy = false, onRole, onBooks, onRemove, onInvite, onRevokeInvite, onShare, onRevokeShare, onAi, onDismissLink }) {
+export function MembersPage({ members, invites, shares, settings, books, currentUserId = null, link = null, error = null, busy = false, onRole, onBooks, onRemove, onInvite, onRevokeInvite, onShare, onRevokeShare, onAi, onDismissLink, nav = null }) {
   const [inviteRole, setInviteRole] = useState('editor');
   const [inviteDays, setInviteDays] = useState('7');
   const [inviteAll, setInviteAll] = useState(true);
@@ -125,6 +125,7 @@ export function MembersPage({ members, invites, shares, settings, books, current
   return (
     <main id="main" tabIndex={-1} className="page members-page">
       <h1>Members and sharing</h1>
+      {nav}
       {error && (
         <p role="alert" className="banner banner-danger">
           {error}

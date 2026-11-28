@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SettingsNav } from '../ai/SettingsView.jsx';
 import { deleteJson, postJson, putJson } from '../api.js';
 import { Link } from '../router.jsx';
 import { MembersPage } from './MembersPage.jsx';
@@ -63,6 +64,7 @@ export function MembersView() {
     return (
       <main id="main" tabIndex={-1} className="page">
         <h1>Members and sharing</h1>
+        <SettingsNav section="members" />
         <p>Only the owner can manage members and sharing.</p>
         <p>
           <Link to="/">Back to the library</Link>
@@ -74,6 +76,7 @@ export function MembersView() {
     return (
       <main id="main" tabIndex={-1} className="page">
         <h1>Members and sharing</h1>
+        <SettingsNav section="members" />
         {error || reloadError ? (
           <p role="alert" className="banner banner-danger">
             {error ?? 'Could not load the members. Try again in a moment.'}
@@ -86,6 +89,7 @@ export function MembersView() {
   }
   return (
     <MembersPage
+      nav={<SettingsNav section="members" />}
       {...state}
       currentUserId={user?.id}
       link={link}

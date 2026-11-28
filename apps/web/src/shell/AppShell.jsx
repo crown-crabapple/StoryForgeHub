@@ -1,6 +1,9 @@
 import { BookActions } from '../export/BookActions.jsx';
+import { Link } from '../router.jsx';
+import { bookSettingsHref } from '../routes.js';
 import { OfflineQueueBar } from '../shared/OfflineQueueBar.jsx';
 import { useFocus } from '../writing/FocusContext.jsx';
+import { GearIcon } from './icons.jsx';
 import { MoreNav } from './MoreNav.jsx';
 import { ProjectNav } from './ProjectNav.jsx';
 import { SkipLink } from './SkipLink.jsx';
@@ -24,7 +27,12 @@ export function AppShell({ books, bookId, tab = 'manuscript', banner = null, chi
         <div className="book-bar">
           <ProjectNav bookId={bookId} active={tab} />
           <MoreNav bookId={bookId} active={tab} />
-          {current && <BookActions bookId={current.id} slug={current.slug ?? null} title={current.title ?? null} menu />}
+          <div className="book-bar-end">
+            <Link to={bookSettingsHref(bookId)} className="book-settings-link" aria-label="Book settings" title="Book settings" aria-current={tab === 'settings' ? 'page' : undefined}>
+              <GearIcon width={16} height={16} />
+            </Link>
+            {current && <BookActions bookId={current.id} slug={current.slug ?? null} title={current.title ?? null} menu />}
+          </div>
         </div>
       )}
       <OfflineQueueBar />

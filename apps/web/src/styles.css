@@ -6854,3 +6854,104 @@ kbd {
 .continue-cover .cover-pen {
   display: none;
 }
+
+/* ---------- settings: tabs (Settings and a book's own settings) ---------- */
+
+.settings-lede {
+  margin: calc(-1 * var(--s3)) 0 var(--s4);
+  max-width: var(--measure);
+}
+.settings-tabs {
+  margin: 0 0 var(--s5);
+  border-bottom: 1px solid var(--divider);
+}
+.settings-tabs ul {
+  display: flex;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.settings-tabs li {
+  flex: none;
+}
+.settings-tab {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--text-3);
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+}
+.settings-tab:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+.settings-tab[aria-current='page'] {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.settings-tab:focus-visible {
+  outline-offset: -2px;
+}
+.settings-body > .pref-section:first-child,
+.settings-body > section:first-child {
+  margin-top: 0;
+}
+.settings-book-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-book-links li {
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--divider);
+}
+.book-bar .book-bar-end {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-left: auto;
+}
+.book-bar .book-bar-end .book-actions {
+  margin-left: 0;
+}
+/* on a book's own settings page the book is named once, in the lede: its name above each check group is for screen readers only */
+.book-settings-body .gr-settings-book > h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.book-bar .book-settings-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  color: var(--text-3);
+  font-size: var(--fs-13);
+  border-radius: 6px;
+}
+.book-bar .book-settings-link:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+.book-bar .book-settings-link[aria-current='page'] {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--surface-2);
+}
+@media (max-width: 640px) {
+  .settings-tabs {
+    margin-left: calc(-1 * var(--s5));
+    margin-right: calc(-1 * var(--s5));
+    padding: 0 var(--s3);
+  }
+}

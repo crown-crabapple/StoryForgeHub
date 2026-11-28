@@ -6,6 +6,7 @@ import { postJson, useApi } from '../api.js';
 import { useEditorBridge } from '../editor/bridge.jsx';
 import { mergeFindings } from '../findings/merge.js';
 import { Link } from '../router.jsx';
+import { bookSettingsHref } from '../routes.js';
 import { InspectorSection } from '../shell/InspectorSection.jsx';
 import { openHref, ruleLabel } from '../style/model.js';
 
@@ -207,7 +208,7 @@ export function GrammarPanelView({ snapshot, style = undefined, bookId = '', cod
         {styleShown && <h3 className="st-group-title">Grammar</h3>}
         {off ? (
           <p className="muted">
-            {grammarStatus(snapshot)} Turn them on in <Link to="/settings">Settings</Link>.
+            {grammarStatus(snapshot)} Turn them on in <Link to={bookId ? bookSettingsHref(bookId, 'checks') : '/settings'}>Book settings</Link>.
           </p>
         ) : (
           <>
@@ -240,7 +241,7 @@ export function GrammarPanelView({ snapshot, style = undefined, bookId = '', cod
           <h3 className="st-group-title">Style</h3>
           {styleOff ? (
             <p className="muted">
-              {styleStatus(style)} Turn them on in <Link to="/settings">Settings</Link>.
+              {styleStatus(style)} Turn them on in <Link to={bookId ? bookSettingsHref(bookId, 'checks') : '/settings'}>Book settings</Link>.
             </p>
           ) : (
             <>

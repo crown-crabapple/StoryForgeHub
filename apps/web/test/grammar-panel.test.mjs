@@ -45,8 +45,9 @@ describe('the Grammar rail panel', () => {
   test('off: says so with a link to Settings, and no Check scene button', () => {
     for (const s of [null, snap({ state: 'disabled', checkedAt: null })]) {
       const out = view(s);
-      assert.match(text(out), /Grammar checks are off for this book\. Turn them on in Settings ./);
-      assert.match(out, /href="\/settings"/);
+      assert.match(text(out), /Grammar checks are off for this book\. Turn them on in Book settings ./);
+      assert.match(out, /href="\/settings"/, 'with no book id, the link falls back to Settings');
+      assert.match(view(s, { bookId: 'book_1' }), /href="\/books\/book_1\/settings\/checks"/);
       assert.doesNotMatch(out, /Check scene/);
       assert.doesNotMatch(text(out), /No suggestions/);
     }
@@ -156,12 +157,11 @@ describe('Settings -> Grammar checks', () => {
     assert.match(t, /loaded only when checks are on/);
   });
 
-  test('is mounted in Settings outside the owner-only block', () => {
-    const src = readFileSync(new URL('../src/ai/SettingsView.jsx', import.meta.url), 'utf8');
-    const at = src.indexOf('<GrammarSettings />');
-    assert.ok(at > src.indexOf('<AiLevelSettings />'));
-    const ownerBlock = src.slice(src.indexOf("{(mode !== 'shared' || user?.role === 'owner') && ("), src.indexOf('<GrammarSettings />'));
-    assert.match(ownerBlock, /<\/>\s*\)\}\s*$/, 'the owner-only block is closed before the grammar section');
+  test('is mounted on the book\'s settings page (Grammar and style), for everyone, not only the owner', () => {
+    const src = readFileSync(new URL('../src/prefs/BookSettingsView.jsx', import.meta.url), 'utf8');
+    const checks = src.slice(src.indexOf("if (section === 'checks')"), src.indexOf("else if (section === 'ai')"));
+    assert.match(checks, /<GrammarSettings bookId=\{bookId\} \/>/);
+    assert.doesNotMatch(checks, /admin/);
   });
 });
 

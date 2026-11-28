@@ -63,7 +63,7 @@ export function ValidationPanel({ phase, job = null, bookId, cancelling = false,
       {reason && <p className={result.outcome === 'error' ? 'field-error' : 'secondary'}>{reason}</p>}
       {result?.outcome === 'unavailable' && (
         <p>
-          Set it up in <Link to="/settings">Settings</Link>.
+          Set it up in <Link to="/settings/export">Settings, Export tools</Link>.
         </p>
       )}
       <p className="secondary validation-limits">{LIMITS_SENTENCE}</p>

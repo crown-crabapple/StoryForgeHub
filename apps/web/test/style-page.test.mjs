@@ -65,10 +65,10 @@ const render = (props) => html(h(page.StyleChecksPage, { bookId: BOOK, enabled: 
 const links = (markup) => [...markup.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
 
 describe('the Style checks page', () => {
-  test('off: says so with a link to Settings and offers no Run', () => {
+  test('off: says so with a link to the book\'s settings and offers no Run', () => {
     const out = render({ enabled: false });
-    assert.match(text(out), /Style checks are off for this book\. Turn them on in Settings \./);
-    assert.match(out, /href="\/settings"/);
+    assert.match(text(out), /Style checks are off for this book\. Turn them on in Book settings \./);
+    assert.ok(links(out).includes(`/books/${BOOK}/settings/checks`));
     assert.doesNotMatch(out, />Run</);
   });
 
@@ -279,7 +279,7 @@ describe('the Checks panel with both groups', () => {
   test('style off (null or disabled): says so with a link to Settings; grammar off with style on still has Check scene', () => {
     for (const s of [null, snap({ state: 'disabled', checkedAt: null })]) {
       const out = view(snap(), s);
-      assert.match(text(out), /Style checks are off for this book\. Turn them on in Settings \./);
+      assert.match(text(out), /Style checks are off for this book\. Turn them on in Book settings \./);
     }
     const out = view(null, snap());
     assert.match(text(out), /Grammar checks are off for this book/);
@@ -366,10 +366,10 @@ describe('Settings -> Style checks', () => {
     assert.match(settings.newTerm('grey', 'gray', false, 500), /up to 500 pairs/);
   });
 
-  test('is mounted next to the Grammar checks section', () => {
-    const src = readFileSync(new URL('../src/ai/SettingsView.jsx', import.meta.url), 'utf8');
-    assert.ok(src.indexOf('<StyleSettings />') > src.indexOf('<GrammarSettings />'));
-    assert.ok(src.indexOf('<StyleSettings />') < src.indexOf('<section aria-labelledby="ai-setup-heading">'));
+  test('is mounted on the book\'s settings page, next to the Grammar checks section', () => {
+    const src = readFileSync(new URL('../src/prefs/BookSettingsView.jsx', import.meta.url), 'utf8');
+    assert.ok(src.indexOf('<StyleSettings bookId={bookId} />') > src.indexOf('<GrammarSettings bookId={bookId} />'));
+    assert.ok(src.indexOf('<GrammarSettings bookId={bookId} />') > 0);
   });
 
   test('rule changes are sent as that rule\'s whole map (source scan of the control)', () => {

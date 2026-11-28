@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { bookSettingsHref } from '../routes.js';
 import { useApi } from '../api.js';
 import { AiPanel } from '../ai/AiPanel.jsx';
 import { aiUrl } from '../ai/requests.js';
@@ -248,8 +249,8 @@ export function WorkspaceView({ bookId, search = '', books = null }) {
     body = <AiActivityPanel bookId={bookId} version={version} readOnly={readOnly} />;
   } else {
     action = (
-      <Link to="/settings" className="btn">
-        Change level in Settings
+      <Link to={bookSettingsHref(bookId, 'ai')} className="btn">
+        Change level in Book settings
       </Link>
     );
     body = (
@@ -292,7 +293,7 @@ export function WorkspaceView({ bookId, search = '', books = null }) {
         <div className="ws-bench">
           <StepHeader step={activeStep} level={level} levelLabel={levelLabel} files={files} action={action} />
           <div className="ws-split">
-            <WorkshopPane aiOn={aiOn} panel={aiActive && bookTree ? <AiPanel book={bookTree} active={aiActive} records={aiStatus?.records === true} scene={null} onClose={() => {}} embedded /> : null} />
+            <WorkshopPane bookId={bookId} aiOn={aiOn} panel={aiActive && bookTree ? <AiPanel book={bookTree} active={aiActive} records={aiStatus?.records === true} scene={null} onClose={() => {}} embedded /> : null} />
             <section className="ws-companion" aria-label={`${STEP_NAMES[activeStep] ?? 'Step'} details`}>
               <CompanionTabs label={tabLabel} tabs={tabs} />
               <div className="ws-companion-body">{body}</div>

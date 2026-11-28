@@ -99,7 +99,7 @@ describe('Overview', () => {
     assert.deepEqual(headings(markup, 2), ['Overview']);
     assert.match(flat(markup), /AI level for this book: Advisor, from set for this book/);
     for (const c of m['/src/prefs/AiLevelSettings.jsx'].AI_LEVEL_CHOICES) assert.ok(flat(markup).includes(`${c.label}: ${c.line}`), c.id);
-    assert.ok(hrefs(markup).includes('/settings'));
+    assert.ok(hrefs(markup).includes(`/books/${BOOK}/settings/ai`), 'the level is changed on the book\'s settings page');
     assert.deepEqual(buttons(markup).map((b) => b.text), ['Set up workspace']);
     assert.match(text(markup), /workspace\/style/);
   });

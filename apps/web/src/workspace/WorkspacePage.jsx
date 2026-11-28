@@ -1,5 +1,6 @@
 // The AI Workspace page (M12 W8), drawn from what the server answered; WorkspaceView.jsx fetches and writes. Every section is its own component so a test can render it with
 // fixture data. `readOnly` (a viewer or reviewer) turns every control off: the lists still read, nothing can be saved, locked, archived or changed.
+import { bookSettingsHref } from '../routes.js';
 import { useId, useState } from 'react';
 import { sceneHref } from '../codex/model.js';
 import { SuggestionRow } from '../suggestions/RailSuggestions.jsx';
@@ -60,7 +61,7 @@ export function OverviewSection({ bookId = '', pending = null, level, source, li
       <h2 id="ws-overview-h">Overview</h2>
       <p>
         AI level for this book: <strong>{labelOf(effective)}</strong>
-        {level !== null && <span className="muted">, from {sourceText(source)}</span>}. <Link to="/settings">Change it in Settings</Link>.
+        {level !== null && <span className="muted">, from {sourceText(source)}</span>}. <Link to={bookId ? bookSettingsHref(bookId, 'ai') : '/settings'}>Change it in Book settings</Link>.
       </p>
       <p className="muted">The level always wins over what an AI connection&apos;s key allows. What each level allows:</p>
       <ul className="ai-level-legend">

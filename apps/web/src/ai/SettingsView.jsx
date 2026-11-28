@@ -1,4 +1,6 @@
-// Settings. The only AI entry in the app: "Set up AI (optional)". StoryForge works completely without it; with no provider profile nothing is ever sent anywhere.
+// Settings: the whole app, in tabs (General, Appearance, AI, Integrations, Export tools, Books, Members), each with its own address (/settings/<section>).
+// What belongs to one book (its title and series, grammar and style checks, AI provider and level) is on that book's own settings page (BookSettingsView.jsx).
+// The only AI entry in the app is the AI tab's "Set up AI (optional)". StoryForge works completely without it; with no provider profile nothing is ever sent anywhere.
 import { useState } from 'react';
 import { useApi } from '../api.js';
 import { ClaudeSettings } from '../integrations/ClaudePanel.jsx';
@@ -6,11 +8,10 @@ import { PluginsSettings } from '../integrations/PluginsPanel.jsx';
 import { WebhooksSettings } from '../integrations/WebhooksPanel.jsx';
 import { AiLevelSettings } from '../prefs/AiLevelSettings.jsx';
 import { EpubSettings } from '../prefs/EpubSettings.jsx';
-import { GrammarSettings } from '../prefs/GrammarSettings.jsx';
-import { StyleSettings } from '../prefs/StyleSettings.jsx';
-import { BookAdminSettings } from '../prefs/BookAdminSettings.jsx';
 import { PreferencesSettings } from '../prefs/PreferencesSettings.jsx';
+import { SettingsTabs } from '../prefs/SettingsTabs.jsx';
 import { Link } from '../router.jsx';
+import { SETTINGS_SECTIONS, bookSettingsHref, settingsHref } from '../routes.js';
 import { useSession } from '../shared/session.jsx';
 import { backendText, hostOf, isInsecureCloud, keyStorageChoices, localityOf } from './model.js';
 import { LocalityBadge } from './parts.jsx';
@@ -175,8 +176,11 @@ export function ProfileForm({ initial, hasKey, configFile, secureBackend = null,
   );
 }
 
-/** One book: which profile it uses (none = AI off for it) and whether chat and rewrite records are saved in the book. */
-function BookAiRow({ book, profiles }) {
+/**
+ * One book: which profile it uses (none = AI off for it) and whether chat and rewrite records are saved in the book. Shown on the book's settings page.
+ * @param {{ book: { id: string, title?: string, slug?: string }, profiles: any[], showTitle?: boolean }} props
+ */
+export function BookAiRow({ book, profiles, showTitle = true }) {
   const [bump, setBump] = useState(0);
   const { data: status } = useApi(aiUrl.bookStatus(book.id), String(bump));
   const [error, setError] = useState(null);
@@ -189,7 +193,7 @@ function BookAiRow({ book, profiles }) {
   };
   return (
     <li className="ai-book-row">
-      <strong>{book.title ?? book.slug ?? book.id}</strong>
+      {showTitle && <strong>{book.title ?? book.slug ?? book.id}</strong>}
       <div className="field">
         <label htmlFor={`ai-book-${book.id}`}>AI provider for this book</label>
         <select id={`ai-book-${book.id}`} value={status.active?.id ?? ''} onChange={(e) => change(() => aiRequest('PUT', aiUrl.bookProfile(book.id), { profileId: e.target.value === '' ? null : e.target.value }))}>
@@ -325,9 +329,39 @@ function ProfileRow({ profile, secureBackend = null, onEdit, onDelete, onChanged
   );
 }
 
-export function SettingsView() {
+/**
+ * Which Settings tabs this person sees. In shared mode only the owner has the library-wide ones (integrations, export tools, members); everyone has the rest.
+ * @param {{ role?: string } | null | undefined} user @param {string | null} mode
+ */
+export function settingsSections(user, mode) {
+  const admin = mode !== 'shared' || user?.role === 'owner';
+  return SETTINGS_SECTIONS.filter((s) => {
+    if (s.key === 'members') return user?.role === 'owner';
+    if (s.key === 'integrations' || s.key === 'export') return admin;
+    return true;
+  });
+}
+
+/** The Settings tabs (Members, a page of its own, shows them too). @param {{ section: string }} props */
+export function SettingsNav({ section }) {
+  const { user, mode } = useSession();
+  return <SettingsTabs label="Settings sections" active={section} tabs={settingsSections(user, mode).map((s) => ({ key: s.key, label: s.label, href: s.key === 'members' ? '/settings/members' : settingsHref(s.key) }))} />;
+}
+
+/** The heading and tabs every Settings tab shares. @param {{ section: string }} props */
+export function SettingsHeader({ section }) {
+  return (
+    <>
+      <h1>Settings</h1>
+      <p className="muted settings-lede">For the whole app. What belongs to one book, such as its title, its checks and its AI provider, is in that book&apos;s own settings (open the book, then Book settings).</p>
+      <SettingsNav section={section} />
+    </>
+  );
+}
+
+/** Settings -> AI: the providers (who can be asked), the library's default AI level and the AI connections (MCP). */
+function AiProvidersSection() {
   const [bump, setBump] = useState(0);
-  const { user, mode } = useSession(); // shared mode (M07-J03): only the owner sees Members and sharing, plugins and webhooks
   const { data, error: loadError } = useApi(aiUrl.profiles, String(bump));
   const { data: books } = useApi('/api/books');
   const [editing, setEditing] = useState(/** @type {null | { id: string | null, form: typeof EMPTY, hasKey: boolean }} */ (null));
@@ -359,33 +393,8 @@ export function SettingsView() {
   }
 
   return (
-    <main id="main" tabIndex={-1} className="page settings-page">
-      <h1>Settings</h1>
-      {user?.role === 'owner' && (
-        <section aria-labelledby="members-sharing-heading" className="pref-section">
-          <h2 id="members-sharing-heading">Members and sharing</h2>
-          <p className="muted">Invite people, change their roles, and share a book read-only.</p>
-          <p>
-            <Link to="/settings/members" className="btn">
-              Open Members and sharing
-            </Link>
-          </p>
-        </section>
-      )}
-      <PreferencesSettings />
-      {(mode !== 'shared' || user?.role === 'owner') && (
-        <>
-          <BookAdminSettings />
-          <AiLevelSettings />
-          <ClaudeSettings mode={mode} />
-          <PluginsSettings />
-          <WebhooksSettings />
-          <EpubSettings />
-        </>
-      )}
-      <GrammarSettings />
-      <StyleSettings />
-      <section aria-labelledby="ai-setup-heading">
+    <>
+      <section aria-labelledby="ai-setup-heading" className="pref-section">
         <h2 id="ai-setup-heading">Set up AI (optional)</h2>
         <p className="placeholder-text">
           StoryForge works fully without AI, and nothing is ever sent anywhere unless you add a provider here, turn it on for a book and click Send. You can use a model on this computer (for example a local
@@ -441,16 +450,81 @@ export function SettingsView() {
           </button>
         )}
       </section>
-      {profiles.length > 0 && books && books.length > 0 && (
-        <section aria-labelledby="ai-books-heading">
+      {profiles.length > 0 && Array.isArray(books) && books.length > 0 && (
+        <section aria-labelledby="ai-books-heading" className="pref-section">
           <h2 id="ai-books-heading">AI in your books</h2>
-          <ul className="ai-book-list">
+          <p className="muted">Each book chooses its own provider, or none, in its settings.</p>
+          <ul className="settings-book-links">
             {books.map((b) => (
-              <BookAiRow key={b.id} book={b} profiles={profiles} />
+              <li key={b.id}>
+                <Link to={bookSettingsHref(b.id, 'ai')}>{b.title ?? b.slug ?? b.id}: AI settings</Link>
+              </li>
             ))}
           </ul>
         </section>
       )}
+    </>
+  );
+}
+
+/** Settings -> Books: every book, with a link to its own settings. */
+function BooksSection() {
+  const { data: books } = useApi('/api/books');
+  const list = Array.isArray(books) ? books : [];
+  return (
+    <section aria-labelledby="settings-books-heading" className="pref-section">
+      <h2 id="settings-books-heading">Book settings</h2>
+      <p className="muted">A book&apos;s title and series, its grammar and style checks, and its AI provider and level are saved with that book. Open one to change them.</p>
+      {books === null || books === undefined ? (
+        <p role="status">Loading…</p>
+      ) : list.length === 0 ? (
+        <p className="muted">No books yet.</p>
+      ) : (
+        <ul className="settings-book-links">
+          {list.map((b) => (
+            <li key={b.id}>
+              <Link to={bookSettingsHref(b.id)}>{b.title ?? b.slug ?? b.id}</Link>
+              {b.series ? <span className="muted"> · in a series</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Settings, one tab at a time. @param {{ section?: string }} props `section`: a SETTINGS_SECTIONS key (from the address); General when not given.
+ */
+export function SettingsView({ section = 'general' } = {}) {
+  const { user, mode } = useSession(); // shared mode (M07-J03): only the owner sees members, plugins, webhooks and export tools
+  const admin = mode !== 'shared' || user?.role === 'owner';
+  const shown = settingsSections(user, mode).some((s) => s.key === section);
+  let body;
+  if (!shown) body = <p>Only the owner of this library can change these settings.</p>;
+  else if (section === 'appearance') body = <PreferencesSettings part="appearance" />;
+  else if (section === 'ai')
+    body = (
+      <>
+        <AiProvidersSection />
+        {admin && <AiLevelSettings />}
+        {admin && <ClaudeSettings mode={mode} />}
+      </>
+    );
+  else if (section === 'integrations')
+    body = (
+      <>
+        <PluginsSettings />
+        <WebhooksSettings />
+      </>
+    );
+  else if (section === 'export') body = <EpubSettings />;
+  else if (section === 'books') body = <BooksSection />;
+  else body = <PreferencesSettings part="general" />;
+  return (
+    <main id="main" tabIndex={-1} className="page settings-page">
+      <SettingsHeader section={section} />
+      <div className="settings-body">{body}</div>
       <p>
         <Link to="/">Back to the library</Link>
       </p>

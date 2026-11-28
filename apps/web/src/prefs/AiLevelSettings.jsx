@@ -85,7 +85,7 @@ export async function saveLevel(bookId, level, scope) {
  * @param {{ books: { id: string, title: string }[], library: { own: string | null, effective: string, source: string | undefined } | null, status?: string | null, rev?: number,
  *   onSave?: (r: { ok: boolean, message?: string }, what: string) => void, onSaveLibrary?: (level: string | null) => void, libraryBusy?: boolean }} props
  */
-export function AiLevelView({ books, library, status = null, rev = 0, onSave = () => {}, onSaveLibrary = () => {}, libraryBusy = false }) {
+export function AiLevelView({ books, library, status = null, rev = 0, onSave = () => {}, onSaveLibrary = () => {}, libraryBusy = false, bookNote = null }) {
   return (
     <section aria-labelledby="ai-level-heading" className="pref-section">
       <h2 id="ai-level-heading">AI level</h2>
@@ -102,25 +102,30 @@ export function AiLevelView({ books, library, status = null, rev = 0, onSave = (
       {library && (
         <AiLevelControl title="Library default" inherit={`Not set (${labelOf(DEFAULT_LEVEL)})`} own={library.own} effective={library.effective} source={library.source} busy={libraryBusy} onChange={onSaveLibrary} />
       )}
-      {books.length === 0 ? <p className="muted">No books yet.</p> : books.map((b) => <BookLevel key={b.id} book={b} rev={rev} onSave={onSave} />)}
+      {bookNote ?? (books.length === 0 ? <p className="muted">No books yet.</p> : books.map((b) => <BookLevel key={b.id} book={b} rev={rev} onSave={onSave} />))}
       {status && <p role="status">{status}</p>}
     </section>
   );
 }
 
-/** Settings -> AI level. */
-export function AiLevelSettings() {
+/**
+ * Settings -> AI: the library default (each book's own level is on that book's settings page). With `bookId`: that book's level only.
+ * @param {{ bookId?: string | null }} props
+ */
+export function AiLevelSettings({ bookId = null } = {}) {
   const [rev, setRev] = useState(0);
   const [status, setStatus] = useState(/** @type {string | null} */ (null));
   const [busy, setBusy] = useState(false);
   const { data: books } = useApi('/api/books');
   const { data: prefs } = useApi('/api/preferences', String(rev));
-  const list = (Array.isArray(books) ? books : []).map((/** @type {any} */ b) => ({ id: b.id, title: b.title ?? b.slug ?? b.id }));
+  const all = (Array.isArray(books) ? books : []).map((/** @type {any} */ b) => ({ id: b.id, title: b.title ?? b.slug ?? b.id }));
+  const list = bookId === null ? all : all.filter((b) => b.id === bookId).map((b) => ({ ...b, title: 'Level for this book' }));
   const library = prefs ? { own: prefs.layers?.library?.ai?.level ?? null, effective: prefs.effective?.ai?.level ?? DEFAULT_LEVEL, source: prefs.sources?.['ai.level'] } : null;
   return (
     <AiLevelView
       books={list}
-      library={list.length > 0 ? library : null}
+      library={bookId === null && list.length > 0 ? library : null}
+      bookNote={bookId === null ? <p className="muted">A book can set its own level, which wins over this default: open the book, then Book settings, then AI.</p> : null}
       status={status}
       rev={rev}
       libraryBusy={busy}

@@ -143,7 +143,7 @@ describe('Settings -> Webhooks', () => {
 
 describe('Settings page and modules', () => {
   test('Settings shows both panels (personal mode), and the integrations module is listed just before workspace, like the server', () => {
-    const t = text(html(h(m.settings.SettingsView)));
+    const t = text(html(h(m.settings.SettingsView, { section: 'integrations' })));
     assert.match(t, /Plugins/);
     assert.match(t, /Webhooks/);
     assert.equal(m.prefs.MODULES.at(-2).id, 'integrations'); // M12: the workspace module comes after it
