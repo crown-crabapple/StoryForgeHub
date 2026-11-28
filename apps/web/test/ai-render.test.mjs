@@ -262,7 +262,7 @@ describe('Settings: Set up AI (optional)', () => {
 
   test('the page offers exactly one AI entry, says it is optional, and with no profile shows no AI controls beyond adding one', () => {
     globalThis.__sfApi = API();
-    const out = html(h(mod.settings.SettingsView));
+    const out = html(h(mod.settings.SettingsView, { section: 'ai' }));
     const t = text(out);
     assert.match(t, /Set up AI \(optional\)/);
     assert.equal((t.match(/Set up AI/g) ?? []).length, 1);
@@ -280,7 +280,7 @@ describe('Settings: Set up AI (optional)', () => {
 
   test('profiles are listed with name, locality badge, model, address and what is done with the key', () => {
     globalThis.__sfApi = API({ '/api/ai/profiles': { profiles: [LOCAL, CLOUD, SESSION], configFile: '/home/me/.config/storyforge/ai.json' } });
-    const out = html(h(mod.settings.SettingsView));
+    const out = html(h(mod.settings.SettingsView, { section: 'ai' }));
     const t = text(out);
     assert.match(out, /data-locality="local"/);
     assert.equal((out.match(/data-locality="cloud"/g) ?? []).length, 2);
@@ -299,15 +299,18 @@ describe('Settings: Set up AI (optional)', () => {
 
   test('a saved key is never shown: no password value, no key text, only whether one exists', () => {
     globalThis.__sfApi = API({ '/api/ai/profiles': { profiles: [{ ...CLOUD, apiKey: 'sk-should-never-render' }], configFile: '/x/ai.json' } });
-    const out = html(h(mod.settings.SettingsView));
+    const out = html(h(mod.settings.SettingsView, { section: 'ai' }));
     assert.doesNotMatch(out, /sk-should-never-render/);
   });
 
-  test('once a profile exists, each book gets a provider choice with "None (AI is off)"', () => {
+  test('once a profile exists, Settings links each book to its own AI settings, where the book gets a provider choice with "None (AI is off)"', () => {
     globalThis.__sfApi = API({ '/api/ai/profiles': { profiles: [LOCAL, CLOUD], configFile: '/x/ai.json' }, [`/api/books/${BOOK.id}/ai/status`]: { active: LOCAL, records: false } });
-    const out = html(h(mod.settings.SettingsView));
+    const page = html(h(mod.settings.SettingsView, { section: 'ai' }));
+    assert.match(text(page), /AI in your books/);
+    assert.match(page, new RegExp(`href="/books/${BOOK.id}/settings/ai"`));
+    assert.doesNotMatch(page, /AI provider for this book/, 'the choice itself is on the book\'s settings page');
+    const out = html(h(mod.settings.BookAiRow, { book: BOOK, profiles: [LOCAL, CLOUD] }));
     const t = text(out);
-    assert.match(t, /AI in your books/);
     assert.match(t, /The Salt Orchard/);
     assert.match(t, /None \(AI is off\)/);
     assert.match(out, /<option value="prof_local" selected/);

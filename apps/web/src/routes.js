@@ -51,6 +51,29 @@ export function redirectFor(pathname, search = '') {
   return `/books/${m[1]}${t ? t.path : ''}${search}`;
 }
 
+/** The sections of Settings (the whole app: this profile, the AI providers, the integrations, the members). Each is a tab with its own address. */
+export const SETTINGS_SECTIONS = [
+  { key: 'general', label: 'General' },
+  { key: 'appearance', label: 'Appearance' },
+  { key: 'ai', label: 'AI' },
+  { key: 'integrations', label: 'Integrations' },
+  { key: 'export', label: 'Export tools' },
+  { key: 'books', label: 'Books' },
+  { key: 'members', label: 'Members' },
+];
+
+/** The sections of a book's own settings page (saved in that book's book.md, or for the AI provider in the AI settings): one tab each. */
+export const BOOK_SETTINGS_SECTIONS = [
+  { key: 'general', label: 'Title and series' },
+  { key: 'checks', label: 'Grammar and style' },
+  { key: 'ai', label: 'AI' },
+];
+
+/** @param {string} [section] a SETTINGS_SECTIONS key; General is /settings itself */
+export const settingsHref = (section = 'general') => (section === 'general' ? '/settings' : `/settings/${section}`);
+/** @param {string} bookId @param {string} [section] a BOOK_SETTINGS_SECTIONS key */
+export const bookSettingsHref = (bookId, section = 'general') => `/books/${encodeURIComponent(bookId)}/settings${section === 'general' ? '' : `/${section}`}`;
+
 const PLACEHOLDER_TABS = [...PROJECT_TABS.filter((t) => t.path !== ''), ...MORE_TABS].map((t) => t.key);
 
 /** @param {string} bookId @param {string} tab a PROJECT_TABS key */
@@ -62,12 +85,23 @@ export function tabHref(bookId, tab) {
 /**
  * @param {string} pathname
  * @param {string} [search]
- * @returns {{ name: 'library' } | { name: 'settings' } | { name: 'members' } | { name: 'book', bookId: string, sceneId: string | null, file: string | null } | { name: 'tab', bookId: string, tab: string } | { name: 'interior', bookId: string } | { name: 'notfound' }}
+ * @returns {{ name: 'library' } | { name: 'settings', section?: string } | { name: 'bookSettings', bookId: string, section: string } | { name: 'members' } | { name: 'book', bookId: string, sceneId: string | null, file: string | null } | { name: 'tab', bookId: string, tab: string } | { name: 'interior', bookId: string } | { name: 'notfound' }}
  */
 export function parseRoute(pathname, search = '') {
   if (pathname === '/' || pathname === '') return { name: 'library' };
   if (pathname === '/settings' || pathname === '/settings/') return { name: 'settings' };
   if (pathname === '/settings/members' || pathname === '/settings/members/') return { name: 'members' };
+  const st = /^\/settings\/([^/]+)\/?$/.exec(pathname);
+  if (st) return SETTINGS_SECTIONS.some((x) => x.key === st[1]) && st[1] !== 'general' ? { name: 'settings', section: st[1] } : { name: 'notfound' };
+  const bs = /^\/books\/([^/]+)\/settings(?:\/([^/]+))?\/?$/.exec(pathname);
+  if (bs) {
+    if (bs[2] !== undefined && !BOOK_SETTINGS_SECTIONS.some((x) => x.key === bs[2] && x.key !== 'general')) return { name: 'notfound' };
+    try {
+      return { name: 'bookSettings', bookId: decodeURIComponent(bs[1]), section: bs[2] ?? 'general' };
+    } catch {
+      return { name: 'notfound' };
+    }
+  }
   const m = /^\/books\/([^/]+)(?:\/([^/]+))?\/?$/.exec(pathname);
   if (!m) return { name: 'notfound' };
   let bookId;

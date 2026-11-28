@@ -66,12 +66,20 @@ function LinkItem({ bookId, item, actions = null }) {
  * `threadActions(item)` (M04-J03) may return extra controls for an item, such as "Mark this scene as setup / development / payoff" under a plot thread.
  * @param {{ bookId: string, front: Record<string, any> | null | undefined, body: string, objects?: any[] | null, threadActions?: ((item: any) => import('react').ReactNode) | null }} props
  */
-export function LinkedEntries({ bookId, front, body, objects = null, threadActions = null }) {
+export function LinkedEntries({ bookId, sceneId = null, front, body, objects = null, threadActions = null }) {
   const items = sceneLinkItems(front, body, objects);
   return (
     <InspectorSection title="In this scene">
       {items.length === 0 ? (
-        <p className="muted">Nothing is linked to this scene yet.</p>
+        <div className="empty-prompt">
+          <p>Nothing is linked to this scene yet. Linked characters and places show here, with their Codex notes a click away.</p>
+          {sceneId ? (
+            <Link to={`/books/${encodeURIComponent(bookId)}?scene=${encodeURIComponent(sceneId)}&view=source`} className="empty-prompt-action">
+              Connect a character or place
+            </Link>
+          ) : null}
+          {sceneId && <p className="empty-prompt-hint">In the source view, type [[ and a name.</p>}
+        </div>
       ) : (
         LINK_GROUPS.map((g) => {
           const list = items.filter((i) => i.group === g.id);

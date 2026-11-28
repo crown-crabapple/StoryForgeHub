@@ -1,7 +1,7 @@
 import { useState } from 'react';
+import { readOpen, writeOpen } from '../shell/disclosure.js';
 import { useApi } from '../api.js';
 import { Link } from '../router.jsx';
-import { InspectorSection } from '../shell/InspectorSection.jsx';
 import { useWrites } from '../shell/writes.jsx';
 import { explainFailure, send } from '../structure/helpers.js';
 import { useStructure } from '../structure/useStructure.jsx';
@@ -24,7 +24,7 @@ import {
 } from './requests.js';
 
 /** One plan field: a labelled single-line input. Enter or leaving it saves a change; Escape puts the saved text back. */
-function PlanField({ id, label, saved, onSave }) {
+function PlanField({ id, label, hint, saved, onSave }) {
   const [text, setText] = useState(saved);
   const [skip, setSkip] = useState(false);
   const commit = () => {
@@ -41,7 +41,7 @@ function PlanField({ id, label, saved, onSave }) {
         id={id}
         type="text"
         value={text}
-        placeholder="Not set"
+        placeholder={hint ?? 'Not set'}
         autoComplete="off"
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
@@ -63,6 +63,20 @@ function PlanField({ id, label, saved, onSave }) {
 
 const sceneTitle = (t) => t || 'Untitled scene';
 
+/** What each empty plan field asks, so a blank reads as a prompt rather than an unfinished form. */
+const FIELD_HINTS = {
+  goal: 'What does the POV character want here?',
+  opposition: 'Who or what stands in the way?',
+  conflict: 'How do they clash?',
+  turn: 'What changes the direction?',
+  outcome: 'How does it end for them?',
+  consequence: 'What does that lead to?',
+  stakes: 'What could be lost?',
+  emotional_start: 'How do they feel going in?',
+  emotional_end: 'How do they feel coming out?',
+  purpose: 'Why does the story need this scene?',
+};
+
 /**
  * The presentational part of the "Plan" section.
  * @param {{ bookId: string, sceneId: string, plan: any | null, links: { links?: any[] } | null, arcs?: { arcs?: any[] } | null, relationships?: { relationships?: any[] } | null, structures?: { structures?: any[] } | null, message?: string | null, error?: string | null,
@@ -70,21 +84,44 @@ const sceneTitle = (t) => t || 'Untitled scene';
  *   `plan` is GET /scene-plans/:sceneId (null while it loads), `links` is GET /links (null while it loads), `arcs` is GET /arcs (null while it loads or not given), `relationships` is GET /relationships (likewise), `structures` is GET /structures (likewise), `message` a short notice, `error` a refusal shown inline,
  *   `onSave(key, value)` is called for one changed field (value null when emptied).
  */
-export function ScenePlanView({ bookId, sceneId, plan, links, arcs = null, relationships = null, structures = null, message = null, error = null, onSave }) {
+export function ScenePlanView({ bookId, sceneId, plan, links, arcs = null, relationships = null, structures = null, message = null, error = null, onSave, initialOpen = null }) {
   const { outgoing, incoming } = linksForScene(links, sceneId);
   const none = outgoing.length === 0 && incoming.length === 0;
   const milestones = arcMilestonesForScene(arcs, sceneId);
   const changes = relationshipChangesForScene(relationships, sceneId);
   const beats = beatsForScene(structures, sceneId);
+  const [open, setOpen] = useState(() => initialOpen ?? readOpen('scene-plan'));
+  const filled = plan ? PLAN_FIELDS.filter((f) => fieldValue(plan.fields?.[f.key] ?? '') !== null).length : null;
+  // arcs, relationships and beats with nothing here are one quiet line, not three
+  const planTouches = [arcs !== null && milestones.length > 0, relationships !== null && changes.length > 0, structures !== null && beats.length > 0];
+  const allLoaded = arcs !== null && relationships !== null && structures !== null;
+  const nothingPlanned = allLoaded && !planTouches.some(Boolean);
   return (
-    <InspectorSection title="Plan">
+    <section className="inspector-section">
+      <details
+        className="inspector-disclosure"
+        open={open}
+        onToggle={(e) => {
+          const next = e.currentTarget.open;
+          setOpen(next);
+          writeOpen('scene-plan', next);
+        }}
+      >
+        <summary>
+          <h2>Scene plan</h2>
+          {filled !== null && (
+            <span className="disclosure-count">
+              {filled === 0 ? 'not started' : `${filled} of ${PLAN_FIELDS.length} set`}
+            </span>
+          )}
+        </summary>
       {plan === null ? (
         <p className="muted">Loading…</p>
       ) : (
         <div className="plan-fields">
           {PLAN_FIELDS.map((f) => {
             const saved = plan.fields?.[f.key] ?? '';
-            return <PlanField key={`${f.key}:${plan.sha256 ?? ''}:${saved}`} id={`plan-${f.key}`} label={f.label} saved={saved} onSave={(value) => onSave?.(f.key, value)} />;
+            return <PlanField key={`${f.key}:${plan.sha256 ?? ''}:${saved}`} id={`plan-${f.key}`} label={f.label} hint={FIELD_HINTS[f.key]} saved={saved} onSave={(value) => onSave?.(f.key, value)} />;
           })}
         </div>
       )}
@@ -102,12 +139,12 @@ export function ScenePlanView({ bookId, sceneId, plan, links, arcs = null, relat
       {links === null ? (
         <p className="muted">Loading…</p>
       ) : none ? (
-        <>
-          <p className="muted">Not linked to other scenes yet.</p>
-          <p>
-            <Link to={planHref(bookId, { select: sceneId })}>Connect in Flow</Link>
-          </p>
-        </>
+        <div className="empty-prompt">
+          <p>Not linked to other scenes yet. Links show what this scene causes, and what causes it.</p>
+          <Link to={planHref(bookId, { select: sceneId })} className="empty-prompt-action">
+            Connect this scene in Flow
+          </Link>
+        </div>
       ) : (
         <ul className="rail-links plan-links" aria-label="Links of this scene">
           {outgoing.map((l) => (
@@ -126,7 +163,15 @@ export function ScenePlanView({ bookId, sceneId, plan, links, arcs = null, relat
           ))}
         </ul>
       )}
-      {arcs !== null && (
+      {nothingPlanned && (
+        <>
+          <h3 className="plan-links-heading">Arcs, relationships and beats</h3>
+          <p className="empty-prompt-hint">
+            No arc milestone, relationship change or beat uses this scene yet. <Link to={planHref(bookId, { view: 'arcs' })}>Open the Plan</Link>
+          </p>
+        </>
+      )}
+      {arcs !== null && !nothingPlanned && (
         <>
           <h3 className="plan-links-heading">Arc milestones in this scene</h3>
           {milestones.length === 0 ? (
@@ -144,7 +189,7 @@ export function ScenePlanView({ bookId, sceneId, plan, links, arcs = null, relat
           )}
         </>
       )}
-      {relationships !== null && (
+      {relationships !== null && !nothingPlanned && (
         <>
           <h3 className="plan-links-heading">Relationship changes in this scene</h3>
           {changes.length === 0 ? (
@@ -162,7 +207,7 @@ export function ScenePlanView({ bookId, sceneId, plan, links, arcs = null, relat
           )}
         </>
       )}
-      {structures !== null && (
+      {structures !== null && !nothingPlanned && (
         <>
           <h3 className="plan-links-heading">Beats in this scene</h3>
           {beats.length === 0 ? (
@@ -178,7 +223,8 @@ export function ScenePlanView({ bookId, sceneId, plan, links, arcs = null, relat
           )}
         </>
       )}
-    </InspectorSection>
+      </details>
+    </section>
   );
 }
 

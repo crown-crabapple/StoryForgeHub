@@ -2,6 +2,7 @@
 // the live text of the open scene. Without a provider (tests, other pages) everything is inert.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { postJson } from '../api.js';
+import { recordRecent } from '../library/recent.js';
 import { applyWords } from './goal.js';
 import { createSessionTracker } from './session-tracker.js';
 
@@ -44,6 +45,10 @@ export function WritingProvider({ bookId, children }) {
     const a = await load();
     if (a) setActivity(a);
   }, [load]);
+
+  useEffect(() => {
+    if (bookId) recordRecent(bookId, 'opened');
+  }, [bookId]);
 
   useEffect(() => {
     let live = true;
@@ -99,6 +104,7 @@ export function WritingProvider({ bookId, children }) {
       applySaved(words) {
         if (!words) return;
         tracker.current?.words(words);
+        if (bookId) recordRecent(bookId, 'edited');
         setActivity((a) => (a ? applyWords(a, words) : a));
       },
       setLiveBody,

@@ -453,20 +453,26 @@ function PromptsSection() {
   );
 }
 
-/** Everything under "Settings" that is about how StoryForge looks and which features are on. */
-export function PreferencesSettings() {
+/**
+ * Everything under "Settings" that is about how StoryForge looks and which features are on. `part` picks one tab of Settings: General (the profile, features,
+ * shortcuts, prompts and which setting wins) or Appearance (theme, typography, layout); without it, all of them, in that order.
+ * @param {{ part?: 'general' | 'appearance' | null }} props
+ */
+export function PreferencesSettings({ part = null } = {}) {
   const { loaded, profile } = usePrefs();
   const fresh = `${loaded}-${profile.name}`; // the forms start from the saved values: begin again when they arrive or the profile changes
+  const general = part === null || part === 'general';
+  const appearance = part === null || part === 'appearance';
   return (
     <>
-      <ProfileSection />
-      <ThemeSection key={`theme-${fresh}`} />
-      <TypographySection key={`type-${fresh}`} />
-      <LayoutSection />
-      <ShortcutSettings />
-      <ModulesSection />
-      <PromptsSection />
-      <PrecedenceSection />
+      {general && <ProfileSection />}
+      {appearance && <ThemeSection key={`theme-${fresh}`} />}
+      {appearance && <TypographySection key={`type-${fresh}`} />}
+      {appearance && <LayoutSection />}
+      {general && <ModulesSection />}
+      {general && <ShortcutSettings />}
+      {general && <PromptsSection />}
+      {general && <PrecedenceSection />}
     </>
   );
 }

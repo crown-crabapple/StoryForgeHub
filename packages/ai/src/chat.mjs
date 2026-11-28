@@ -1,5 +1,6 @@
 // One OpenAI-compatible chat completion (POST <baseUrl>/chat/completions), whole or streamed. The only caller of postJson / postStream for chat.
 // The key goes out only as `Authorization: Bearer` to the profile's own base URL; every error text is redacted before it is returned.
+import { CLI_KIND, cliCompletion } from './claude-cli.mjs';
 import { requestBody } from './context.mjs';
 import { redact } from './redact.mjs';
 import { postJson, postStream, TransportError } from './transport.mjs';
@@ -41,6 +42,8 @@ function failure(e, secrets) {
  * @returns {Promise<ChatResult>}
  */
 export async function chatCompletion(profile, apiKey, body, { timeoutMs, signal } = {}) {
+  // the Claude CLI (kind 'claude-cli') answers from a process on this server, not over HTTP; it never gets a key from here
+  if (/** @type {any} */ (profile).kind === CLI_KIND) return cliCompletion(/** @type {any} */ (profile), body, { ...(timeoutMs !== undefined ? { timeoutMs } : {}), ...(signal ? { signal } : {}) });
   const secrets = [apiKey];
   try {
     const res = await postJson(`${profile.baseUrl}/chat/completions`, body, {
@@ -66,6 +69,7 @@ export async function chatCompletion(profile, apiKey, body, { timeoutMs, signal 
  * @returns {Promise<ChatResult>}
  */
 export async function streamCompletion(profile, apiKey, body, { timeoutMs, signal, onDelta } = {}) {
+  if (/** @type {any} */ (profile).kind === CLI_KIND) return cliCompletion(/** @type {any} */ (profile), body, { ...(timeoutMs !== undefined ? { timeoutMs } : {}), ...(signal ? { signal } : {}), ...(onDelta ? { onDelta } : {}) });
   const secrets = [apiKey];
   let reply = '';
   let model = null;

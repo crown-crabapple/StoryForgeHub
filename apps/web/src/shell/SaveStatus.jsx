@@ -5,8 +5,9 @@ import { useWrites } from './writes.jsx';
 
 const formatTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-/** The indicator itself: icon and words, never colour alone. @param {{ view: import('./save-state.js').SaveView }} props */
-export function SaveStatusView({ view }) {
+/** The indicator itself: icon and words, never colour alone. `live` false: not a live region (a second copy of the indicator, such as the writing strip's).
+ * @param {{ view: import('./save-state.js').SaveView, live?: boolean }} props */
+export function SaveStatusView({ view, live = true }) {
   let icon = <CheckIcon />;
   let text;
   switch (view.kind) {
@@ -46,7 +47,7 @@ export function SaveStatusView({ view }) {
       text = 'Checking…';
   }
   return (
-    <span role="status" className="save-status" data-state={view.kind}>
+    <span role={live ? 'status' : undefined} className="save-status" data-state={view.kind}>
       {icon}
       <span>{text}</span>
     </span>

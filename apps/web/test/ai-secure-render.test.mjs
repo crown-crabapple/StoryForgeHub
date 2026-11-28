@@ -64,7 +64,7 @@ describe('secure key storage in Settings', () => {
 
   test('Settings shows the active backend, "Move key to secure storage" only for a saved plain-text key, and secure keys in words', () => {
     globalThis.__sfApi = api([PLAIN, SECURE], { backend: 'file-key', locked: false, message: null });
-    const out = html(h(mod.settings.SettingsView));
+    const out = html(h(mod.settings.SettingsView, { section: 'ai' }));
     const t = text(out);
     assert.match(t, /Keys are kept by: an encrypted file with its own key/);
     assert.equal((t.match(/Move key to secure storage/g) ?? []).length, 1);
@@ -75,9 +75,9 @@ describe('secure key storage in Settings', () => {
 
   test('without a backend report there is no move button; a locked store is a clear alert, not a crash', () => {
     globalThis.__sfApi = api([PLAIN]);
-    assert.doesNotMatch(text(html(h(mod.settings.SettingsView))), /Move key to secure storage/);
+    assert.doesNotMatch(text(html(h(mod.settings.SettingsView, { section: 'ai' }))), /Move key to secure storage/);
     globalThis.__sfApi = api([SECURE], { backend: 'dpapi', locked: true, message: 'cannot unlock stored keys: they were protected for another Windows user or computer' });
-    const out = html(h(mod.settings.SettingsView));
+    const out = html(h(mod.settings.SettingsView, { section: 'ai' }));
     assert.match(out, /role="alert"/);
     assert.match(text(out), /cannot unlock stored keys: they were protected for another Windows user/);
   });
@@ -85,7 +85,7 @@ describe('secure key storage in Settings', () => {
   test('an image provider has "Test connection" but no chat test message; a cached connection test is shown (models, streaming, usage)', () => {
     const found = { models: ['a-model', 'b-model'], ollama: true, streaming: true, usageReported: false };
     globalThis.__sfApi = api([IMAGE, { ...SECURE, capabilities: found }], { backend: 'dpapi', locked: false, message: null });
-    const t = text(html(h(mod.settings.SettingsView)));
+    const t = text(html(h(mod.settings.SettingsView, { section: 'ai' })));
     assert.equal((t.match(/Test connection/g) ?? []).length, 2);
     assert.equal((t.match(/Send a test message/g) ?? []).length, 1);
     assert.match(t, /2 models: a-model, b-model \(Ollama detected\)/);

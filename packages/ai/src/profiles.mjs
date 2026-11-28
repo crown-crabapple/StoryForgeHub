@@ -3,6 +3,7 @@
 // The key is write-only: publicProfile() is the only shape that leaves this module toward the browser, and it carries `hasKey` only.
 import { randomBytes } from 'node:crypto';
 import { readUserConfig, userConfigDir, writeUserConfig } from '@storyforge/store';
+import { CLI_BASE_URL, CLI_KIND, cliAvailable } from './claude-cli.mjs';
 import { createKeystore } from './keystore.mjs';
 import { LOOPBACK_HOSTS } from './transport.mjs';
 
@@ -13,7 +14,11 @@ export const KEY_STORAGES = ['none', 'session', 'config', 'secure'];
 export const CHAT_KIND = 'openai-compatible';
 /** M08-J03: an image provider (POST {base}/images/generations) for cover drafts. */
 export const IMAGE_KIND = 'openai-compatible-images';
-export const KINDS = [CHAT_KIND, IMAGE_KIND];
+/** The Claude CLI on the server (claude-cli.mjs): offered only when the operator sets STORYFORGE_CLAUDE_CLI. */
+export { CLI_KIND };
+export const KINDS = [CHAT_KIND, IMAGE_KIND, CLI_KIND];
+/** A CLI model is an alias or a model id; it becomes a command-line argument, so it may never start with "-" or hold anything but these characters. */
+const CLI_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 /** @typedef {{ id: string, name: string, kind: 'openai-compatible' | 'openai-compatible-images', baseUrl: string, model: string, temperature?: number, maxTokens?: number, contextBudget: number, keyStorage: 'none' | 'session' | 'config' | 'secure', createdAt: string }} Profile */
 
@@ -77,6 +82,7 @@ export function validateProfileInput(input, existing = null, defaultStorage = 's
   const name = typeof merged.name === 'string' ? merged.name.trim() : '';
   if (name === '' || name.length > 80 || CONTROL_RE.test(name)) return fail('BAD_ARGS', 'name is required (up to 80 characters)');
   if (merged.kind !== undefined && !KINDS.includes(merged.kind)) return fail('BAD_ARGS', `kind must be one of: ${KINDS.join(', ')}`);
+  if (merged.kind === CLI_KIND) return validateCliInput(name, merged);
   const url = normaliseBaseUrl(merged.baseUrl);
   if (!url.ok) return url;
   const model = typeof merged.model === 'string' ? merged.model.trim() : '';
@@ -104,6 +110,22 @@ export function validateProfileInput(input, existing = null, defaultStorage = 's
   value.keyStorage = storage;
   // keyStorage 'none' means no key is kept anywhere: a key sent with it is dropped, never stored
   return { ok: true, value, apiKey: storage === 'none' ? undefined : newKey, clearKey };
+}
+
+/**
+ * A Claude CLI profile: a name and a model; its address is Anthropic's (it is a cloud provider) and it keeps no key (the CLI signs in on its own).
+ * Refused when this server does not offer the CLI.
+ * @param {string} name @param {any} merged
+ */
+function validateCliInput(name, merged) {
+  if (!cliAvailable()) return fail('CLI_NOT_CONFIGURED', 'the Claude CLI is not set up on this server: its operator sets STORYFORGE_CLAUDE_CLI to the path of the claude program');
+  const model = typeof merged.model === 'string' && merged.model.trim() !== '' ? merged.model.trim() : 'sonnet';
+  if (!CLI_MODEL_RE.test(model)) return fail('BAD_ARGS', 'model must be a Claude model alias (sonnet, opus, haiku) or a model id');
+  const budget = merged.contextBudget ?? DEFAULT_CONTEXT_BUDGET;
+  if (!Number.isInteger(budget) || budget < 200 || budget > 2_000_000) return fail('BAD_ARGS', 'contextBudget must be a whole number of tokens from 200 to 2000000');
+  /** @type {any} */
+  const value = { name, kind: CLI_KIND, baseUrl: CLI_BASE_URL, model, contextBudget: budget, keyStorage: 'none' };
+  return { ok: /** @type {const} */ (true), value, apiKey: undefined, clearKey: true };
 }
 
 const newId = () => `prof_${randomBytes(6).toString('hex')}`;

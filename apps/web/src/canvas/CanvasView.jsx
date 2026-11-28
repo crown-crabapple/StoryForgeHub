@@ -95,7 +95,7 @@ export function CanvasView({ bookId, search = '' }) {
       <main id="main" tabIndex={-1} className="page">
         <h1>Plan</h1>
         <p>
-          The Plan page is a canvas, and both the board and planner modules are off for this profile or this project. Turn it on in <Link to="/settings">Settings</Link> (a project that requires it off must be changed in library.md or book.md).
+          The Plan page is a canvas, and both the board and planner modules are off for this profile or this project. Turn it on under Features in <Link to="/settings">Settings</Link> (a project that requires it off must be changed in library.md or book.md).
         </p>
       </main>
     );

@@ -48,6 +48,8 @@ before(async () => {
     '/src/integrations/PluginsPanel.jsx', '/src/integrations/WebhooksPanel.jsx',
     // M08-J03: secure key storage in the provider form, and the cover draft dialogs (list, prompt editor, consent)
     '/src/ai/CoverDrafts.jsx',
+    // Settings in tabs, and a book's own settings page
+    '/src/prefs/BookSettingsView.jsx',
   ]) await load(p);
 
   const root = await copyFixture('valid/salt-orchard');
@@ -246,6 +248,8 @@ const VIEWS = {
   'Backup dialog': () => [shell(h(Fragment, null, layout(h('p', null, 'x')), h(m.BackupDialog, { book: d.book, onClose: noop }))), OVER_PAGE],
   'Restore dialog': () => [shell(h(Fragment, null, h(m.LibraryPage, { books: d.books }), h(m.RestoreDialog, { onClose: noop })), { bookId: null }), PAGE],
   'Settings': () => [shell(h(m.SettingsView), { bookId: null }), PAGE],
+  ...Object.fromEntries(['appearance', 'ai', 'integrations', 'export', 'books'].map((section) => [`Settings, ${section} tab`, () => [shell(h(m.SettingsView, { section }), { bookId: null }), PAGE]])),
+  ...Object.fromEntries(['general', 'checks', 'ai'].map((section) => [`Book settings, ${section} tab`, () => [shell(h(m.BookSettingsView, { bookId: BOOK_ID, section, books: d.books }), { tab: 'settings' }), PAGE]])),
   'Settings, provider form with secure key storage (an image provider)': () => [settingsPart(h('h2', null, 'Set up AI (optional)'), h(m.ProfileForm, { initial: AI_FORM, hasKey: true, configFile: 'ai.json', secureBackend: 'dpapi', saving: false, error: null, onSave: noop, onCancel: noop, title: 'Edit provider' })), PAGE],
   'Settings, provider form with the plain-text warning and a secure backend available': () => [settingsPart(h('h2', null, 'Set up AI (optional)'), h(m.ProfileForm, { initial: { ...AI_FORM, kind: 'openai-compatible', keyStorage: 'config' }, hasKey: true, configFile: 'ai.json', secureBackend: 'file-key', saving: false, error: 'Not saved.', onSave: noop, onCancel: noop, title: 'Edit provider' })), PAGE],
   'Cover drafts dialog (drafts with Use as cover and Delete, Generate a draft)': () => [shell(h(Fragment, null, layout(h('p', null, 'x')), h(m.CoverDraftsDialog, { book: d.book, info: COVER_INFO, onChanged: noop, onClose: noop })), {}), OVER_PAGE],
@@ -499,8 +503,8 @@ describe('keyboard walks at tablet and phone widths (drawers included)', () => {
     // add a scene, reorder (the row menu holds Move up / Move down; Alt+Arrow keys do the same), both in the rail
     { name: /^Add scene to /, region: 'rail', view: (open) => book(open) },
     { name: /^More actions for /, region: 'rail', view: (open) => book(open) },
-    // export is in the top bar
-    { name: /^Export/, view: () => book(null) },
+    // export is in the book bar's "Book actions" menu (Export…, Back up book…, Labels…, Save as template…)
+    { name: /^Book actions/, view: () => book(null) },
   ];
   const codex = (extra = {}) => h(m.CodexPage, { bookId: BOOK_ID, types: d.types, entries: d.entries, chapters: d.chapters, typeKey: 'all', ...extra });
   const flowCodex = () => [

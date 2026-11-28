@@ -1,4 +1,3 @@
-import { BookActions } from '../export/BookActions.jsx';
 import { IndexStatus } from '../IndexStatus.jsx';
 import { Link } from '../router.jsx';
 import { SearchBox } from '../SearchBox.jsx';
@@ -8,7 +7,7 @@ import { BookIcon } from './icons.jsx';
 import { SaveStatus } from './SaveStatus.jsx';
 import { UserMenu } from '../shared/UserMenu.jsx';
 
-/** Logo, book switcher, save status, search, index status. @param {{ books: any[] | null, bookId: string | null }} props */
+/** The global bar: logo, book switcher, save status, search, index status, shortcuts, settings, account (the book's own actions are in the book bar below). @param {{ books: any[] | null, bookId: string | null }} props */
 export function TopBar({ books, bookId }) {
   const keys = useShortcuts();
   const current = bookId && books ? (books.find((b) => b.id === bookId) ?? null) : null;
@@ -21,7 +20,6 @@ export function TopBar({ books, bookId }) {
         <span className="logo-word">StoryForge</span>
       </Link>
       <BookSwitcher books={books} current={current} />
-      {current && <BookActions bookId={current.id} slug={current.slug ?? null} title={current.title ?? null} />}
       <SaveStatus bookId={bookId && (books === null || current) ? bookId : null} />
       <SearchBox />
       <IndexStatus />

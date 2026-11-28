@@ -24,6 +24,7 @@ import { authorNotesByScene, buildChapterDoc, changedScenes, editedSceneIds, rep
 import { aggregateSaveState, cannotSaveText, readNotesOpen, writeNotesOpen } from './chapter-state.js';
 import { ChapterContext } from './ChapterContext.js';
 import { ChapterToolbar } from './ChapterToolbar.jsx';
+import { WritingStrip } from '../writing/WritingStrip.jsx';
 import { validateChapterDoc } from './schema.js';
 import { chapterEditorExtensions } from './SceneBreakView.jsx';
 
@@ -622,6 +623,7 @@ function ChapterSurface({ book, chapter, act, loaded, activeId, focusSceneId, ch
         </button>
       </header>
       <ChapterToolbar editor={editor} disabled={can.readOnly} />
+      <WritingStrip bookId={book.id} sceneWords={after?.word_count ?? null} sceneTitle={after ? after.title || 'Untitled scene' : null} />
       <PresenceNote users={others} />
       <ChapterContext.Provider value={value}>
         <article className="paper editor-paper sf-chapter-paper">

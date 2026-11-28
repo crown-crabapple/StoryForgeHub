@@ -298,11 +298,12 @@ export function StyleSettingsView({ books, status = null, rev = 0, onSave = () =
 }
 
 /** Settings -> Style checks. */
-export function StyleSettings() {
+/** @param {{ bookId?: string | null }} props `bookId`: only that book (its own settings page) */
+export function StyleSettings({ bookId = null } = {}) {
   const [rev, setRev] = useState(0);
   const [status, setStatus] = useState(/** @type {string | null} */ (null));
   const { data: books } = useApi('/api/books');
-  const list = (Array.isArray(books) ? books : []).map((/** @type {any} */ b) => ({ id: b.id, title: b.title ?? b.slug ?? b.id }));
+  const list = (Array.isArray(books) ? books : []).filter((/** @type {any} */ b) => bookId === null || b.id === bookId).map((/** @type {any} */ b) => ({ id: b.id, title: b.title ?? b.slug ?? b.id }));
   return (
     <StyleSettingsView
       books={list}

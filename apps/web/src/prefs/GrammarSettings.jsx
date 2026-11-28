@@ -127,11 +127,12 @@ export function GrammarSettingsView({ books, status = null, rev = 0, onSave = ()
 }
 
 /** Settings -> Grammar checks. */
-export function GrammarSettings() {
+/** @param {{ bookId?: string | null }} props `bookId`: only that book (its own settings page) */
+export function GrammarSettings({ bookId = null } = {}) {
   const [rev, setRev] = useState(0);
   const [status, setStatus] = useState(/** @type {string | null} */ (null));
   const { data: books } = useApi('/api/books');
-  const list = (Array.isArray(books) ? books : []).map((/** @type {any} */ b) => ({ id: b.id, title: b.title ?? b.slug ?? b.id }));
+  const list = (Array.isArray(books) ? books : []).filter((/** @type {any} */ b) => bookId === null || b.id === bookId).map((/** @type {any} */ b) => ({ id: b.id, title: b.title ?? b.slug ?? b.id }));
   return (
     <GrammarSettingsView
       books={list}

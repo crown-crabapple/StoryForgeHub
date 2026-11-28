@@ -110,7 +110,7 @@ describe('the check in the dialog', () => {
     const unavailable = panel({ job: job(result('unavailable', { detail: 'Java was not found.', validatorVersion: null, checkedAt: null })) });
     assert.ok(plain(unavailable).includes('Java was not found.'));
     assert.ok(plain(unavailable).includes('Set it up in Settings'));
-    assert.match(unavailable, /<a href="\/settings">Settings<\/a>/);
+    assert.match(unavailable, /<a href="\/settings\/export">Settings, Export tools<\/a>/);
     const error = panel({ job: job(result('error', { detail: 'Java stopped with code 3.', validatorVersion: null, checkedAt: null }), { state: 'failed' }) });
     assert.ok(plain(error).includes('Java stopped with code 3.'));
     assert.ok(!plain(error).includes('Set it up in Settings'));
@@ -310,12 +310,10 @@ describe('Settings: EPUB validation (optional)', () => {
     assert.deepEqual(Settings.toolsBody('/j/java', ''), { java: '/j/java', epubcheckJar: null });
   });
 
-  test('it sits in the owner-only block of Settings, with the other admin sections', async () => {
+  test('it is the Export tools tab of Settings, an owner-only tab in shared mode like the other admin sections', async () => {
     const text = await readFile(src('ai/SettingsView.jsx'), 'utf8');
-    const open = text.indexOf("(mode !== 'shared' || user?.role === 'owner') && (");
-    const close = text.indexOf('</>', open);
-    const at = text.indexOf('<EpubSettings />');
-    assert.ok(open > 0 && at > open && at < close, 'EpubSettings is inside the owner block');
+    assert.match(text, /else if \(section === 'export'\) body = <EpubSettings \/>;/);
+    assert.match(text, /if \(s\.key === 'integrations' \|\| s\.key === 'export'\) return admin;/);
   });
 });
 

@@ -68,9 +68,11 @@ test('every section is still in the markup; only the inactive panels are hidden'
   assert.ok(html.includes('elsewhere'), 'book problems are in the markup');
 });
 
-test('without timeline and research data, Links still shows for the linked entries', () => {
+test('the linked entries are on the Scene tab; without timeline and research data there is no Links tab', () => {
   const html = render({ timeline: undefined, notes: undefined });
-  assert.ok(tabNames(html).includes('Links'));
+  assert.ok(!tabNames(html).includes('Links'));
+  const scenePanel = html.match(/<div[^>]*role="tabpanel"[^>]*>[\s\S]*?(?=<div[^>]*role="tabpanel")/)[0];
+  assert.match(scenePanel, />In this scene</);
   assert.ok(!/<h2[^>]*>Events<\/h2>/.test(html) && !/<h2[^>]*>Research<\/h2>/.test(html));
 });
 
@@ -89,9 +91,9 @@ test('without a scene (Read view) only book problems are drawn, with no tablist'
 test('inspectorTabs: a tab needs a section that is given, whose module is on and which the layout shows', () => {
   const on = () => true;
   assert.deepEqual(keys(m.inspectorTabs({ has: ALL, moduleOn: on, pinned: null })), ['scene', 'links', 'review', 'problems', 'history']);
-  // timeline and research off, nothing else for Links
+  // timeline and research off: the Links tab has nothing left (the linked entries are on the Scene tab)
   const off = (id) => id !== 'timeline' && id !== 'research';
-  assert.deepEqual(keys(m.inspectorTabs({ has: ALL, moduleOn: off, pinned: null })), ['scene', 'links', 'review', 'problems', 'history']);
+  assert.deepEqual(keys(m.inspectorTabs({ has: ALL, moduleOn: off, pinned: null })), ['scene', 'review', 'problems', 'history']);
   const noLinked = m.inspectorTabs({ has: ALL, moduleOn: off, pinned: ['goal', 'events', 'research', 'problems'] });
   assert.deepEqual(keys(noLinked), ['scene', 'problems']);
   // continuity, suggestions off; comments not readable

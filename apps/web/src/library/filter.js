@@ -11,6 +11,7 @@ export const STATUS_FILTERS = [
 export const SORTS = [
   { key: 'series', label: 'Series order' },
   { key: 'title', label: 'Title A–Z' },
+  { key: 'recent', label: 'Recently edited' },
 ];
 
 /** Lower-case, no accents. @param {unknown} s */
@@ -35,12 +36,12 @@ function matchesText(book, query) {
 /**
  * The books the library shows, in order. Never changes its input.
  * @param {any[]} books /api/books
- * @param {{ query?: string, status?: string, showArchived?: boolean, sort?: 'series' | 'title', hits?: Record<string, any> | null }} [opts]
+ * @param {{ query?: string, status?: string, showArchived?: boolean, sort?: 'series' | 'title' | 'recent', hits?: Record<string, any> | null, recent?: Record<string, { opened?: string, edited?: string }> }} [opts]
  *   `query` filters by title, series or pen name; `hits` (from mergeSearchHits) keeps only the books that
  *   have content matches (or are still being indexed); null/undefined means no content search is active.
  * @returns {any[]}
  */
-export function filterBooks(books, { query = '', status = 'all', showArchived = false, sort = 'series', hits = null } = {}) {
+export function filterBooks(books, { query = '', status = 'all', showArchived = false, sort = 'series', hits = null, recent = {} } = {}) {
   const kept = (books ?? []).filter(
     (b) =>
       (showArchived || !b.archived) &&
@@ -48,6 +49,11 @@ export function filterBooks(books, { query = '', status = 'all', showArchived = 
       matchesText(b, query) &&
       (!hits || Object.hasOwn(hits, b.id)),
   );
+  if (sort === 'recent') {
+    // touched here most recently first (see recent.js); books never opened here follow in series order
+    const t = (b) => [recent[b.id]?.edited ?? '', recent[b.id]?.opened ?? ''].reduce((x, y) => (x > y ? x : y));
+    return kept.sort((a, b) => cmp(t(b), t(a)) || bySeriesOrder(a, b));
+  }
   return kept.sort(sort === 'title' ? (a, b) => cmp(titleOf(a), titleOf(b)) || cmp(a.id, b.id) : bySeriesOrder);
 }
 

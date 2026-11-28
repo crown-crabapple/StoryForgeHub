@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from './router.jsx';
 import { BookIcon, ChevronDownIcon, FolderIcon } from './shell/icons.jsx';
 import { RowMenu } from './structure/RowMenu.jsx';
-import { actKey, chapterKey, readCollapsed, writeCollapsed } from './structure/collapse.js';
+import { actKey, chapterKey, chaptersInView, collapse, compactWords, expand, isCollapsed, readCollapsed, readScope, writeCollapsed, writeScope, NEAR_MIN_CHAPTERS } from './structure/collapse.js';
 import { STATUSES, actName, archivedName, archivedScenes, chapterName, povInitial, wordsOf } from './structure/helpers.js';
 import { useShortcuts } from './shortcuts/ShortcutsContext.jsx';
 import { chapterDropTarget, dropTarget, halfOf, keyboardTarget } from './structure/move-target.js';
@@ -125,7 +125,14 @@ function SceneRow({ book, scene, next, activeId, chapterNode, act, start, dropMa
       {dropMark && <span className="drop-line" data-position={dropMark} aria-hidden="true" />}
       {selecting && <input type="checkbox" className="outline-check" checked={checked} aria-label={`Select ${name}`} onChange={(e) => onCheck?.(scene.id, Boolean(e.nativeEvent?.shiftKey))} />}
       <StatusDot status={scene.status} />
-      <Link to={sceneHref(book.id, scene.id)} data-scene-link="" draggable={false} className="outline-row outline-scene" aria-current={scene.id === activeId ? 'page' : undefined}>
+      <Link
+        to={sceneHref(book.id, scene.id)}
+        data-scene-link=""
+        draggable={false}
+        className="outline-row outline-scene"
+        aria-current={scene.id === activeId ? 'page' : undefined}
+        title={`${name} · ${scene.word_count} ${scene.word_count === 1 ? 'word' : 'words'}${scene.pov ? ` · POV ${scene.pov}` : ''}`}
+      >
         <span className="outline-label">{scene.title || <span className="muted">Untitled scene</span>}</span>
         {scene.problem && (
           <span className="badge badge-error" title={scene.problem.message}>
@@ -133,11 +140,15 @@ function SceneRow({ book, scene, next, activeId, chapterNode, act, start, dropMa
           </span>
         )}
         {scene.origin === 'ai' && scene.status === 'drafting' && (
-          <span className="badge" title="Written by an AI and not accepted yet. Change its status to accept it.">
-            AI draft
+          <span className="badge badge-compact" title="AI draft: written by an AI and not accepted yet. Change its status to accept it.">
+            <span aria-hidden="true">AI</span>
+            <span className="sr-only">AI draft</span>
           </span>
         )}
-        <span className="outline-words">{scene.word_count}w</span>
+        <span className="outline-words outline-words-detail" title={`${scene.word_count} words`}>
+          <span aria-hidden="true">{compactWords(scene.word_count)}</span>
+          <span className="sr-only">{scene.word_count} words</span>
+        </span>
         <PovChip pov={scene.pov} />
       </Link>
       <RowMenu name={name} items={items} />
@@ -305,6 +316,11 @@ export function ArchivedSection({ book, start, initialOpen = false, initialSelec
 export function Outline({ book, activeId = null, onChanged, onPickScene = null }) {
   const shortcuts = useShortcuts(); // outline.moveUp / outline.moveDown come from the shortcut registry (M07-J04)
   const [collapsed, setCollapsed] = useState(() => readCollapsed(book.id));
+  const [scope, setScopeState] = useState(readScope); // a long book shows the chapters around the current one ("near") or every chapter ("all")
+  const setScope = (next) => {
+    setScopeState(next);
+    writeScope(next);
+  };
   const [dragId, setDragId] = useState(null);
   const [dragChapter, setDragChapter] = useState(null);
   const [drop, setDrop] = useState(null);
@@ -333,11 +349,8 @@ export function Outline({ book, activeId = null, onChanged, onPickScene = null }
       focusAfter.current = { id: sceneId, book };
       const name = findScene(book, sceneId)?.title || 'Untitled scene';
       setLive(target.text ? `${target.text.replace(/^Move /, 'Moved ')}.` : `Moved ${name}.`);
-      setCollapsedKeys((keys) => {
-        keys.delete(chapterKey(target.chapter));
-        keys.delete(actKey(target.act));
-        return keys;
-      });
+      setCollapsedKeys((keys) => expand(expand(keys, chapterKey(target.chapter)), actKey(target.act)));
+      if (!inView.shown.has(target.chapter)) setScopeState('all'); // the row moved out of the chapters in view: show them all (not remembered)
     },
   });
 
@@ -461,10 +474,7 @@ export function Outline({ book, activeId = null, onChanged, onPickScene = null }
     if (key === null) return;
     hover.current.key = key;
     hover.current.timer = setTimeout(() => {
-      setCollapsedKeys((keys) => {
-        keys.delete(key);
-        return keys;
-      });
+      setCollapsedKeys((keys) => expand(keys, key));
     }, EXPAND_MS);
   }
 
@@ -532,14 +542,16 @@ export function Outline({ book, activeId = null, onChanged, onPickScene = null }
     moveBetweenScenes(e);
   }
 
-  const toggle = (key) =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      writeCollapsed(book.id, next);
-      return next;
-    });
+  /** `shut`: is the row collapsed now (a chapter's default depends on the current scene, so the caller says). */
+  const toggle = (key, shut) => setCollapsedKeys((keys) => (shut ? expand(keys, key) : collapse(keys, key)));
+
+  // the chapter holding the current scene, and (in a long book) the few chapters around it
+  const activeChapter = activeId ? (book.acts.flatMap((a) => a.chapters).find((c) => c.scenes.some((s) => s.id === activeId))?.chapter ?? null) : null;
+  const chapterOrder = book.acts.flatMap((a) => a.chapters.map((c) => c.chapter));
+  // selecting scenes works on the whole book; a drag keeps the rows still under the pointer (switch to "All" first to drop further away)
+  const inView = chaptersInView(chapterOrder, activeChapter, selecting ? 'all' : scope);
+  const trimmed = inView.before + inView.after > 0;
+  const longBook = chapterOrder.length > NEAR_MIN_CHAPTERS && activeChapter !== null;
 
   const sceneDrop = dragChapter === null ? drop : null;
   const chapterDrop = dragChapter !== null && drop && !drop.noop ? drop.indicator : null;
@@ -580,19 +592,39 @@ export function Outline({ book, activeId = null, onChanged, onPickScene = null }
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="move-live">
         {live}
       </div>
+      {longBook && (
+        <div className="outline-scope" role="group" aria-label="Chapters shown">
+          <button type="button" className="outline-scope-button" aria-pressed={scope === 'near'} onClick={() => setScope('near')}>
+            Near this chapter
+          </button>
+          <button type="button" className="outline-scope-button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
+            All {chapterOrder.length} chapters
+          </button>
+        </div>
+      )}
+      {trimmed && inView.before > 0 && (
+        <button type="button" className="outline-more" onClick={() => setScope('all')}>
+          Show {inView.before} earlier {inView.before === 1 ? 'chapter' : 'chapters'}
+        </button>
+      )}
       <ul className="outline-acts">
         {book.acts.map((act) => {
-          const actCollapsed = collapsed.has(actKey(act.act));
+          const visibleChapters = act.chapters.filter((c) => inView.shown.has(c.chapter));
+          if (act.chapters.length > 0 && visibleChapters.length === 0) return null; // every chapter of this act is outside the window (an empty act still shows)
+          const actCollapsed = isCollapsed(collapsed, actKey(act.act));
           const aName = actName(act);
           const lastChapter = act.chapters[act.chapters.length - 1];
           return (
             <li key={act.act}>
               <div className={`outline-row outline-act${actTarget === act.act ? ' is-drop-target' : ''}`} data-act-row={act.act} {...(actTarget === act.act ? { 'data-drop': 'end' } : {})}>
-                <Toggle collapsed={actCollapsed} onToggle={() => toggle(actKey(act.act))} name={aName}>
+                <Toggle collapsed={actCollapsed} onToggle={() => toggle(actKey(act.act), actCollapsed)} name={aName}>
                   <FolderIcon width={15} height={15} />
                   <span className="outline-label" title={aName}>{aName}</span>
                 </Toggle>
-                <span className="outline-words">{wordsOf(act.chapters.flatMap((c) => c.scenes))}w</span>
+                <span className="outline-words" title={`${wordsOf(act.chapters.flatMap((c) => c.scenes))} words`}>
+                  <span aria-hidden="true">{compactWords(wordsOf(act.chapters.flatMap((c) => c.scenes)))}</span>
+                  <span className="sr-only">{wordsOf(act.chapters.flatMap((c) => c.scenes))} words</span>
+                </span>
                 <RowMenu
                   name={aName}
                   items={[
@@ -602,8 +634,8 @@ export function Outline({ book, activeId = null, onChanged, onPickScene = null }
                 />
               </div>
               <ul hidden={actCollapsed}>
-                {act.chapters.map((ch) => {
-                  const chCollapsed = collapsed.has(chapterKey(ch.chapter));
+                {visibleChapters.map((ch) => {
+                  const chCollapsed = isCollapsed(collapsed, chapterKey(ch.chapter), ch.chapter === activeChapter);
                   const cName = chapterName(ch);
                   const lastScene = ch.scenes[ch.scenes.length - 1];
                   const chapterMark = chapterDrop && chapterDrop.kind !== 'end' && chapterDrop.chapter === ch.chapter ? chapterDrop.kind : null;
@@ -618,14 +650,17 @@ export function Outline({ book, activeId = null, onChanged, onPickScene = null }
                         {...(endTarget === ch.chapter ? { 'data-drop': 'end' } : {})}
                       >
                         {selecting && <ChapterCheck name={cName} scenes={ch.scenes} selected={selected} onSet={setMany} />}
-                        <Toggle collapsed={chCollapsed} onToggle={() => toggle(chapterKey(ch.chapter))} name={cName}>
+                        <Toggle collapsed={chCollapsed} onToggle={() => toggle(chapterKey(ch.chapter), chCollapsed)} name={cName}>
                           <BookIcon width={15} height={15} />
                           <span className="outline-stack">
                             <span className="outline-label" title={cName}>{cName}</span>
-                            <span className="outline-words">
-                              {ch.scenes.length} {ch.scenes.length === 1 ? 'scene' : 'scenes'}, {wordsOf(ch.scenes)}w
-                            </span>
                             <ChapterBar scenes={ch.scenes} />
+                          </span>
+                          <span className="outline-words" title={`${ch.scenes.length} ${ch.scenes.length === 1 ? 'scene' : 'scenes'}, ${wordsOf(ch.scenes)} words`}>
+                            <span aria-hidden="true">{compactWords(wordsOf(ch.scenes))}</span>
+                            <span className="sr-only">
+                              {ch.scenes.length} {ch.scenes.length === 1 ? 'scene' : 'scenes'}, {wordsOf(ch.scenes)} words
+                            </span>
                           </span>
                         </Toggle>
                         <button
@@ -676,6 +711,11 @@ export function Outline({ book, activeId = null, onChanged, onPickScene = null }
           );
         })}
       </ul>
+      {trimmed && inView.after > 0 && (
+        <button type="button" className="outline-more" onClick={() => setScope('all')}>
+          Show {inView.after} later {inView.after === 1 ? 'chapter' : 'chapters'}
+        </button>
+      )}
       <button type="button" className="btn row-button outline-new-act" onClick={() => start({ type: 'new-act' })}>
         New act
       </button>

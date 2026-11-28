@@ -87,11 +87,11 @@ function BookRow({ book, onRenamed, onMove }) {
  * @param {{ books: { id: string, title: string, series: string | null }[], series: { slug: string, title: string | null }[], status?: string | null,
  *   onRenamed?: (book: { id: string }, title: string) => void, onMoved?: (result: any) => void }} props
  */
-export function BookAdminView({ books, series, status = null, onRenamed = () => {}, onMoved = () => {} }) {
+export function BookAdminView({ books, series, status = null, onRenamed = () => {}, onMoved = () => {}, heading = 'Books' }) {
   const [moving, setMoving] = useState(/** @type {{ id: string, title: string } | null} */ (null));
   return (
     <section aria-labelledby="book-admin-heading" className="pref-section">
-      <h2 id="book-admin-heading">Books</h2>
+      <h2 id="book-admin-heading">{heading}</h2>
       <p className="muted">
         Rename a book, or put a standalone book into a series. A new title changes only the title in book.md; the book&apos;s folder keeps its name. To start a series, use New series on the Library page.
       </p>
@@ -120,15 +120,16 @@ export function BookAdminView({ books, series, status = null, onRenamed = () => 
   );
 }
 
-/** Settings -> Books. */
-export function BookAdminSettings() {
+/** A book's settings -> Title and series (`bookId`), or every book. @param {{ bookId?: string | null }} props */
+export function BookAdminSettings({ bookId = null } = {}) {
   const [rev, setRev] = useState(0);
   const [status, setStatus] = useState(/** @type {string | null} */ (null));
   const { data: books } = useApi('/api/books', String(rev));
   const { data: library } = useApi('/api/library', String(rev));
-  const list = (Array.isArray(books) ? books : []).map((/** @type {any} */ b) => ({ id: b.id, title: b.title ?? b.slug ?? b.id, series: b.series ?? null }));
+  const list = (Array.isArray(books) ? books : []).filter((/** @type {any} */ b) => bookId === null || b.id === bookId).map((/** @type {any} */ b) => ({ id: b.id, title: b.title ?? b.slug ?? b.id, series: b.series ?? null }));
   return (
     <BookAdminView
+      heading={bookId === null ? 'Books' : 'Title and series'}
       books={list}
       series={library?.series ?? []}
       status={status}
