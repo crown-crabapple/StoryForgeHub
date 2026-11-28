@@ -140,6 +140,10 @@ const SAMPLES = {
   'ai-cover-generate': ['POST', `${b}/ai/cover-generate`],
   'ai-cover-use': ['POST', `${b}/ai/cover-use`],
   'ai-cover-delete': ['POST', `${b}/ai/cover-delete`],
+  // the in-app agent (always 503 HOSTED in shared mode)
+  'agent-session-create': ['POST', `${b}/agent/sessions`],
+  'agent-message': ['POST', `${b}/agent/sessions/sess_X/messages`],
+  'agent-cancel': ['POST', `${b}/agent/runs/run_X/cancel`],
   'ai-profile-secure': ['POST', '/api/ai/profiles/prof_X/secure'],
   'ai-profile-discover': ['POST', '/api/ai/profiles/prof_X/discover'],
   'entry-move-to-series': ['POST', `${b}/entries/entry_X/move-to-series`],

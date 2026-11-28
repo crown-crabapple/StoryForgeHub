@@ -26,21 +26,25 @@ export const STATE_DOCS = ['situation', 'characters', 'knowledge', 'inventory'];
 /** The label development docs carry wherever they are shown. */
 export const DEVELOPMENT_LABEL = 'AI proposals — never canon';
 
+/** The section that shows the agent chat: the page's default, so its address has no ?section=. */
+export const CHAT_SECTION = 'chat';
+
 /** @param {string} bookId @param {{ section?: string, doc?: string | null, chapter?: number | string | null }} [q] */
-export function workspaceHref(bookId, { section = 'overview', doc = null, chapter = null } = {}) {
+export function workspaceHref(bookId, { section = CHAT_SECTION, doc = null, chapter = null } = {}) {
   const p = new URLSearchParams();
-  if (section !== 'overview') p.set('section', section);
+  if (section !== CHAT_SECTION) p.set('section', section);
   if (doc) p.set('doc', doc);
   if (chapter !== null && chapter !== '') p.set('chapter', String(chapter));
   const qs = p.toString();
   return `/books/${enc(bookId)}/workspace${qs ? `?${qs}` : ''}`;
 }
-/** @param {string} search the query string @returns {{ section: string, doc: string | null, chapter: number | null }} */
+/** @param {string} search the query string @returns {{ section: string, doc: string | null, chapter: number | null }} no section (or `chat`) is the agent chat; an unknown one is the overview */
 export function parseWorkspaceSearch(search = '') {
   const p = new URLSearchParams(search);
   const section = p.get('section');
   const ch = p.get('chapter');
-  return { section: SECTIONS.some((s) => s.key === section) ? /** @type {string} */ (section) : 'overview', doc: p.get('doc') || null, chapter: ch !== null && /^\d{1,6}$/.test(ch) ? Number(ch) : null };
+  const known = section === null || section === CHAT_SECTION ? CHAT_SECTION : SECTIONS.some((s) => s.key === section) ? /** @type {string} */ (section) : 'overview';
+  return { section: known, doc: p.get('doc') || null, chapter: ch !== null && /^\d{1,6}$/.test(ch) ? Number(ch) : null };
 }
 
 export const docsUrl = (/** @type {string} */ bookId) => `${api(bookId)}/workspace/docs`;
@@ -78,8 +82,15 @@ export const gateRequest = (bookId, { stage, action, base_sha256, note }) => ({
  */
 export function engineBoard(engine) {
   const confirmed = engine?.state?.confirmed ?? [];
-  const current = engine?.state?.stage ?? null;
-  return (engine?.stages ?? []).map((s) => {
+  const stages = engine?.stages ?? [];
+  const named = engine?.state?.stage ?? null;
+  // the current stage is the one the state names, unless the author already confirmed it: then it is the next stage after it that is not confirmed
+  let current = named;
+  if (named !== null && confirmed.includes(named)) {
+    const from = stages.findIndex((s) => s.id === named);
+    current = stages.slice(from + 1).find((s) => !confirmed.includes(s.id))?.id ?? null;
+  }
+  return stages.map((s) => {
     const isConfirmed = confirmed.includes(s.id);
     return { id: s.id, label: s.label, gate: s.gate === true, status: isConfirmed ? 'confirmed' : s.id === current ? 'current' : 'todo', canConfirm: s.gate === true && !isConfirmed, canRevert: isConfirmed };
   });
@@ -165,3 +176,10 @@ export function suggestionTargetHref(bookId, s) {
 
 /** "3 suggestions waiting for you" / "1 suggestion waiting for you". @param {number} n */
 export const waitingText = (n) => `${n} ${n === 1 ? 'suggestion' : 'suggestions'} waiting for you`;
+
+/** The models of the agent's model select as { id, label }; the answer lists plain names or objects. @param {any[] | null | undefined} models */
+export function modelOptions(models) {
+  return (models ?? [])
+    .map((m) => (typeof m === 'string' ? { id: m, label: m } : { id: String(m?.id ?? m?.value ?? m?.name ?? ''), label: String(m?.label ?? m?.name ?? m?.id ?? m?.value ?? '') }))
+    .filter((m) => m.id !== '');
+}

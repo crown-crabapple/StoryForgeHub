@@ -6,8 +6,13 @@ import { aiUrl } from '../ai/requests.js';
 import { AI_LEVEL_CHOICES, DEFAULT_LEVEL } from '../prefs/AiLevelSettings.jsx';
 import { aiActivityUrl } from '../insights/AiActivityPanel.jsx';
 import { tasksPageHref } from '../tasks/model.js';
-import { CompanionTabs, PipelineRail, StatusBar, StepHeader, WorkshopPane } from './WorkspaceShell.jsx';
-import { LEDGER_PARTS, STEP_LABEL as STEP_NAMES, attentionCount, pipelineSteps, setupProgress, stateChapterCount } from './pipeline.js';
+import { CompanionTabs, StepHeader, WorkshopPane } from './WorkspaceShell.jsx';
+import { LEDGER_PARTS, STEP_LABEL as STEP_NAMES, pipelineSteps, stateChapterCount } from './pipeline.js';
+import { AgentPipeline } from './AgentPipeline.jsx';
+import { AgentChat, AgentHeader, AgentStatusBar } from './AgentChat.jsx';
+import { ReaderPane, chapterList, defaultChapter, useChapterScenes } from './AgentReader.jsx';
+import { agentName, agentOf, continuePrompt, quickActions, sessionCost, statusText, visibleMessages, contextChips } from './agent-model.js';
+import { useAgentChat } from './useAgentChat.js';
 import { abilities } from '../collab/model.js';
 import { sendRequest } from '../continuity/requests.js';
 import { AiActivityPanel } from '../insights/AiActivityPanel.jsx';
@@ -24,8 +29,13 @@ import { AiTasksSection, DocEditor, LedgersSection, OverviewSection, StateSectio
 import { EngineSection } from './EngineSection.jsx';
 import {
   STATE_DOCS, aiTasksUrl, archiveDocRequest, castUrl, chapterNumbers, docUrl, docsUrl, engineUrl, explainWorkspaceFailure, gateRequest, findingsUrl, knowledgeUrl, ledgerUrl, levelUrl, lockRequest, overdueThreadIds,
-  groupDocs, missingStarters, parseWorkspaceSearch, saveDocRequest, setupRequest, stateAddress, stateEventsUrl, statePrefix, workspaceHref,
+  engineBoard, groupDocs, missingStarters, modelOptions, parseWorkspaceSearch, saveDocRequest, setupRequest, stateAddress, stateEventsUrl, statePrefix, workspaceHref,
 } from './model.js';
+
+/** The sections linked under "Workspace" in the left column, in order (chat is the conversation itself). */
+const COLUMN_SECTIONS = ['docs', 'state', 'ledgers', 'tasks', 'suggestions', 'activity', 'overview', 'engine'];
+/** Sections that show the write notice (Saved., Gate confirmed.) themselves; for the others the pipeline column shows it. */
+const SHOWS_NOTICE = ['docs', 'engine', 'state', 'ledgers', 'tasks', 'overview'];
 
 const levelLabel = (/** @type {string} */ id) => AI_LEVEL_CHOICES.find((c) => c.id === id)?.label ?? id;
 /** The Ledgers step's address with its tab (?part=). @param {string} bookId @param {string} part */
@@ -69,7 +79,7 @@ export function WorkspaceView({ bookId, search = '', books = null }) {
   const { data: activity } = useApi(aiActivityUrl(bookId), version);
   const { data: aiStatus } = useApi(aiOn ? aiUrl.bookStatus(bookId) : null, version);
   const aiActive = aiOn ? (aiStatus?.active ?? null) : null;
-  const { data: bookTree } = useApi(aiActive ? `/api/books/${encodeURIComponent(bookId)}` : null, version);
+  const { data: bookTree } = useApi(`/api/books/${encodeURIComponent(bookId)}`, version);
   const { data: castAll } = useApi(section === 'state' || section === 'ledgers' ? castUrl(bookId) : null, version);
   const chapters = chapterNumbers(castAll, list);
   const stateChapter = url.chapter ?? chapters[0] ?? null;
@@ -86,9 +96,25 @@ export function WorkspaceView({ bookId, search = '', books = null }) {
   const { data: cast } = useApi(ledgerOn ? castUrl(bookId, castChapter) : null, version);
   const { data: knowledge } = useApi(ledgerOn && character ? knowledgeUrl(bookId, character, knowledgeAt) : null, version);
   const { data: stateEvents } = useApi(ledgerOn ? stateEventsUrl(bookId, eventsChapter) : null, version);
-  const { data: engine } = useApi(section === 'engine' ? engineUrl(bookId) : null, version);
+  const { data: engine } = useApi(engineUrl(bookId), version);
   const { data: tasks } = useApi(aiTasksUrl(bookId), version);
   const { data: openSuggestions } = useApi(suggestionsOn ? suggestionsUrl(bookId, { state: 'open' }) : null, `${version}|${suggestionActions.stamp}`);
+
+  // the agent chat; when a run ends everything above is fetched again (the agent may have changed the docs, the engine state, the chapters)
+  const chat = useAgentChat(bookId, { enabled: aiOn, onRunFinished: () => setBump((n) => n + 1) });
+  const [model, setModel] = useState('');
+  const [readerOpen, setReaderOpen] = useState(false);
+  const [tab, setTab] = useState('chapter');
+  const [pickedChapter, setPickedChapter] = useState(/** @type {number | null} */ (null));
+  const [entryId, setEntryId] = useState(/** @type {string | null} */ (null));
+  const [reportPath, setReportPath] = useState(/** @type {string | null} */ (null));
+  const readerChapters = chapterList(bookTree);
+  const readerChapter = defaultChapter(readerChapters, engine?.state?.draft?.last_chapter, pickedChapter);
+  const readerSceneIds = tab === 'chapter' ? (readerChapters.find((c) => c.number === readerChapter)?.sceneIds ?? []) : [];
+  const readerScenes = useChapterScenes(bookId, readerSceneIds, version);
+  const { data: planning } = useApi(tab === 'plan' ? `/api/books/${encodeURIComponent(bookId)}/threads` : null, version);
+  const { data: codexList } = useApi(tab === 'codex' ? `/api/books/${encodeURIComponent(bookId)}/codex/entries` : null, version);
+  const { data: reportDoc } = useApi(tab === 'reports' && reportPath ? docUrl(bookId, reportPath) : null, version);
 
   if (listError) {
     return (
@@ -130,7 +156,52 @@ export function WorkspaceView({ bookId, search = '', books = null }) {
   /** @type {import('react').ReactNode} */
   let action = null;
   let body;
-  if (section === 'docs') {
+  // the agent chat: the stage the pipeline is at decides who is talking and what Continue sends
+  const stageRow = engineBoard(engine).find((r) => r.status === 'current') ?? null;
+  const agentLabel = agentName(stageRow?.id);
+  const agentState = chat.state;
+  const models = modelOptions(agentState.agent?.models);
+  const chosenModel = models.some((m) => m.id === model) ? model : (agentState.agent?.default_model ?? models[0]?.id ?? '');
+  const messages = visibleMessages(agentState);
+  const sendToAgent = (/** @type {string} */ text) => chat.send(text, chosenModel || null);
+  const onContinue = () => {
+    if (section !== 'chat') navigate(workspaceHref(bookId));
+    return sendToAgent(continuePrompt(stageRow?.label ?? ''));
+  };
+  const readerToggle = (
+    <button type="button" className="btn aw-reader-toggle" aria-expanded={readerOpen} onClick={() => setReaderOpen((o) => !o)}>
+      Reader
+    </button>
+  );
+  if (section === 'chat') {
+    const workshop = <WorkshopPane bookId={bookId} aiOn={aiOn} panel={aiActive && bookTree ? <AiPanel book={bookTree} active={aiActive} records={aiStatus?.records === true} scene={null} onClose={() => {}} embedded /> : null} />;
+    body = !aiOn ? (
+      <AgentChat agent={agentLabel} available={false} reason="The AI module is off, so the agent is not available." sessions={[]} sessionId={null} messages={[]} running={false} quick={[]} onSend={() => false} onStop={() => {}} onSelect={() => {}} onNew={() => {}} workshop={workshop} />
+    ) : agentState.agent === null && agentState.loading ? (
+      <p className="muted aw-note">Loading&hellip;</p>
+    ) : (
+      <AgentChat
+        agent={agentLabel}
+        available={agentState.agent?.available === true}
+        reason={agentState.agent ? (agentState.agent.reason ?? null) : 'The agent could not be reached.'}
+        sessions={agentState.agent?.sessions ?? []}
+        sessionId={agentState.sessionId}
+        messages={messages}
+        running={agentState.running}
+        error={agentState.error}
+        readOnly={readOnly}
+        models={models}
+        model={chosenModel}
+        onModel={setModel}
+        quick={quickActions(stageRow?.label ?? '')}
+        onSend={sendToAgent}
+        onStop={() => chat.cancel()}
+        onSelect={(id) => chat.selectSession(id)}
+        onNew={() => chat.newSession()}
+        workshop={workshop}
+      />
+    );
+  } else if (section === 'docs') {
     tabs = docTabs.map((d) => ({ key: d.path, label: d.title, href: workspaceHref(bookId, { section: 'docs', doc: d.path }), current: d.path === openDoc }));
     // a state doc opened from Chapter state ("Edit in Docs") gets its own tab while it is open
     if (openDoc && !docTabs.some((d) => d.path === openDoc)) tabs.push({ key: openDoc, label: openDoc, href: workspaceHref(bookId, { section: 'docs', doc: openDoc }), current: true });
@@ -283,7 +354,7 @@ export function WorkspaceView({ bookId, search = '', books = null }) {
       />
     );
   }
-  // ---- the rail
+  // ---- the left column and the page
   const overdue = findings ? overdueThreadIds(findings).size : null;
   const steps = pipelineSteps({
     level: prefs ? level : null,
@@ -297,26 +368,94 @@ export function WorkspaceView({ bookId, search = '', books = null }) {
     changes: activity ? (activity.activity ?? []).length : null,
     suggestionsOn,
   });
+  const links = [{ key: 'chat', label: 'Agent chat', chip: '', state: 'idle' }, ...COLUMN_SECTIONS.flatMap((k) => steps.filter((st) => st.key === k).map((st) => ({ key: k, label: st.label, chip: st.chip, state: st.state })))];
   const activeStep = section === 'suggestions' && !suggestionsOn ? 'overview' : section;
   const bookTitle = (books ?? []).find((/** @type {any} */ b) => b.id === bookId)?.title ?? bookTree?.title ?? 'This book';
+  const words = bookTree ? (bookTree.acts ?? []).reduce((n, a) => n + (a.chapters ?? []).reduce((m, c) => m + (c.scenes ?? []).reduce((k, sc) => k + (sc.word_count ?? 0), 0), 0), 0) : null;
   const tabLabel = { docs: 'Docs', state: 'Chapters', ledgers: 'Ledgers' }[section] ?? 'Views';
+  const sceneTitles = Object.fromEntries((bookTree?.acts ?? []).flatMap((a) => (a.chapters ?? []).flatMap((c) => (c.scenes ?? []).map((sc) => [sc.id, sc.title ?? '']))));
+  const columnNotice = SHOWS_NOTICE.includes(section) ? null : notice;
 
   return (
-    <main id="main" tabIndex={-1} className="workspace-page ws-shell">
-      <div className="ws-body">
-        <PipelineRail bookId={bookId} title={bookTitle} levelLabel={prefs ? levelLabel(level) : null} steps={steps} active={activeStep} progress={setupProgress(steps)} waiting={attentionCount(steps)} />
-        <div className="ws-bench">
-          <StepHeader step={activeStep} level={level} levelLabel={levelLabel} files={files} action={action} />
-          <div className="ws-split">
-            <WorkshopPane bookId={bookId} aiOn={aiOn} panel={aiActive && bookTree ? <AiPanel book={bookTree} active={aiActive} records={aiStatus?.records === true} scene={null} onClose={() => {}} embedded /> : null} />
-            <section className="ws-companion" aria-label={`${STEP_NAMES[activeStep] ?? 'Step'} details`}>
-              <CompanionTabs label={tabLabel} tabs={tabs} />
-              <div className="ws-companion-body">{body}</div>
-            </section>
-          </div>
+    <main id="main" tabIndex={-1} className="workspace-page ws-shell aw-shell">
+      <div className="aw-grid" data-reader={readerOpen ? 'open' : 'closed'}>
+        <AgentPipeline
+          bookId={bookId}
+          title={bookTitle}
+          levelLabel={prefs ? levelLabel(level) : null}
+          words={words}
+          engine={engine ?? null}
+          links={links}
+          section={activeStep}
+          readOnly={readOnly}
+          busy={busy}
+          running={agentState.running}
+          error={columnNotice?.error ? columnNotice.text : null}
+          message={columnNotice && !columnNotice.error ? columnNotice.text : null}
+          onSetup={() => write(setupRequest(bookId, { profile: 'engine' }), 'Story Engine docs created.', 'Not set up')}
+          onGate={(g) => write(gateRequest(bookId, { ...g, base_sha256: engine?.state_sha256 ?? null }), g.action === 'confirm' ? 'Gate confirmed.' : 'Gate reverted.', 'Gate not changed')}
+          onContinue={onContinue}
+        />
+        <div className="aw-centre">
+          {section === 'chat' ? (
+            <>
+              <AgentHeader
+                bookId={bookId}
+                title={stageRow?.label ?? 'Story Engine'}
+                agent={agentOf(stageRow?.id)}
+                chips={contextChips(engine)}
+                canContinue={!readOnly && engine?.set_up === true}
+                running={agentState.running}
+                onContinue={onContinue}
+                readerOpen={readerOpen}
+                onReader={() => setReaderOpen((o) => !o)}
+              />
+              <div className="aw-centre-body">{body}</div>
+            </>
+          ) : (
+            <>
+              <StepHeader
+                step={activeStep}
+                level={level}
+                levelLabel={levelLabel}
+                files={files}
+                action={
+                  <>
+                    {action}
+                    {readerToggle}
+                  </>
+                }
+              />
+              <section className="ws-companion aw-section" aria-label={`${STEP_NAMES[activeStep] ?? 'Step'} details`}>
+                <CompanionTabs label={tabLabel} tabs={tabs} />
+                <div className="ws-companion-body">{body}</div>
+              </section>
+            </>
+          )}
         </div>
+        <ReaderPane
+          bookId={bookId}
+          tab={tab}
+          onTab={setTab}
+          open={readerOpen}
+          onClose={() => setReaderOpen(false)}
+          chapters={readerChapters}
+          chapter={readerChapter}
+          onChapter={setPickedChapter}
+          scenes={readerScenes}
+          sceneTitles={sceneTitles}
+          book={bookTree ?? null}
+          planning={planning ?? null}
+          entries={codexList ? (codexList.entries ?? []) : null}
+          entryId={entryId}
+          onEntry={setEntryId}
+          reports={engine?.reports ?? []}
+          reportPath={reportPath}
+          onReport={setReportPath}
+          reportDoc={reportPath ? (reportDoc ?? null) : null}
+        />
       </div>
-      <StatusBar items={activity ? (activity.activity ?? []) : null} drawer={<AiActivityPanel bookId={bookId} version={version} readOnly={readOnly} />} />
+      <AgentStatusBar bookId={bookId} agent={agentLabel} status={statusText(agentState)} cost={sessionCost(agentState.session?.messages ?? [])} running={agentState.running} />
       {reviewId && <SuggestionDialog key={reviewId} bookId={bookId} suggestionId={reviewId} version={version} actions={suggestionActions} canDecide={can.decide} onClose={() => setReviewId(null)} />}
       {suggestionActions.ui}
     </main>

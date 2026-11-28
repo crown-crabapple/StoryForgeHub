@@ -48,6 +48,18 @@ canon (authority order in `rules/README.md`).
 If the level is too low for the stage, stop and tell the author which level the
 stage needs. Don't work around it.
 
+## Running inside StoryForge chat
+
+When StoryForge starts you from its AI Workspace chat (the instructions say so):
+
+- There is no AskUserQuestion. Ask in your reply and stop; the author's answer
+  arrives as the next message.
+- The author can confirm or revert gates with buttons in the app. Read
+  `workspace/pipeline-state` again at the start of every turn; don't trust what
+  you remember of it.
+- Writes outside `.work/` and `voice/` in this folder are refused by design. The
+  book itself changes only through the connector.
+
 ## Writes and hashes
 
 - Every update to something that exists passes the `sha256` you just read as

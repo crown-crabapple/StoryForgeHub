@@ -6,6 +6,7 @@ import { AI_LEVELS, FINGERPRINT_RE, preferenceProblems } from '@storyforge/forma
 import { STYLE_RULE_IDS, checkStyle, styleFingerprint } from '@storyforge/style';
 import { ExportError, ExportVerificationError, FORMATS, INCLUDE_MODES, RestoreError, createBackup, exportBook, planningZip, restoreBackup } from '@storyforge/export';
 import pkg from '../package.json' with { type: 'json' };
+import { handleAgentRead, handleAgentWrite } from './agent-routes.mjs';
 import { handleAiRead, handleAiWrite } from './ai-routes.mjs';
 import { handleIntegrationsRead, handleIntegrationsWrite } from './plugin-admin.mjs';
 import { checkModule, handlePreferencesRead, handleProfileWrite, styleChecksOf } from './preferences.mjs';
@@ -51,7 +52,7 @@ export async function handleApi(repository, pathname, state, params = new URLSea
   const [api, a, b, c, d, e, f, ...rest] = /** @type {string[]} */ (parts);
   if (api !== 'api' || rest.length > 0) return NOT_FOUND;
   // only the revisions routes (scenes/:s/revisions[/:file]), an entry image and a synopsis extract (synopses/:slug/extract) are longer than five segments
-  if (e !== undefined && !(a === 'books' && ((c === 'scenes' && d !== undefined && e === 'revisions') || (c === 'entries' && d !== undefined && e === 'image') || (c === 'synopses' && d !== undefined && e === 'extract' && f === undefined) || (c === 'export' && d === 'planning' && e === undefined) || (c === 'export' && d === 'validations' && e !== undefined && (f === undefined || f === 'file' || f === 'report')) || (c === 'interior' && d === 'snapshots' && e !== undefined && f === 'preview.html') || (c === 'checks' && d === 'style' && ((e === 'dismissals' && f === undefined) || (e === 'scans' && f !== undefined)))))) return NOT_FOUND;
+  if (e !== undefined && !(a === 'books' && ((c === 'scenes' && d !== undefined && e === 'revisions') || (c === 'entries' && d !== undefined && e === 'image') || (c === 'synopses' && d !== undefined && e === 'extract' && f === undefined) || (c === 'agent' && ((d === 'sessions' && e !== undefined && f === undefined) || (d === 'runs' && e !== undefined && f === 'events'))) || (c === 'export' && d === 'planning' && e === undefined) || (c === 'export' && d === 'validations' && e !== undefined && (f === undefined || f === 'file' || f === 'report')) || (c === 'interior' && d === 'snapshots' && e !== undefined && f === 'preview.html') || (c === 'checks' && d === 'style' && ((e === 'dismissals' && f === undefined) || (e === 'scans' && f !== undefined)))))) return NOT_FOUND;
 
   if (a === 'health' && b === undefined) {
     const info = await repository.libraryInfo();
@@ -429,6 +430,8 @@ export async function handleApi(repository, pathname, state, params = new URLSea
       const badges = await repository.planBadges(b);
       return badges ? { status: 200, body: badges } : NOT_FOUND;
     }
+    // the in-app agent (AI Workspace chat): its sessions and the events of a run (local only; shared mode answers 503 HOSTED)
+    if (c === 'agent') return handleAgentRead(repository, state, b, d, e, f, params);
     // M05-J04 status; M08-J03: the cover generator's state, a draft picture, and a streamed reply in progress
     if (c === 'ai' && ['status', 'cover', 'cover-draft', 'stream'].includes(d) && e === undefined) return handleAiRead(repository, state, d, b, params);
     if (c === 'graph' && d === undefined) {
@@ -693,14 +696,14 @@ export function parseContextQuery(params) {
  * Which write route (if any) a method + path is. Anything else non-GET stays 405.
  * @param {string} method
  * @param {string} pathname
- * @returns {{ route: string, profileId?: string, bookId?: string, commentId?: string, sceneId?: string, entryId?: string, threadId?: string, eventId?: string, noteId?: string, n?: string, opId?: string, file?: string, goalId?: string, taskId?: string, tokenId?: string, webhookId?: string, scanId?: string, validationId?: string } | null}
+ * @returns {{ route: string, profileId?: string, bookId?: string, commentId?: string, sceneId?: string, entryId?: string, threadId?: string, eventId?: string, noteId?: string, n?: string, opId?: string, file?: string, goalId?: string, taskId?: string, tokenId?: string, webhookId?: string, scanId?: string, validationId?: string, sessionId?: string, runId?: string } | null}
  */
 export function matchWriteRoute(method, pathname) {
   const parts = pathname.split('/').filter(Boolean).map(decode);
   if (parts.some((p) => p === null) || parts[0] !== 'api') return null;
   const [, a, b, c, d, e, f, g, ...rest] = /** @type {string[]} */ (parts);
   if (rest.length > 0) return null;
-  if ((f !== undefined || g !== undefined) && !(a === 'books' && ((c === 'scenes' && e === 'revisions') || (c === 'suggestions' && e === 'hunks' && g === undefined) || (c === 'checks' && d === 'style' && ((e === 'dismissals' && g === undefined) || e === 'scans')) || (c === 'export' && d === 'validations' && e !== undefined && f === 'cancel' && g === undefined)))) return null;
+  if ((f !== undefined || g !== undefined) && !(a === 'books' && ((c === 'scenes' && e === 'revisions') || (c === 'suggestions' && e === 'hunks' && g === undefined) || (c === 'agent' && (d === 'sessions' || d === 'runs') && g === undefined) || (c === 'checks' && d === 'style' && ((e === 'dismissals' && g === undefined) || e === 'scans')) || (c === 'export' && d === 'validations' && e !== undefined && f === 'cancel' && g === undefined)))) return null;
   // M13-J04: the per-machine paths of Java and EPUBCheck (owner only in shared mode)
   if (method === 'PUT' && a === 'tools' && b === undefined) return { route: 'tools-save' };
   if (method === 'POST' && a === 'recover' && b === undefined) return { route: 'recover' };
@@ -742,6 +745,13 @@ export function matchWriteRoute(method, pathname) {
     return null;
   }
   if (a !== 'books' || b === undefined || c === undefined) return null;
+  // the in-app agent: a new chat session, a message (starts a run), stopping a run
+  if (c === 'agent') {
+    if (method === 'POST' && d === 'sessions' && e === undefined) return { route: 'agent-session-create', bookId: b };
+    if (method === 'POST' && d === 'sessions' && e !== undefined && f === 'messages' && g === undefined) return { route: 'agent-message', bookId: b, sessionId: e };
+    if (method === 'POST' && d === 'runs' && e !== undefined && f === 'cancel' && g === undefined) return { route: 'agent-cancel', bookId: b, runId: e };
+    return null;
+  }
   if (c === 'ai' && e === undefined) {
     if (method === 'PUT' && d === 'profile') return { route: 'ai-book-profile', bookId: b };
     if (method === 'PUT' && d === 'records') return { route: 'ai-records', bookId: b };
@@ -1530,6 +1540,7 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       return respond(r, 200, (x) => ({ flushed: x.flushed, baseline: x.baseline, receipt: x.receipt }));
     }
     default:
+      if (match.route.startsWith('agent-')) return handleAgentWrite(repository, match, body, state);
       if (match.route.startsWith('ai-')) return handleAiWrite(repository, match, body, state);
       return handleStructure(repository, match, body, ctx);
   }

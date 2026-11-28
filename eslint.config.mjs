@@ -161,12 +161,12 @@ export default [
   // packages/ai: no direct filesystem access; settings go through the store's user-config functions.
   {
     files: ['packages/ai/src/**/*.mjs'],
-    ignores: ['packages/ai/src/keystore.mjs', 'packages/ai/src/claude-cli.mjs'],
-    rules: { 'no-restricted-imports': ['error', { paths: [...fsPaths, ...processPaths.map((p) => ({ ...p, message: 'In packages/ai only src/keystore.mjs (the OS key store) and src/claude-cli.mjs (the Claude CLI) start a process.' }))] }] },
+    ignores: ['packages/ai/src/keystore.mjs', 'packages/ai/src/claude-cli.mjs', 'packages/ai/src/claude-agent.mjs'],
+    rules: { 'no-restricted-imports': ['error', { paths: [...fsPaths, ...processPaths.map((p) => ({ ...p, message: 'In packages/ai only src/keystore.mjs (the OS key store), src/claude-cli.mjs (the Claude CLI) and src/claude-agent.mjs (the in-app agent, ADR 0006) start a process.' }))] }] },
   },
-  // the Claude CLI provider may start the configured `claude` program; it still has no direct filesystem or network access
+  // the Claude CLI provider and the in-app agent (ADR 0006) may start the configured `claude` program; they still have no direct filesystem or network access
   {
-    files: ['packages/ai/src/claude-cli.mjs'],
+    files: ['packages/ai/src/claude-cli.mjs', 'packages/ai/src/claude-agent.mjs'],
     rules: { 'no-restricted-imports': ['error', { paths: fsPaths }] },
   },
   // M08-J03: the key store may start the OS key-store tools; it still has no direct filesystem access (secrets.json goes through @storyforge/store)

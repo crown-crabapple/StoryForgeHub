@@ -5,6 +5,7 @@ import { createLibraryHost, runAs } from '@storyforge/core';
 import { isAccessToken } from '@storyforge/shared';
 import { userConfigDir } from '@storyforge/store';
 import { handlePluginRequest } from './api-v1.mjs';
+import { createAgentService } from './agent-routes.mjs';
 import { createAiService } from './ai-routes.mjs';
 import { bearerOf } from './plugin-policy.mjs';
 import { handleMcpRequest } from './mcp-route.mjs';
@@ -188,6 +189,8 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
     // plugin tokens, webhook subscriptions and delivery (M08-J02): opened lazily; delivery is gated by the integrations module
     integrations: createPluginService({ shared, keystore, enabled: (/** @type {string} */ bookId) => moduleOn(current(), state, 'integrations', { bookId }), dispatcher: integrations }),
   };
+  // the in-app agent (agent-routes.mjs): never in shared mode; it reaches the book only through this server's own /mcp, at the port it listens on
+  state.agent = createAgentService({ shared: shared !== null, integrations: state.integrations, port: () => { const a = server.address(); return a && typeof a === 'object' ? a.port : 0; } });
   const hookEvents = createWebhookEvents({ service: state.integrations });
   // OAuth for the MCP service (oauth-routes.mjs): this server is its own authorization server. Its issuer is the public address in shared mode, else the address
   // the client reached (personal mode: this computer only).
