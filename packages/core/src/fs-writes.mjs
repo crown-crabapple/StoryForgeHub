@@ -426,8 +426,9 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
   const toLibRel = (book, p) => (book.path === '' ? p : `${book.path}/${p}`);
   const toBookRel = (book, p) => (book.path === '' ? p : p.startsWith(`${book.path}/`) ? p.slice(book.path.length + 1) : null);
 
-  async function findBook(bookId) {
-    const result = await validate(root);
+  /** Writes see the disk (a fresh validate()); pure reads pass `{ read: true }` to share the cached result when there is one. */
+  async function findBook(bookId, { read = false } = {}) {
+    const result = await (read && readValidate ? readValidate() : validate(root));
     const book = result.books.find((/** @type {any} */ b) => b.id === bookId);
     return book ? { book, diagnostics: result.diagnostics } : null;
   }
@@ -702,7 +703,9 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
 
     /** Today's totals, the last `days` days and the streak for a book. */
     async getActivity(bookId, { days = 30 } = {}) {
-      const found = await findBook(bookId);
+      // a read: use the shared, always-fresh validate() result. A full validate(root) here cost ~550 ms on a 3-book library
+      // and is fired with every scene open (perf-read.large.mjs).
+      const found = await findBook(bookId, { read: true });
       if (!found || !activity) return fail('NOT_FOUND');
       return { ok: true, code: 'OK', ...(await activity.read(found.book.path, { days })) };
     },
