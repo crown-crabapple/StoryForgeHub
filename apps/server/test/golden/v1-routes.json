@@ -298,6 +298,12 @@
   },
   {
     "method": "GET",
+    "re": "^\\/api\\/v1\\/books\\/([^/]+)\\/export-check$",
+    "need": "read",
+    "book": true
+  },
+  {
+    "method": "GET",
     "re": "^\\/api\\/v1\\/webhooks$",
     "need": "events",
     "book": false

@@ -12,6 +12,7 @@ import { checkModule, handlePreferencesRead, handleProfileWrite, styleChecksOf }
 import { handleEpubChecksWrite, handleToolsRead, handleToolsWrite, handleValidationCancel, handleValidationRead, handleValidationStart } from './epub-routes.mjs';
 import { handleInteriorFingerprint, handleInteriorLayout, handleInteriorPreview, handleInteriorSnapshot } from './interior-routes.mjs';
 import { styleScans } from './style-scans.mjs';
+import { ENGINE_GATES, ENGINE_STAGES, ENGINE_STAGE_LABELS, applyGate, parseEngineState, parseReportHeader } from '@storyforge/manuscript';
 
 /** @typedef {import('@storyforge/core').FileRepository} FileRepository */
 /** @typedef {{ status: number, body: unknown, raw?: { bytes: Buffer, headers: Record<string, string> } }} ApiResult  `raw` (cover images) is sent as is instead of `body`. */
@@ -342,6 +343,8 @@ export async function handleApi(repository, pathname, state, params = new URLSea
       const doc = await repository.getWorkspaceDoc(b, addr);
       return doc ? { status: 200, body: doc } : NOT_FOUND;
     }
+    // Story Engine: pipeline state, stages and report headers, read from the workspace docs (reads are not module-gated, like every read)
+    if (c === 'engine' && d === undefined) return handleEngineRead(repository, b);
     // Story Planner M1 (ADR 0003 D05): causal links, scene plans and the flow projection (reads are not module-gated, like every read)
     if (c === 'links' && d === undefined) {
       const list = await repository.listLinks(b);
@@ -880,6 +883,8 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'POST' && c === 'workspace' && d === 'docs' && e === 'archive') return { route: 'workspace-doc-archive', bookId: b };
   if (method === 'POST' && c === 'workspace' && d === 'docs' && e === 'restore') return { route: 'workspace-doc-restore', bookId: b };
   if (method === 'POST' && c === 'workspace' && d === 'setup' && e === undefined) return { route: 'workspace-setup', bookId: b };
+  // Story Engine: confirm or revert a pipeline gate (writes workspace/pipeline-state; a workspace-* route, so the workspace module gates it)
+  if (method === 'POST' && c === 'engine' && d === 'gate' && e === undefined) return { route: 'workspace-engine-gate', bookId: b };
   // Story Planner M1 (ADR 0003 D05): causal links and scene plans, flat under the book
   if (method === 'POST' && c === 'links' && d === undefined) return { route: 'planner-link-create', bookId: b };
   if (method === 'POST' && c === 'links' && d !== undefined && e === undefined) return { route: 'planner-link-update', bookId: b, slug: d };
@@ -1034,6 +1039,27 @@ function respondPlanner(r, okStatus) {
   // M5: a beat that is still the end of a live link cannot be removed; the links are named so the author can archive or re-point them
   if (!r.ok && r.code === 'REFUSED_BEAT_LINKED') return { status: 400, body: { error: 'refused', code: r.code, message: r.message, links: Array.isArray(r.links) ? r.links : [], archived_links: Array.isArray(r.archived_links) ? r.archived_links : [] } };
   return respond(r, okStatus, structureBody);
+}
+
+const ENGINE_STATE_PATH = 'workspace/pipeline-state';
+
+/** GET /api/books/:b/engine: the pipeline state (or null), the stage list and the headers of the report docs under development/, newest first. */
+async function handleEngineRead(repository, bookId) {
+  const list = await repository.listWorkspaceDocs(bookId);
+  if (!list) return NOT_FOUND;
+  const stages = ENGINE_STAGES.map((id) => ({ id, label: ENGINE_STAGE_LABELS[id], gate: ENGINE_GATES.has(id) }));
+  const stateDoc = list.docs.some((d) => d.path === ENGINE_STATE_PATH) ? await repository.getWorkspaceDoc(bookId, ENGINE_STATE_PATH) : null;
+  const parsed = stateDoc ? parseEngineState(stateDoc.body) : { state: null, problem: null };
+  const reports = [];
+  for (const row of list.docs.filter((d) => d.path.startsWith('development/'))) {
+    const doc = await repository.getWorkspaceDoc(bookId, row.path);
+    if (!doc || !doc.body.startsWith('---')) continue;
+    const { header, problem } = parseReportHeader(doc.body);
+    if (!header) continue;
+    reports.push({ path: row.path, title: row.title, updated_at: row.updated_at, header, problem });
+  }
+  reports.sort((a, b) => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : a.path < b.path ? -1 : 1));
+  return { status: 200, body: { set_up: stateDoc !== null, state: parsed.state, state_sha256: stateDoc ? stateDoc.sha256 : null, state_problem: parsed.problem, stages, reports } };
 }
 
 /** Like respond(), with the workspace refusals named by their codes: 409 LOCKED, 409 conflict (with the current sha256 and body). */
@@ -1505,7 +1531,7 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
     }
     default:
       if (match.route.startsWith('ai-')) return handleAiWrite(repository, match, body, state);
-      return handleStructure(repository, match, body);
+      return handleStructure(repository, match, body, ctx);
   }
 }
 
@@ -1519,9 +1545,9 @@ const structureBody = (x) => {
 
 /**
  * POST structure commands (M03-J01). `dryRun: true` previews: { ok, changes: [{ from, to, before_sha256, after_sha256, diff }] }.
- * @param {FileRepository} repository @param {{ route: string, bookId?: string, sceneId?: string, n?: string, opId?: string }} match @param {Record<string, any>} body
+ * @param {FileRepository} repository @param {{ route: string, bookId?: string, sceneId?: string, n?: string, opId?: string }} match @param {Record<string, any>} body @param {{ principal?: { kind: string, id: string, display_name?: string } | null }} [ctx] who is asking (shared mode)
  */
-async function handleStructure(repository, match, body) {
+async function handleStructure(repository, match, body, ctx = {}) {
   const bookId = /** @type {string} */ (match.bookId);
   if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') return badRequest('dryRun must be a boolean');
   const dryRun = body.dryRun === true;
@@ -1773,6 +1799,20 @@ async function handleStructure(repository, match, body) {
       const call = match.route === 'workspace-doc-archive' ? repository.archiveWorkspaceDoc : repository.restoreWorkspaceDoc;
       const r = await call.call(repository, bookId, { path: body.path, baseSha256: body.base_sha256, dryRun });
       return respondWorkspace(r, 200, (x) => ({ ok: true, path: x.path, file: x.file, opId: x.opId ?? null }));
+    }
+    case 'workspace-engine-gate': {
+      if (typeof body.stage !== 'string' || (body.action !== 'confirm' && body.action !== 'revert')) return badRequest("expected { stage: string, action: 'confirm' | 'revert', base_sha256: string, note?: string }");
+      if (typeof body.base_sha256 !== 'string' || body.base_sha256 === '') return badRequest('base_sha256 is required');
+      if (body.note !== undefined && typeof body.note !== 'string') return badRequest('note must be a string');
+      const doc = await repository.getWorkspaceDoc(bookId, ENGINE_STATE_PATH);
+      if (!doc) return { status: 404, body: { error: 'not_found', message: 'the Story Engine is not set up for this book' } };
+      const now = new Date();
+      const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const by = ctx.principal?.kind === 'user' && ctx.principal.display_name ? ctx.principal.display_name : 'author';
+      const g = applyGate(doc.body, { stage: body.stage, action: body.action, date, by, ...(body.note !== undefined ? { note: body.note } : {}) });
+      if ('error' in g) return { status: 400, body: { error: 'bad_request', code: g.error.code, message: g.error.message } };
+      const r = await repository.saveWorkspaceDoc(bookId, { path: ENGINE_STATE_PATH, body: g.body, baseSha256: body.base_sha256 });
+      return respondWorkspace(r, 200, (x) => ({ ok: true, state: parseEngineState(g.body).state, state_sha256: x.sha256, opId: x.opId ?? null }));
     }
     case 'workspace-setup': {
       if (body.profile !== undefined && body.profile !== 'default' && body.profile !== 'engine') return badRequest("profile must be 'default' or 'engine'");

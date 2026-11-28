@@ -488,18 +488,23 @@ For each session in the plan, in order (never past an unresolved Phase 0):
 
 ### S11. Build ◆
 
-1. Export every chapter (prose only) to `.work/<book>/build/chapters/`, matter
-   docs to `build/front/` and `build/back/`.
-2. Run `python3 scripts/build/assemble.py` as `scripts/build/README.md` says
-   (`--pandoc` if the author wants EPUB/DOCX). For an Atticus-ready Word file,
-   use the `md-to-atticus-docx` skill on the exported chapters.
-3. Show the author `.work/<book>/dist/build-report.md`. ◆ Confirm.
+1. Call `codex_export_check` for `docx` and `epub` (and `pdf` if the author
+   wants print). It builds each export on the StoryForge server and returns
+   file name, size, warnings and verification, never the file. Write the
+   results to `.work/<book>/build/build-report.md` under the standard report
+   header (`report: output-audit`; `verdict: FAIL` iff any verification error;
+   `blocking` = number of errors).
+2. For an Atticus-ready Word file, render the chapters with `codex_get_chapter`
+   into `.work/<book>/build/chapters/` and use the `md-to-atticus-docx` skill.
+3. Show the author the build report and tell them to download the files from
+   the book's Export page in StoryForge. ◆ Confirm.
 
 ### S12. Publish package ◆
 
-Prepare `.work/<book>/publish/input/` per **quill**'s inputs, including
-`pipeline-state.md` showing S11 confirmed, and say "S11 confirmed" in the
-prompt. If it writes `HALT.md`, show the author why. Save outputs to
+Prepare `.work/<book>/publish/input/` per **quill**'s inputs: the S11 build
+report, the chapter files rendered with `codex_get_chapter` into
+`publish/input/chapters/`, and `pipeline-state.md` showing S11 confirmed. Say
+"S11 confirmed" in the prompt. If it writes `HALT.md`, show the author why. Save outputs to
 `workspace/publish-<name>`. Query letters only on request. ◆ Confirm.
 
 ## Reports and gates

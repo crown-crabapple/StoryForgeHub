@@ -13,6 +13,7 @@ const api = (/** @type {string} */ bookId) => `/api/books/${enc(bookId)}`;
 /** The sections of the page, in order. */
 export const SECTIONS = [
   { key: 'overview', label: 'Overview' },
+  { key: 'engine', label: 'Story Engine' },
   { key: 'docs', label: 'Docs' },
   { key: 'state', label: 'Chapter state' },
   { key: 'ledgers', label: 'Ledgers' },
@@ -58,8 +59,40 @@ export const saveDocRequest = (bookId, doc) => ({ method: /** @type {const} */ (
 export const lockRequest = (bookId, target, locked) => ({ method: /** @type {const} */ ('POST'), url: `${docsUrl(bookId)}/lock`, body: { ...target, locked } });
 /** @param {string} bookId @param {string} path */
 export const archiveDocRequest = (bookId, path) => ({ method: /** @type {const} */ ('POST'), url: `${docsUrl(bookId)}/archive`, body: { path } });
-/** @param {string} bookId */
-export const setupRequest = (bookId) => ({ method: /** @type {const} */ ('POST'), url: `${api(bookId)}/workspace/setup`, body: {} });
+/** @param {string} bookId @param {{ profile?: string }} [opts] `profile: 'engine'` sets up the Story Engine docs */
+export const setupRequest = (bookId, { profile } = {}) => ({ method: /** @type {const} */ ('POST'), url: `${api(bookId)}/workspace/setup`, body: profile ? { profile } : {} });
+
+// ---- Story Engine: GET /api/books/:b/engine, POST /api/books/:b/engine/gate { stage, action, base_sha256, note? }
+export const engineUrl = (/** @type {string} */ bookId) => `${api(bookId)}/engine`;
+/** @param {string} bookId @param {{ stage: string, action: 'confirm' | 'revert', base_sha256: string | null, note?: string }} gate */
+export const gateRequest = (bookId, { stage, action, base_sha256, note }) => ({
+  method: /** @type {const} */ ('POST'),
+  url: `${engineUrl(bookId)}/gate`,
+  body: { stage, action, base_sha256, ...(note ? { note } : {}) },
+});
+
+/**
+ * The stage board: one row per stage, in order. current = the state's stage; a gate can be confirmed while it is not; a confirmed stage can be reverted.
+ * @param {{ stages?: { id: string, label: string, gate: boolean }[], state?: { stage?: string, confirmed?: string[] } | null } | null | undefined} engine
+ * @returns {{ id: string, label: string, gate: boolean, status: 'confirmed' | 'current' | 'todo', canConfirm: boolean, canRevert: boolean }[]}
+ */
+export function engineBoard(engine) {
+  const confirmed = engine?.state?.confirmed ?? [];
+  const current = engine?.state?.stage ?? null;
+  return (engine?.stages ?? []).map((s) => {
+    const isConfirmed = confirmed.includes(s.id);
+    return { id: s.id, label: s.label, gate: s.gate === true, status: isConfirmed ? 'confirmed' : s.id === current ? 'current' : 'todo', canConfirm: s.gate === true && !isConfirmed, canRevert: isConfirmed };
+  });
+}
+
+/** The verdict badge of a report: its text and class. @param {{ verdict?: string } | null | undefined} header */
+export function reportBadge(header) {
+  const verdict = header?.verdict;
+  if (verdict === 'PASS') return { text: 'PASS', className: 'badge' };
+  if (verdict === 'FAIL') return { text: 'FAIL', className: 'badge badge-error' };
+  if (verdict === 'N/A') return { text: 'N/A', className: 'badge' };
+  return { text: 'unknown', className: 'badge badge-warn' };
+}
 
 /** Is the address a development doc (an AI proposal)? @param {string} addr */
 export const isDevelopment = (addr) => addr.startsWith('development/');
@@ -106,6 +139,7 @@ export function explainWorkspaceFailure(status, json) {
   if (status === 0) return 'The server could not be reached.';
   if (status === 403) return 'The server refused the request.';
   if (status === 404) return 'That doc is not there any more. Reload the page.';
+  if (status === 400 && json?.message) return `The gate was not changed: ${json.message}`;
   return json?.message ?? `The change was not made (${json?.code ?? status}).`;
 }
 

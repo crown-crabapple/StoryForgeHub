@@ -153,7 +153,7 @@ describe('AI Workspace: Suggestions section', () => {
 
   test('is a section after AI tasks (and the nav can leave it out when the module is off)', () => {
     const nav = (props) => [...renderToStaticMarkup(h(page().SectionNav, { bookId: BOOK, active: 'tasks', ...props })).matchAll(/<a\b[^>]*>([^<]*)</g)].map((x) => x[1]);
-    assert.deepEqual(nav({}), ['Overview', 'Docs', 'Chapter state', 'Ledgers', 'AI tasks', 'Suggestions', 'AI Activity']);
+    assert.deepEqual(nav({}), ['Overview', 'Story Engine', 'Docs', 'Chapter state', 'Ledgers', 'AI tasks', 'Suggestions', 'AI Activity']);
     assert.ok(!nav({ suggestions: false }).includes('Suggestions'));
     assert.equal(m['/src/workspace/model.js'].parseWorkspaceSearch('?section=suggestions').section, 'suggestions');
   });

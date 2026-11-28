@@ -116,16 +116,25 @@ missing and malformed header.
 
 ### Phase 4. Build through StoryForge
 
-- Add a read-only MCP tool `codex_export(book, format)` (markdown, docx, epub,
-  pdf) backed by `packages/export`, returning the file and the epubcheck
-  result.
-- Change engine S11 to call it. Retire `assemble.py`; keep
-  `md-to-atticus-docx` only for the Atticus Word variant.
-- Compare `scripts/style/style_checker.py` with `packages/style`. If the
-  package covers the hard limits, expose it via `codex_get_diagnostics` and
-  drop the Python script.
+- Add a read-only MCP tool `codex_export_check(book, format)` (markdown, docx,
+  epub, pdf) backed by `packages/export` via `GET /api/v1/books/:b/export-check`.
+  It returns file name, size, warnings and verification, **not the file**:
+  an epub sent through MCP would flood the AI's context. The author downloads
+  from the Export page.
+- Change engine S11 to call it and write an output-audit report. Retire
+  `assemble.py`; keep `md-to-atticus-docx` only for the Atticus Word variant.
+- Keep `scripts/style/style_checker.py`. `packages/style` lacks its metrics
+  (word range, sentence length, dialogue ratio, banned words, hard limits),
+  and diagnostics are format checks, not style.
 
-Done when: S11 produces docx and epub with no Python or pandoc installed.
+Done when: S11 runs with no Python build script or pandoc, and Quill works
+from the build report and rendered chapters.
+
+Phase 3 scope note: the Story Engine view is a section of the AI Workspace
+tab (`?section=engine`), not a new top-level tab. Gate writes go through
+author-only session routes (`GET /api/books/:b/engine`,
+`POST /api/books/:b/engine/gate`), not MCP. Row-by-row S7 approval in the UI
+is deferred; the plan doc stays editable in the Docs section.
 
 ### Phase 5 (optional, needs ADR 0006). In-app runner
 

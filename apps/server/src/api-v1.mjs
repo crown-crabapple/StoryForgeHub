@@ -7,6 +7,7 @@ import { aiLevelReaches, loadPlugins } from '@storyforge/format';
 import { countWords } from '@storyforge/core';
 import { runAsActor } from '@storyforge/store';
 import pkg from '../package.json' with { type: 'json' };
+import { handleExportCheck } from './export-check.mjs';
 import { decidePlugin } from './plugin-policy.mjs';
 import { aiLevelOf, aiLevelRefused, moduleOff, moduleOn } from './preferences.mjs';
 import { continuityOptions, handleWrite, matchWriteRoute, parseContextQuery } from './router.mjs';
@@ -53,6 +54,7 @@ export function v1RouteOf(method, pathname) {
   if (c === 'scenes') return 'scene-create';
   if (c === 'chapters') return 'chapter-create';
   if (c === 'context') return 'context';
+  if (c === 'export-check') return 'export-check';
   if (c === 'entries') return d === undefined ? (method === 'POST' ? 'entry-create' : 'entries') : 'entry';
   if (c === 'ledger') return method === 'GET' ? 'ledger' : d === 'threads' && parts[6] === undefined ? 'ledger-thread-create' : 'ledger-thread-update';
   if (c === 'cast' || c === 'knowledge' || c === 'state-events') return method === 'GET' ? c : c === 'knowledge' ? 'knowledge-record' : 'state-record';
@@ -175,6 +177,7 @@ export async function handlePluginRequest({ method, pathname, params, bearer, re
       const pack = await repository.getContext(bk.id, { chapter: q.chapter, budget: q.budget });
       return done(pack ? { status: 200, body: pack } : NOT_FOUND);
     }
+    if (c === 'export-check') return done(await handleExportCheck(repository, bk, params));
     if (c === 'chapters') return done(await memberWrite(bk, 'POST', ['chapters'], ['chapter-create']), `${target}/chapters`);
     if (c === 'scenes' && method === 'POST' && d2 === undefined) {
       return done(await memberWrite(bk, 'POST', ['scenes'], ['create'], undefined, { shape: (b) => aiSceneBody(bk, b), after: (r, b) => logAiWords(bk, r, b, 'created') }), `${target}/scenes`);

@@ -707,6 +707,29 @@ const COWRITER_TOOLS = [
     },
   },
   {
+    name: 'codex_export_check',
+    title: 'Check a book export',
+    description: `Builds the export (markdown, docx, epub or pdf) on the server and reports the file name, size, warnings and verification result. It does not return the file: the author downloads it from the Export page in StoryForge. Optional: exclude_statuses (scene statuses to leave out), scene_titles, page (letter or a4, for pdf). Read only; nothing is written. ${BOOK_DOC}`,
+    need: 'read',
+    inputSchema: schema({
+      book: bookArg,
+      format: { type: 'string', enum: ['markdown', 'docx', 'epub', 'pdf'], description: 'The export format.' },
+      exclude_statuses: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 40 }, maxItems: 20, description: 'Scene statuses to leave out of the export.' },
+      scene_titles: { type: 'boolean', description: 'Print scene titles in the export.' },
+      page: { type: 'string', enum: ['letter', 'a4'], description: 'The page size (pdf).' },
+    }, ['book', 'format']),
+    annotations: READ,
+    async run(args, api) {
+      const query = {
+        format: args.format,
+        ...(args.exclude_statuses !== undefined && args.exclude_statuses.length > 0 ? { excludeStatuses: args.exclude_statuses.join(',') } : {}),
+        ...(args.scene_titles !== undefined ? { sceneTitles: args.scene_titles ? '1' : '0' } : {}),
+        ...(args.page !== undefined ? { page: args.page } : {}),
+      };
+      return result(await api.get(`${bookPath(args.book)}/export-check`, query));
+    },
+  },
+  {
     name: 'codex_create_chapter',
     title: 'Create a chapter',
     description: `Creates a new, empty chapter (with one empty placeholder scene) after chapter "after", or as the first chapter of act "act" when "after" is left out. Nothing existing is changed. Add prose with codex_create_scene. ${DRAFT_NOTE} ${BOOK_DOC}`,

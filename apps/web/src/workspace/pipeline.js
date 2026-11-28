@@ -13,10 +13,10 @@ export const STAGES = [
 ];
 
 /** The step names in the rail (the Overview section is where the AI level is shown). */
-export const STEP_LABEL = { overview: 'AI level', docs: 'Workspace docs', state: 'Chapter state', ledgers: 'Ledgers', tasks: 'AI tasks', suggestions: 'Suggestions', activity: 'AI activity' };
+export const STEP_LABEL = { engine: 'Story Engine', overview: 'AI level', docs: 'Workspace docs', state: 'Chapter state', ledgers: 'Ledgers', tasks: 'AI tasks', suggestions: 'Suggestions', activity: 'AI activity' };
 
 /** The lowest AI level at which the AI does the work of a step (null: every level, the step only reads). */
-export const STEP_LEVEL = { overview: null, docs: 'planner', state: 'planner', ledgers: 'planner', tasks: 'advisor', suggestions: 'advisor', activity: null };
+export const STEP_LEVEL = { engine: 'planner', overview: null, docs: 'planner', state: 'planner', ledgers: 'planner', tasks: 'advisor', suggestions: 'advisor', activity: null };
 const LEVEL_ORDER = ['off', 'advisor', 'planner', 'cowriter'];
 
 /** Does the book's level let the AI work in this step? null when the step needs no level. @param {string} step @param {string} level */

@@ -161,6 +161,7 @@ const SAMPLES = {
   'workspace-doc-archive': ['POST', `${b}/workspace/docs/archive`],
   'workspace-doc-restore': ['POST', `${b}/workspace/docs/restore`],
   'workspace-setup': ['POST', `${b}/workspace/setup`],
+  'workspace-engine-gate': ['POST', `${b}/engine/gate`],
   'planner-link-create': ['POST', `${b}/links`],
   'planner-link-update': ['POST', `${b}/links/key-therefore-ferry`],
   'planner-link-archive': ['POST', `${b}/links/key-therefore-ferry/archive`],
