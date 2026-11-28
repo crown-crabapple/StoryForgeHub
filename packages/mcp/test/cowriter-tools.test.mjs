@@ -14,7 +14,7 @@ function setup(permissions) {
     calls.push(req);
     if (req.method === 'GET') return { status: 200, body: { chapter: 3, budget: 24000, truncated: [] } };
     if (req.method === 'PUT') return { status: 200, body: { sha256: SHA, words: { added: 4, removed: 1 } } };
-    if (req.path.endsWith('/chapters')) return { status: 201, body: { ok: true, chapter: 4, act: 1, sceneId: 'scene_X', opId: 'op_1', changes: [{ to: 'x' }] } };
+    if (req.path.endsWith('/chapters')) return { status: 201, body: { ok: true, chapter: 4, act: 1, sceneId: null, opId: 'op_1', changes: [{ to: 'x' }] } };
     return { status: 201, body: { id: 'scene_NEW', path: 'manuscript/x.md' } };
   };
   const server = createMcpServer({ call, permissions, serverInfo: { name: 'storyforge', version: '0.1.0' } });
@@ -65,7 +65,7 @@ test('the draft tools post and put to the right v1 paths with only the allowed f
   assert.equal(calls[0].path, `${BOOK}/chapters`);
   assert.deepEqual(calls[0].body, { title: 'The Ferry', after: 3 });
   assert.equal(ch.structuredContent.chapter, 4);
-  assert.equal(ch.structuredContent.scene, 'scene_X');
+  assert.equal(ch.structuredContent.scene, undefined, 'a new chapter has no placeholder scene to report');
 
   const sc = await tool('codex_create_scene', { chapter: 4, title: 'Crossing', body: 'The water was black.', summary: 'They cross.', after: null });
   assert.equal(calls[1].method, 'POST');

@@ -72,18 +72,23 @@ test('an AI runs the whole chapter loop over MCP at Co-writer level; every write
   assert.ok(pack.chars > 0 && pack.chars <= pack.budget);
   assert.ok(pack.previous_tail.length > 0, 'the end of the previous chapter is in the pack');
 
-  // the chapter and its plan
+  // the chapter: an AI's new chapter has no empty placeholder scene, only chapter.md
   const chapter = await ok(t, token, 'codex_create_chapter', { title: 'The Crossing', after: 3 });
   assert.equal(chapter.chapter, CHAPTER_NO);
-  assert.match(chapter.scene, /^scene_/, 'the placeholder scene');
-  const plan = await ok(t, token, 'codex_save_scene_plan', { scene: chapter.scene, fields: { goal: 'Cross the water before the tide turns', conflict: 'The bell warns of a rising tide' }, characters: ['maren-hollis', 'pell'] });
-  assert.ok(plan.note);
+  assert.equal(chapter.scene, undefined, 'no placeholder scene');
+  const listed = await ok(t, token, 'codex_list_chapters', {});
+  const fresh = listed.acts.flatMap((a) => a.chapters).find((c) => c.chapter === CHAPTER_NO);
+  assert.ok(fresh, 'the new chapter is listed');
+  assert.deepEqual(fresh.scenes, [], 'with no scenes');
   const check = await ok(t, token, 'codex_continuity_check', { chapter: CHAPTER_NO, cast: [{ entry: 'maren-hollis', role: 'pov' }, { entry: 'pell', role: 'appears' }] });
   assert.ok(Array.isArray(check.findings), 'the pre-flight returns findings');
 
-  // the prose: a new AI draft scene
+  // the prose: the chapter's first scene is a new AI draft scene (no act given: it takes the act of the chapter's folder)
   const made = await ok(t, token, 'codex_create_scene', { chapter: CHAPTER_NO, title: 'Bell Water', body: PROSE, summary: 'Maren hears the bell.' });
   assert.match(made.id, /^scene_/);
+  assert.equal(path.posix.dirname(made.path).split('/').pop().startsWith(`ch-${String(CHAPTER_NO).padStart(3, '0')}`), true, 'in the new chapter\'s folder');
+  const plan = await ok(t, token, 'codex_save_scene_plan', { scene: made.id, fields: { goal: 'Cross the water before the tide turns', conflict: 'The bell warns of a rising tide' }, characters: ['maren-hollis', 'pell'] });
+  assert.ok(plan.note);
   const text = await fs.readFile(path.join(t.root, ...made.path.split('/')), 'utf8');
   assert.match(text, /\nstatus: drafting\norigin: ai\n/);
   assert.ok(text.endsWith(PROSE));

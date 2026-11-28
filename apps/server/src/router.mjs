@@ -1600,8 +1600,10 @@ async function handleStructure(repository, match, body, ctx = {}) {
       return respond(r, 200, structureBody);
     }
     case 'chapter-create': {
-      const { act, after, title } = body;
-      const r = await repository.createChapter(bookId, { act, after, title, dryRun });
+      // { title, act?, after?, scene? }: scene false makes the chapter without the empty first scene (what an AI connection asks for, see api-v1.mjs)
+      const { act, after, title, scene } = body;
+      if (scene !== undefined && typeof scene !== 'boolean') return badRequest('scene must be true or false');
+      const r = await repository.createChapter(bookId, { act, after, title, ...(scene !== undefined ? { scene } : {}), dryRun });
       return respond(r, created, structureBody);
     }
     case 'chapter-fields': {
