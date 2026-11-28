@@ -142,6 +142,7 @@ Names match the legacy StoryForgeHub `codex_*` tools wherever v2 has the same id
 | `codex_get_task` | One task in full: its fields, its notes (the task's body: what to do, and the finding and evidence for a continuity or check task) and its targets. | read |
 | `codex_continuity_check` | The continuity findings, the dismissed ones and stale dismissals. `chapter` keeps one chapter; with `chapter` and `cast` (`[{ entry, role }]`) it also checks a planned cast. | read |
 | `codex_get_context` | The context pack for writing chapter `chapter`, trimmed to `budget` characters (default 24000). | read |
+| `codex_export_check` | Build an export (`format`: markdown, docx, epub or pdf; optional `exclude_statuses`, `scene_titles`, `page`) on the server and report file name, size, warnings and verification. It returns no file: the author downloads it from the Export page. | read |
 | `codex_save_chapter` | Propose the whole new body of one scene (`scene`, `markdown`). | propose |
 | `codex_save_entry` | Propose the whole new body of one codex entry (`entry`, `markdown`). | propose |
 | `codex_propose_edit` | Propose a change to a scene, entry, thread or event, as `text` or as `hunks`, not both. | propose |

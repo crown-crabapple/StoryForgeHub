@@ -21,8 +21,9 @@ import { suggestionsUrl } from '../suggestions/model.js';
 import { useSuggestionActions } from '../suggestions/useSuggestionActions.jsx';
 import { statusRequest } from '../tasks/model.js';
 import { AiTasksSection, DocEditor, LedgersSection, OverviewSection, StateSection, SuggestionsSection } from './WorkspacePage.jsx';
+import { EngineSection } from './EngineSection.jsx';
 import {
-  STATE_DOCS, aiTasksUrl, archiveDocRequest, castUrl, chapterNumbers, docUrl, docsUrl, explainWorkspaceFailure, findingsUrl, knowledgeUrl, ledgerUrl, levelUrl, lockRequest, overdueThreadIds,
+  STATE_DOCS, aiTasksUrl, archiveDocRequest, castUrl, chapterNumbers, docUrl, docsUrl, engineUrl, explainWorkspaceFailure, gateRequest, findingsUrl, knowledgeUrl, ledgerUrl, levelUrl, lockRequest, overdueThreadIds,
   groupDocs, missingStarters, parseWorkspaceSearch, saveDocRequest, setupRequest, stateAddress, stateEventsUrl, statePrefix, workspaceHref,
 } from './model.js';
 
@@ -85,6 +86,7 @@ export function WorkspaceView({ bookId, search = '', books = null }) {
   const { data: cast } = useApi(ledgerOn ? castUrl(bookId, castChapter) : null, version);
   const { data: knowledge } = useApi(ledgerOn && character ? knowledgeUrl(bookId, character, knowledgeAt) : null, version);
   const { data: stateEvents } = useApi(ledgerOn ? stateEventsUrl(bookId, eventsChapter) : null, version);
+  const { data: engine } = useApi(section === 'engine' ? engineUrl(bookId) : null, version);
   const { data: tasks } = useApi(aiTasksUrl(bookId), version);
   const { data: openSuggestions } = useApi(suggestionsOn ? suggestionsUrl(bookId, { state: 'open' }) : null, `${version}|${suggestionActions.stamp}`);
 
@@ -172,6 +174,19 @@ export function WorkspaceView({ bookId, search = '', books = null }) {
           />
         )}
       </section>
+    );
+  } else if (section === 'engine') {
+    body = (
+      <EngineSection
+        bookId={bookId}
+        engine={engine ?? null}
+        readOnly={readOnly}
+        busy={busy}
+        error={errorOf('engine')}
+        message={messageOf('engine')}
+        onSetup={() => write(setupRequest(bookId, { profile: 'engine' }), 'Story Engine docs created.', 'Not set up')}
+        onGate={(g) => write(gateRequest(bookId, { ...g, base_sha256: engine?.state_sha256 ?? null }), g.action === 'confirm' ? 'Gate confirmed.' : 'Gate reverted.', 'Gate not changed')}
+      />
     );
   } else if (section === 'state') {
     tabs = chapters.map((n) => ({ key: String(n), label: `Chapter ${n}`, href: workspaceHref(bookId, { section: 'state', chapter: n }), current: n === stateChapter }));

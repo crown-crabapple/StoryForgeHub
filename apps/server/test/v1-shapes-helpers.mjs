@@ -52,6 +52,8 @@ export const EMPTY = {
   'GET /api/v1/books/:book/tasks .tasks[].targets': 'the compat task has no targets',
   'GET /api/v1/books/:book/tasks/compat-task .targets': 'the compat task has no targets',
   'GET /api/v1/books/:book/tasks/compat-task .task.targets': 'the compat task has no targets',
+  'GET /api/v1/books/:book/export-check?format=markdown .verification.problems': 'a passing check has no problems (a failing one is 422, not this shape)',
+  'GET /api/v1/books/:book/export-check?format=markdown .warnings': 'a markdown export has no warnings (only pdf can warn)',
   'GET /api/v1/books/:book/continuity .findings[].related': 'the first finding has no related items',
   'GET /api/v1/books/:book/continuity .stale_exceptions': 'the dismissed finding is still live, so no exception is stale',
   'GET /api/v1/books/:book/continuity .suppressed[].finding.related': 'the dismissed finding has no related items',
@@ -87,6 +89,7 @@ export const CONCRETE = {
   '^\\/api\\/v1\\/books\\/([^/]+)\\/tasks\\/[^/]{1,200}$': [`${B}/tasks/compat-task`],
   '^\\/api\\/v1\\/books\\/([^/]+)\\/continuity$': [`${B}/continuity`],
   '^\\/api\\/v1\\/books\\/([^/]+)\\/context$': [`${B}/context?chapter=1`],
+  '^\\/api\\/v1\\/books\\/([^/]+)\\/export-check$': [`${B}/export-check?format=markdown`],
   '^\\/api\\/v1\\/webhooks$': ['/api/v1/webhooks'],
 };
 

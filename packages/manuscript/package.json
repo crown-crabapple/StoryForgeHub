@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@storyforge/format": "file:../format",
-    "@storyforge/store": "file:../store"
+    "@storyforge/store": "file:../store",
+    "yaml": "2.9.1"
   }
 }

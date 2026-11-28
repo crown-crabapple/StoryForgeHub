@@ -27,7 +27,6 @@ rules/                  WR / CH / WB rules, review checklist, anti-patterns (AP-
 templates/              book, state, scaffold, development, entries, reports,
                         revision, pitch card, pipeline state
 scripts/style/          style_checker.py (hard limits from workspace/book)
-scripts/build/          assemble.py (manuscript → dist/, optional pandoc)
 voice/                  sample.md + approved voice-fingerprint.json
 .work/                  per-book scratch (gitignored)
 ```
@@ -42,7 +41,7 @@ voice/                  sample.md + approved voice-fingerprint.json
 
 ## Requirements
 
-- Python 3 (stdlib only) for the scripts; `pandoc` optional for EPUB/DOCX.
+- Python 3 (stdlib only) for the scripts.
 - Global skills: `novel-beta-reader`, `agentic-humanizer`,
   `novel-character-analysis`, `codex-world-builder`, `storyforge`,
   `md-to-atticus-docx`.

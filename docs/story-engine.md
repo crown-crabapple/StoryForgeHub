@@ -27,6 +27,10 @@ Each stage needs a minimum AI level on the book:
 
 Each level includes the ones above it in the table. If the level is too low for the stage, the engine stops and tells you which level it needs. The exact needs per stage are in `engine/CLAUDE.md`, section "Connector and permission level".
 
+## Build
+
+S11 does not assemble files itself. The engine asks StoryForge to build the export with `codex_export_check` (docx, epub, and pdf if you want print) and writes the result (file name, size, warnings, verification) to a build report; the tool returns no file contents. You download the actual files from the book's Export page in StoryForge. For an Atticus-ready Word file the engine renders the chapters with `codex_get_chapter` and uses the `md-to-atticus-docx` skill. S12 (Quill) works from the build report and chapter files the engine renders for it.
+
 ## Where its documents land
 
 In the book's Workspace (the AI Workspace tab):

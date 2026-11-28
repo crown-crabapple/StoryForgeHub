@@ -64,6 +64,8 @@ export const V1 = [
   { method: 'POST', re: /^\/api\/v1\/books\/([^/]+)\/chapters$/, need: 'draft', book: true, level: 'cowriter' },
   { method: 'POST', re: /^\/api\/v1\/books\/([^/]+)\/scenes$/, need: 'draft', book: true, level: 'cowriter' },
   { method: 'PUT', re: /^\/api\/v1\/books\/([^/]+)\/scenes\/[^/]{1,120}\/draft$/, need: 'draft', book: true, level: 'cowriter' },
+  // the export check: builds the export and reports name, size, warnings and verification (never the file bytes)
+  { method: 'GET', re: /^\/api\/v1\/books\/([^/]+)\/export-check$/, need: 'read', book: true },
   { method: 'GET', re: /^\/api\/v1\/webhooks$/, need: 'events', book: false },
   { method: 'POST', re: /^\/api\/v1\/webhooks$/, need: 'events', book: false },
   { method: 'DELETE', re: /^\/api\/v1\/webhooks\/[^/]+$/, need: 'events', book: false },
