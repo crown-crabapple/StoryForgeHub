@@ -1,6 +1,6 @@
 // The AI routes (M05-J04, M08-J03). Nothing here opens a connection itself: the outbound calls are @storyforge/ai's sendPackage / streamPackage / testConnection / discoverCapabilities / generateImage.
 // With no active provider profile for a book every AI route answers 409 AI_NOT_CONFIGURED and nothing is sent. The key never appears in a response.
-import { IMAGE_KIND, KeystoreError, MAX_PROMPT_CHARS, buildContext, createAiSettings, createContextStore, discoverCapabilities, generateImage, hostOf, localityOf, publicProfile, redact, sendPackage, streamPackage, testConnection } from '@storyforge/ai';
+import { IMAGE_KIND, KeystoreError, cliAvailable, MAX_PROMPT_CHARS, buildContext, createAiSettings, createContextStore, discoverCapabilities, generateImage, hostOf, localityOf, publicProfile, redact, sendPackage, streamPackage, testConnection } from '@storyforge/ai';
 import { createHash } from 'node:crypto';
 import { promptText, recordProvenance } from '@storyforge/core';
 import { resolvePromptRun } from './prompt-run.mjs';
@@ -89,7 +89,8 @@ export async function handleAiRead(repository, state, route, bookId, params = ne
   const { settings } = service;
   if (route === 'profiles') {
     const profiles = (await settings.list()).map((p) => ({ ...p, capabilities: service.discovery.get(p.id) ?? null }));
-    return { status: 200, body: { profiles, configFile: settings.configPath(), keystore: await settings.keystoreStatus() } };
+    // `claudeCli`: whether this server offers the Claude CLI as a provider (its operator set STORYFORGE_CLAUDE_CLI); the path itself never leaves the server
+    return { status: 200, body: { profiles, configFile: settings.configPath(), keystore: await settings.keystoreStatus(), claudeCli: cliAvailable() } };
   }
   const book = await repository.getBook(bookId);
   if (!book) return NOT_FOUND;

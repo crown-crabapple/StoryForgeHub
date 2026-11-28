@@ -156,7 +156,7 @@ export function WorkshopPane({ panel = null, aiOn = true }) {
           <h2>AI workshop</h2>
           <p>
             {aiOn
-              ? 'Talk to an AI about this book here once it has an AI provider. Nothing is sent until you click Send, and replies are never written to the book.'
+              ? 'Talk to an AI about this book here once it has an AI provider: an OpenAI-compatible service, or the Claude CLI when this server offers it. Nothing is sent until you click Send, and replies are never written to the book.'
               : 'The AI module is off, so the workshop is not shown.'}
           </p>
           <p className="muted">AI connections such as Claude Desktop work on the book directly; what they change shows in the steps and under AI activity.</p>

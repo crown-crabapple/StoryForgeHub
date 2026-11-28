@@ -17,6 +17,9 @@ import { LocalityBadge } from './parts.jsx';
 import { aiRequest, aiUrl } from './requests.js';
 
 const IMAGE_KIND = 'openai-compatible-images';
+/** The Claude CLI on the server (offered only when the server's operator set it up; the server says so in `claudeCli`). */
+export const CLI_KIND = 'claude-cli';
+const CLI_MODELS = ['sonnet', 'opus', 'haiku'];
 const EMPTY = { kind: 'openai-compatible', name: '', baseUrl: '', model: '', temperature: '', maxTokens: '', contextBudget: '8000', keyStorage: 'none', apiKey: '' };
 
 /** The form fields for a saved profile (the key is never sent back by the server, so it starts empty). @param {any} p */
@@ -33,7 +36,9 @@ const fromProfile = (p) => ({
 });
 
 /** @param {typeof EMPTY} f @param {boolean} editing the request body */
-function bodyOf(f) {
+export function bodyOf(f) {
+  // the Claude CLI has no address, key, temperature or reply limit: the server fills in what it needs
+  if (f.kind === CLI_KIND) return { name: f.name, kind: CLI_KIND, model: f.model.trim() === '' ? 'sonnet' : f.model.trim(), contextBudget: Number(f.contextBudget) };
   return {
     name: f.name,
     kind: f.kind ?? 'openai-compatible',
@@ -51,10 +56,11 @@ function bodyOf(f) {
  * Add or edit one provider profile. Locality is shown from the address (the server decides it for real); the key choices say plainly where a key would live.
  * @param {{ initial: typeof EMPTY, hasKey: boolean, configFile: string, secureBackend?: string | null, saving: boolean, error: string | null, onSave: (f: typeof EMPTY) => void, onCancel: () => void, title: string }} props
  */
-export function ProfileForm({ initial, hasKey, configFile, secureBackend = null, saving, error, onSave, onCancel, title }) {
+export function ProfileForm({ initial, hasKey, configFile, secureBackend = null, saving, error, onSave, onCancel, title, claudeCli = false }) {
   const [f, setF] = useState(initial);
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const insecure = isInsecureCloud(f.baseUrl);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value, ...(k === 'kind' && e.target.value === CLI_KIND && x.model === '' ? { model: 'sonnet' } : {}) }));
+  const cli = f.kind === CLI_KIND;
+  const insecure = !cli && isInsecureCloud(f.baseUrl);
   const looksLikeUrl = /^https?:\/\//i.test(f.baseUrl.trim());
   return (
     <form
@@ -71,22 +77,42 @@ export function ProfileForm({ initial, hasKey, configFile, secureBackend = null,
         <select id="ai-kind" value={f.kind ?? 'openai-compatible'} onChange={set('kind')}>
           <option value="openai-compatible">Chat model (OpenAI-compatible)</option>
           <option value={IMAGE_KIND}>Image model for cover drafts (OpenAI-compatible images)</option>
+          {(claudeCli || cli) && <option value={CLI_KIND}>Claude CLI on this server</option>}
         </select>
+        {cli && (
+          <p className="muted" role="note">
+            Runs the <code>claude</code> program on the server, signed in with the server&apos;s own Claude login. It can only answer: it has no tools and cannot read or change files. Your text goes to Anthropic (<LocalityBadge locality="cloud" host="api.anthropic.com" />), and you confirm each send.
+          </p>
+        )}
       </div>
       <div className="field">
         <label htmlFor="ai-name">Name</label>
         <input id="ai-name" type="text" value={f.name} onChange={set('name')} required />
       </div>
+      {!cli && (
       <div className="field">
         <label htmlFor="ai-url">Base URL</label>
         <input id="ai-url" type="text" value={f.baseUrl} onChange={set('baseUrl')} placeholder={`${globalThis.location?.protocol ?? 'http:'}//localhost:11434/v1`} aria-invalid={insecure ? 'true' : undefined} required />
         {looksLikeUrl && !insecure && <p className="muted">{localityOf(f.baseUrl) === 'local' ? <LocalityBadge locality="local" host={hostOf(f.baseUrl)} /> : <LocalityBadge locality="cloud" host={hostOf(f.baseUrl)} />}</p>}
         {insecure && <p className="field-error">A cloud provider must use https. Plain http is only allowed for localhost, 127.0.0.1 and [::1].</p>}
       </div>
+      )}
       <div className="field">
         <label htmlFor="ai-model">Model</label>
-        <input id="ai-model" type="text" value={f.model} onChange={set('model')} required />
+        <input id="ai-model" type="text" value={f.model} onChange={set('model')} required list={cli ? 'ai-cli-models' : undefined} />
+        {cli && (
+          <>
+            <datalist id="ai-cli-models">
+              {CLI_MODELS.map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+            <p className="muted">sonnet, opus or haiku (the latest of each), or a full model id.</p>
+          </>
+        )}
       </div>
+      {!cli && (
+      <>
       <div className="field">
         <label htmlFor="ai-temp">Temperature (optional)</label>
         <input id="ai-temp" type="number" step="0.1" min="0" max="2" value={f.temperature} onChange={set('temperature')} />
@@ -124,6 +150,14 @@ export function ProfileForm({ initial, hasKey, configFile, secureBackend = null,
         )}
         {f.keyStorage === 'session' && <p className="muted">The key stays in memory until StoryForge restarts, then it is forgotten. It is never saved to disk.</p>}
       </fieldset>
+      </>
+      )}
+      {cli && (
+        <div className="field">
+          <label htmlFor="ai-budget">Context budget (tokens)</label>
+          <input id="ai-budget" type="number" min="200" value={f.contextBudget} onChange={set('contextBudget')} required />
+        </div>
+      )}
       {error && (
         <p role="alert" className="form-error">
           {error}
@@ -249,7 +283,7 @@ function ProfileRow({ profile, secureBackend = null, onEdit, onDelete, onChanged
         <strong>{profile.name}</strong> <LocalityBadge locality={profile.locality} host={profile.host} />
       </div>
       <div className="muted">
-        {profile.model} · {profile.baseUrl} · {storage}
+        {profile.kind === CLI_KIND ? `${profile.model} · Claude CLI on this server · signed in on the server` : `${profile.model} · ${profile.baseUrl} · ${storage}`}
       </div>
       <div className="ai-actions">
         <button type="button" className="btn" onClick={() => onEdit(profile)}>
@@ -388,6 +422,7 @@ export function SettingsView() {
             hasKey={editing.hasKey}
             configFile={configFile}
             secureBackend={secureBackend}
+            claudeCli={data?.claudeCli === true}
             saving={saving}
             error={error}
             onSave={save}

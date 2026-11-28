@@ -1,6 +1,7 @@
 // Capability discovery (contract M08-J03 section 2): which models a provider offers, and whether it streams and reports token usage.
 // Only GET requests and the fixed one-line test prompt are sent: no manuscript text can reach a provider from here.
 import { testStreaming } from './chat.mjs';
+import { CLI_KIND, CLI_MODELS } from './claude-cli.mjs';
 import { redact } from './redact.mjs';
 import { getJson, LOOPBACK_HOSTS, TransportError } from './transport.mjs';
 
@@ -24,6 +25,12 @@ function ollamaIds(json) {
  * @returns {Promise<{ ok: true, models: string[], ollama: boolean, streaming: boolean | null, usageReported: boolean | null, at: string } | { ok: false, code: string, message: string }>}
  */
 export async function discoverCapabilities(profile, apiKey, { signal, probe = true } = {}) {
+  if (profile.kind === CLI_KIND) {
+    // the CLI has no model list to ask for: its aliases, and one run of the fixed test prompt shows it is signed in and streams
+    const s = await testStreaming(profile, null, { ...(signal ? { signal } : {}) });
+    if (!s.ok) return { ok: false, code: s.code, message: s.message };
+    return { ok: true, models: [...CLI_MODELS], ollama: false, streaming: s.streamed !== false, usageReported: !s.tokens.estimated, at: new Date().toISOString() };
+  }
   const secrets = [apiKey];
   const headers = apiKey ? { authorization: `Bearer ${apiKey}` } : {};
   let origin;
