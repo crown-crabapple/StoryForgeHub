@@ -6,14 +6,14 @@ import { editFrontMatterLine, formatYamlText, frontMatterRange, splitDocument } 
 import { prepareCodex } from './codex.mjs';
 import { fail, finish, guarded } from './ops.mjs';
 import { sha256, ulid } from './util.mjs';
-import { WORKSPACE_STARTERS } from './workspace-templates.mjs';
+import { ENGINE_STARTERS, WORKSPACE_STARTERS } from './workspace-templates.mjs';
 
 const CONTROL_RE = new RegExp(`[\x00-\x1f\x7f\x85${String.fromCharCode(0x2028, 0x2029)}]`);
 const isText = (v) => typeof v === 'string' && !CONTROL_RE.test(v);
 const MAX_BODY = 2 * 1024 * 1024;
 
 /** A doc address: path relative to planning/ without `.md`. development/ is for AI proposals that are never canon. */
-export const WORKSPACE_ADDRESS_RE = /^(workspace\/[a-z0-9-]{1,60}|state\/chapter-\d{2,3}\/(situation|characters|knowledge|inventory)|development\/[a-z0-9-]{1,60})$/;
+export const WORKSPACE_ADDRESS_RE = /^(workspace\/[a-z0-9-]{1,60}|state\/chapter-\d{2,3}\/(situation|characters|knowledge|inventory)|development\/[a-z0-9-]{1,60}(\/[a-z0-9-]{1,60}){0,3})$/;
 const STATE_FOLDER_RE = /^state\/chapter-\d{2,3}$/;
 const STATE_FILE_RE = /^(situation|characters|knowledge|inventory)\.md$/;
 
@@ -74,7 +74,7 @@ function conflict(addr, cur, message) {
   return fail('CONFLICT', message, { file: workspacePath(addr), current: { sha256: sha256(cur), body: cur.subarray(split ? split.bodyStart : 0).toString('utf8') } });
 }
 
-const checkAddress = (addr) => (isWorkspaceAddress(addr) ? null : fail('REFUSED_BAD_ARGS', 'path must be workspace/<name>, state/chapter-NN/(situation|characters|knowledge|inventory) or development/<name> (lower-case letters, digits, hyphens)'));
+const checkAddress = (addr) => (isWorkspaceAddress(addr) ? null : fail('REFUSED_BAD_ARGS', 'path must be workspace/<name>, state/chapter-NN/(situation|characters|knowledge|inventory) or development/<name>[/<name>...] (up to four levels; lower-case letters, digits, hyphens)'));
 
 /**
  * Create or update one workspace doc. A new doc needs no base_sha256; an existing one needs the sha256 of the whole file as last read (CONFLICT otherwise, with
@@ -221,18 +221,20 @@ export const restoreWorkspaceDoc = (bookRoot, args = {}) => moveWorkspaceDoc(boo
 /**
  * Create the starter docs that do not exist yet (workspace/book, workspace/style and state/chapter-00/*) in one batch. A doc that exists, or whose address is archived, is left alone.
  * Result extra: { created: [address], existing: [address] }.
- * @param {string} bookRoot @param {{ dryRun?: boolean }} [args]
+ * `profile: 'engine'` also creates the Story Engine starter docs (and uses the engine's workspace/book text); 'default' is the plain set.
+ * @param {string} bookRoot @param {{ dryRun?: boolean, profile?: 'default' | 'engine' }} [args]
  */
 export function setupWorkspace(bookRoot, args = {}) {
   return guarded(async () => {
-    const { dryRun = false } = args ?? {};
+    const { dryRun = false, profile = 'default' } = args ?? {};
+    if (profile !== 'default' && profile !== 'engine') return fail('REFUSED_BAD_ARGS', "profile must be 'default' or 'engine'");
     const prep = await prepareCodex(bookRoot);
     if (prep.result) return prep.result;
     const { lb, store } = prep;
     const changes = [];
     const created = [];
     const existing = [];
-    for (const d of WORKSPACE_STARTERS) {
+    for (const d of profile === 'engine' ? ENGINE_STARTERS : WORKSPACE_STARTERS) {
       const rel = workspacePath(d.path);
       if ((await store.exists(rel)) || (await store.exists(`archive/${rel}`))) {
         existing.push(d.path);

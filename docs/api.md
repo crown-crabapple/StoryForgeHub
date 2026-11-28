@@ -138,7 +138,7 @@ A token with `workspace` can write workspace docs (`planning/workspace/`, `plann
 | `POST /api/v1/books/:b/continuity/exceptions` | `{ fingerprint, reason }` | dismiss a finding; `reason` is required (**continuity**) |
 | `POST /api/v1/books/:b/continuity/exceptions/:slug/archive` | `{}` | restore a dismissed finding (**continuity**) |
 
-A doc `path` is `workspace/<name>`, `state/chapter-NN/(situation|characters|knowledge|inventory)` or `development/<name>`. Changing an existing doc needs `base_sha256` (the `sha256` you read); a stale or missing one is `409 CONFLICT` with `current: { sha256, body }`. A locked doc is `409 LOCKED`. A cast, knowledge or state-event write needs the chapter or scene to exist in the book. The author's continuity settings have no v1 route. See [contracts/M12-ai-workspace.md](contracts/M12-ai-workspace.md).
+A doc `path` is `workspace/<name>`, `state/chapter-NN/(situation|characters|knowledge|inventory)` or `development/<name>` followed by up to three more `/<name>` levels (for example `development/revision/cycle-1/plan`). Changing an existing doc needs `base_sha256` (the `sha256` you read); a stale or missing one is `409 CONFLICT` with `current: { sha256, body }`. A locked doc is `409 LOCKED`. A cast, knowledge or state-event write needs the chapter or scene to exist in the book. The author's continuity settings have no v1 route. See [contracts/M12-ai-workspace.md](contracts/M12-ai-workspace.md).
 
 ## Draft writes (permission `draft`)
 

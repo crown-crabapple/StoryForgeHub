@@ -362,7 +362,7 @@ locked: true
 Free markdown.
 ```
 
-- Docs live at `planning/workspace/<name>.md`, `planning/state/chapter-NN/<name>.md` (`<name>` is `situation`, `characters`, `knowledge` or `inventory`; `NN` is 2 or 3 digits) and `planning/development/<name>.md`. `<name>` is lower-case letters, digits and `-`, up to 60 characters. The path under `planning/`, without `.md`, is the doc's address (`state/chapter-04/knowledge`).
+- Docs live at `planning/workspace/<name>.md`, `planning/state/chapter-NN/<name>.md` (`<name>` is `situation`, `characters`, `knowledge` or `inventory`; `NN` is 2 or 3 digits) and `planning/development/<name>.md` (a development doc may sit up to three folders deeper: `planning/development/<name>/<name>/<name>/<name>.md`). `<name>` is lower-case letters, digits and `-`, up to 60 characters. The path under `planning/`, without `.md`, is the doc's address (`state/chapter-04/knowledge`).
 - Required: `title`. Optional: `workspace` (`book`, `style`, `state` or `other`; StoryForge writes `book` for `workspace/book`, `style` for `workspace/style`, `state` for a chapter state doc and `other` for the rest), `chapter` (the number of a state doc's chapter) and `locked` (`true` or `false`). Any other value of `workspace` is `E102`.
 - A locked doc refuses changes from an AI connection. Only the author unlocks it (the app writes `locked: false`).
 - Archive moves the file to `archive/planning/<address>.md`. Restore moves it back.

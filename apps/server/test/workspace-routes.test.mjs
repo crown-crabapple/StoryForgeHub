@@ -255,3 +255,16 @@ test('MCP client with read + workspace at level planner sets up, reads, saves, a
   assert.ok(!(await mcp(t, token, 'codex_list_docs', {})).isError, 'reads still work at advisor');
   assertSame(before, await readAll(t.root), 'advisor');
 });
+
+test('member setup: profile engine seeds the engine docs; a bad profile is 400 and writes nothing', async () => {
+  const t = await bootPersonal();
+  const before = await readAll(t.root);
+  for (const profile of ['nope', 1, null]) assert.equal((await t.member('POST', `${app}/setup`, { profile })).status, 400, String(profile));
+  assertSame(before, await readAll(t.root), 'bad profile');
+  const r = await t.member('POST', `${app}/setup`, { profile: 'engine' });
+  assert.equal(r.status, 201, r.text);
+  for (const a of ['workspace/pipeline-state', 'workspace/style-sheet', 'workspace/timeline-current', 'workspace/timeline-history']) assert.ok(r.json.created.includes(a), a);
+  const nested = await t.member('POST', `${app}/docs`, { path: 'development/revision/cycle-1/plan', body: 'Plan.\n' });
+  assert.equal(nested.status, 201, nested.text);
+  assert.ok((await t.member('GET', `${app}/docs`)).json.docs.some((d) => d.path === 'development/revision/cycle-1/plan'));
+});

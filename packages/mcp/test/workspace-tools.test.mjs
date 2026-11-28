@@ -70,6 +70,7 @@ test('workspace write tools post to the right v1 path with the right body', asyn
     ['codex_lock_docs', { path: 'workspace/book' }, `${DOCS}/lock`, { path: 'workspace/book', locked: true }],
     ['codex_lock_docs', { prefix: 'state/chapter-04' }, `${DOCS}/lock`, { prefix: 'state/chapter-04', locked: true }],
     ['codex_setup_workspace', {}, `${BOOK}/workspace/setup`, {}],
+    ['codex_setup_workspace', { profile: 'engine' }, `${BOOK}/workspace/setup`, { profile: 'engine' }],
   ];
   for (const [name, args, path, body] of cases) {
     calls.length = 0;
@@ -91,4 +92,11 @@ test('workspace tools reject bad input before any request; codex_lock_docs canno
   assert.equal((await tool('codex_lock_docs', { path: 'workspace/book', locked: false })).isError, true, 'no locked argument');
   assert.equal((await tool('codex_get_doc', {})).isError, true, 'path required');
   assert.equal(calls.length, 0);
+});
+
+test('codex_setup_workspace has an optional profile enum (default | engine)', async () => {
+  const t = (await setup(['read', 'workspace']).rpc('tools/list')).result.tools.find((x) => x.name === 'codex_setup_workspace');
+  assert.deepEqual(t.inputSchema.properties.profile.enum, ['default', 'engine']);
+  assert.deepEqual(t.inputSchema.required, ['book']);
+  assert.match(t.description, /workspace\/pipeline-state/);
 });
