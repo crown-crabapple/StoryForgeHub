@@ -175,7 +175,8 @@ export async function handlePluginRequest({ method, pathname, params, bearer, re
       const pack = await repository.getContext(bk.id, { chapter: q.chapter, budget: q.budget });
       return done(pack ? { status: 200, body: pack } : NOT_FOUND);
     }
-    if (c === 'chapters') return done(await memberWrite(bk, 'POST', ['chapters'], ['chapter-create']), `${target}/chapters`);
+    // an AI connection's chapter has no empty placeholder scene: it adds its own scenes (POST /scenes), so a placeholder would be left behind empty
+    if (c === 'chapters') return done(await memberWrite(bk, 'POST', ['chapters'], ['chapter-create'], undefined, { shape: (b) => ({ ...b, scene: false }) }), `${target}/chapters`);
     if (c === 'scenes' && method === 'POST' && d2 === undefined) {
       return done(await memberWrite(bk, 'POST', ['scenes'], ['create'], undefined, { shape: (b) => aiSceneBody(bk, b), after: (r, b) => logAiWords(bk, r, b, 'created') }), `${target}/scenes`);
     }

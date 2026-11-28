@@ -7,8 +7,8 @@ block per chapter, then one per scene of that chapter. Keys are local
 for ids in every later call (beats, arcs, relationships, clues, threads).
 
 Orchestrator calls: `codex_create_chapter(book, title, act | after)` per
-chapter; `codex_create_scene(book, chapter, title, body="", summary)` per scene
-(the chapter's empty placeholder scene is reused for the first one);
+chapter (it has no scenes); `codex_create_scene(book, chapter, title, body="", summary)`
+per scene, the first one included;
 `codex_save_scene_plan(book, scene, fields, characters)` per scene.
 
 ## Chapter block

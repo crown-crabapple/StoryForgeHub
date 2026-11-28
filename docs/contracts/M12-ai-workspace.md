@@ -213,7 +213,7 @@ A bad `chapter`, `at`, `status`, `for` or `cast` is `400`.
 ### The AI draft rule
 
 - A token creates a scene with `POST /scenes`. Whatever the token sends, the server makes the scene `origin: ai` and `status: drafting`. It passes on only `chapter`, `act`, `after`, `title`, `slug`, `body`, `summary` and `dryRun`: no id and no other front matter. Without `slug`, one is made from the title. Without `after`, the scene goes at the end of its chapter; `after: null` is the start.
-- `POST /chapters` makes a new empty chapter with one empty placeholder scene, after chapter `after` or as the first of act `act`. Nothing existing changes.
+- `POST /chapters` makes a new empty chapter with no scenes (only `chapter.md`), after chapter `after` or as the first of act `act`. Nothing existing changes. The co-writer adds the chapter's scenes with `POST /scenes`; the first one takes the act of the chapter's folder.
 - `PUT /scenes/:sceneId/draft` replaces the whole body, and only while the scene has `origin: ai` and `status: drafting`. Any other scene (an author's scene, or an AI scene whose status the author changed from `drafting`) is `403 NOT_AI_DRAFT` and nothing is written. `base_sha256` is required; a stale one is `409 CONFLICT`.
 - The author accepts an AI draft by changing its status from `drafting`. From then on a token can only propose edits to it (`POST proposals`, permission `propose`).
 - Created and replaced words are added to today's AI words by the server. A dry run logs nothing; a failure of the log never changes the answer.

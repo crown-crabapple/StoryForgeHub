@@ -43,7 +43,7 @@ Call `codex_continuity_check` with `chapter` and `cast` (the planned cast, one `
 
 Write to the approved beats, in the voice of the `workspace/style` doc. One scene per scene break. Do not add story events the beats do not cover.
 
-- Co-writer: `codex_create_chapter` if the chapter does not exist (`title`, and `after`: the previous chapter's number), then `codex_create_scene` per scene (`chapter`, `title`, `body`, optional `summary` and `after`). Each scene arrives as an AI draft: origin `ai`, status `drafting`, whatever you pass. A new chapter comes with one empty placeholder scene; its id is `scene` in the answer. The server adds the words to the AI words of the writing log.
+- Co-writer: `codex_create_chapter` if the chapter does not exist (`title`, and `after`: the previous chapter's number), then `codex_create_scene` per scene (`chapter`, `title`, `body`, optional `summary` and `after`). Each scene arrives as an AI draft: origin `ai`, status `drafting`, whatever you pass. A new chapter has no scenes: create every scene, the first one included, with `codex_create_scene`. The server adds the words to the AI words of the writing log.
 - Planner: deliver the draft in chat, or save it with `codex_save_doc` as `development/chapter-NN-draft` (a proposal, not canon).
 - Advisor: deliver the draft in chat.
 

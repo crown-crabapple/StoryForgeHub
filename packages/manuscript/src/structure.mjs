@@ -129,14 +129,16 @@ export function setSceneFields(bookRoot, sceneId, args = {}) {
 // ------------------------------------------------------------------ chapters
 
 /**
- * New chapter folder with chapter.md and one empty scene. The number is the next free one after `after`
- * (a chapter number; null = start of the act; omitted = end of the act); no gap -> NO_CHAPTER_GAP.
+ * New chapter folder with chapter.md and, unless `scene` is false, one empty scene to start writing in. The number is the next free one after `after`
+ * (a chapter number; null = start of the act; omitted = end of the act); no gap -> NO_CHAPTER_GAP. With `scene: false` the chapter is chapter.md
+ * alone (a scene-less chapter, FORMAT-v1 4.5, shown empty): what an AI connection makes, since it adds its own scenes.
  * @param {string} bookRoot
- * @param {{act?:number, after?:number|null, title:string, dryRun?:boolean}} args
+ * @param {{act?:number, after?:number|null, title:string, scene?:boolean, dryRun?:boolean}} args
  */
 export function createChapter(bookRoot, args = {}) {
   return guarded(async () => {
-    const { act, after, title, dryRun = false } = args ?? {};
+    const { act, after, title, scene = true, dryRun = false } = args ?? {};
+    if (typeof scene !== 'boolean') return fail('REFUSED_BAD_ARGS', 'scene must be true or false');
     if (!isText(title) || title.trim() === '' || title.length > 300) return fail('REFUSED_BAD_ARGS', 'title must be a non-empty string without control characters');
     if (act !== undefined && !isInt(act)) return fail('REFUSED_BAD_ARGS', 'act must be an integer >= 0');
     if (after !== undefined && after !== null && !isInt(after)) return fail('REFUSED_BAD_ARGS', 'after must be a chapter number, null or omitted');
@@ -178,26 +180,28 @@ export function createChapter(bookRoot, args = {}) {
     const resolver = await makePathResolver(store);
     const actDir = path.posix.dirname(resolver.dir(targetAct, candidate));
     const chapDir = `${actDir}/ch-${pad(candidate, 3)}${slugify(title) ? `-${slugify(title)}` : ''}`;
-    const sceneId = newSceneId();
+    const sceneId = scene ? newSceneId() : null;
     const chapterPath = `${chapDir}/chapter.md`;
-    const scenePath = `${chapDir}/${sceneFileName(10, 'untitled')}`;
-    const changes = [
-      created(chapterPath, chapterFileText({ id: `chap_${ulid()}`, chapter: candidate, title })),
-      created(
-        scenePath,
-        `---\nschema: storyforge.scene/v1\nid: ${sceneId}\ntitle: ""\nact: ${targetAct}\nchapter: ${candidate}\nsequence: 10\nstatus: drafting\n---\n`,
-      ),
-    ];
+    const scenePath = scene ? `${chapDir}/${sceneFileName(10, 'untitled')}` : null;
+    const changes = [created(chapterPath, chapterFileText({ id: `chap_${ulid()}`, chapter: candidate, title }))];
+    if (scenePath) {
+      changes.push(
+        created(
+          scenePath,
+          `---\nschema: storyforge.scene/v1\nid: ${sceneId}\ntitle: ""\nact: ${targetAct}\nchapter: ${candidate}\nsequence: 10\nstatus: drafting\n---\n`,
+        ),
+      );
+    }
     return finish({
       bookRoot,
       store,
       lb,
       op: 'createChapter',
-      args: { act: targetAct, after: after ?? null, title },
+      args: { act: targetAct, after: after ?? null, title, ...(scene ? {} : { scene: false }) },
       changes,
       dryRun,
       withDiff: true,
-      extra: { chapter: candidate, act: targetAct, path: scenePath, chapterPath, sceneId },
+      extra: { chapter: candidate, act: targetAct, path: scenePath ?? chapterPath, chapterPath, sceneId },
     });
   });
 }

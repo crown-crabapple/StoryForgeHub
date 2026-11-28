@@ -31,6 +31,8 @@ export async function makePathResolver(store) {
   const actDirs = await subdirs(store, 'manuscript');
   /** @type {Map<string,string[]>} act dir name -> chapter dir names */
   const chapDirsByAct = new Map();
+  /** @type {Map<number, number | null>} chapter number (from chapter.md) -> the act of its folder; null when two folders disagree */
+  const chapterActs = new Map();
 
   async function readMeta(rel, key, table) {
     const read = await store.read(rel);
@@ -45,7 +47,15 @@ export async function makePathResolver(store) {
     const chaps = await subdirs(store, `manuscript/${a}`);
     chapDirsByAct.set(a, chaps);
     await readMeta(`manuscript/${a}/act.md`, 'act', actTitles);
-    for (const c of chaps) await readMeta(`manuscript/${a}/${c}/chapter.md`, 'chapter', chapTitles);
+    const am = ACT_DIR_RE.exec(a);
+    for (const c of chaps) {
+      await readMeta(`manuscript/${a}/${c}/chapter.md`, 'chapter', chapTitles);
+      const read = am ? await store.read(`manuscript/${a}/${c}/chapter.md`) : null;
+      const n = read ? readSimpleLine(read.bytes, 'chapter') : null;
+      if (n === null || !/^\d+$/.test(n)) continue;
+      const act = Number(/** @type {RegExpExecArray} */ (am)[1]);
+      chapterActs.set(Number(n), chapterActs.has(Number(n)) && chapterActs.get(Number(n)) !== act ? null : act);
+    }
   }
 
   const unique = (names, re, n) => {
@@ -57,6 +67,10 @@ export async function makePathResolver(store) {
   };
 
   return {
+    /** The act a chapter's chapter.md sits in (by its act folder), for a chapter with no scenes yet; undefined when unknown or ambiguous. @param {number} chapter */
+    actOf(chapter) {
+      return chapterActs.get(chapter) ?? undefined;
+    },
     /** Folder (relative, forward slashes) for a scene with this act/chapter. */
     dir(act, chapter) {
       let actName = unique(actDirs, ACT_DIR_RE, act);
