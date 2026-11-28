@@ -29,9 +29,9 @@ const DOCS = [
 ];
 const FACTS = { level: 'planner', levelLabel: label, docs: DOCS, missingStarters: 0, stateChapters: 2, overdue: 1, tasksOpen: 2, waiting: 0, changes: 3 };
 
-test('pipeline: seven steps in four stages, each state and count from the data', () => {
+test('pipeline: eight steps in five stages (Story Engine is the optional last one), each state and count from the data', () => {
   const steps = pipelineSteps(FACTS);
-  assert.deepEqual(steps.map((s) => s.key), ['overview', 'docs', 'state', 'ledgers', 'tasks', 'suggestions', 'activity']);
+  assert.deepEqual(steps.map((s) => s.key), ['overview', 'docs', 'state', 'ledgers', 'tasks', 'suggestions', 'activity', 'engine']);
   assert.deepEqual([...new Set(steps.map((s) => s.stage))], STAGES.map((s) => s.label));
   const by = Object.fromEntries(steps.map((s) => [s.key, s]));
   assert.deepEqual([by.overview.chip, by.overview.state], ['Planner', 'done']);
@@ -77,7 +77,7 @@ test('stateChapterCount: chapters with at least one state doc', () => {
 test('rail: every step is a real link with its state in words; the open one is marked; progress is a labelled progressbar', () => {
   const steps = pipelineSteps(FACTS);
   const html = renderToStaticMarkup(h(ui.PipelineRail, { bookId: 'b1', title: 'The Salt Road', levelLabel: 'Planner', steps, active: 'ledgers', progress: setupProgress(steps), waiting: attentionCount(steps) }));
-  assert.equal((html.match(/<a /g) ?? []).length, 7);
+  assert.equal((html.match(/<a /g) ?? []).length, 8);
   assert.match(html, /<a href="\/books\/b1\/workspace\?section=ledgers" class="ws-step" aria-current="page" data-state="attention">/);
   assert.match(html, /<span class="sr-only">, needs you<\/span>/);
   assert.match(html, /<span class="sr-only">, set up<\/span>/);

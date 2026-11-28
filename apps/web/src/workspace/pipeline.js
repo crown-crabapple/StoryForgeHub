@@ -10,6 +10,7 @@ export const STAGES = [
   { key: 'track', label: 'Track', steps: ['state', 'ledgers'] },
   { key: 'act', label: 'Act', steps: ['tasks', 'suggestions'] },
   { key: 'review', label: 'Review', steps: ['activity'] },
+  { key: 'optional', label: 'Optional', steps: ['engine'] },
 ];
 
 /** The step names in the rail (the Overview section is where the AI level is shown). */
@@ -50,6 +51,8 @@ export function pipelineSteps(facts) {
     tasks: tasksOpen === null ? { chip: '', state: 'idle' } : { chip: `${tasksOpen} open`, state: tasksOpen > 0 ? 'attention' : 'idle' },
     suggestions: waiting === null ? { chip: '', state: 'idle' } : { chip: `${waiting} waiting`, state: waiting > 0 ? 'attention' : 'idle' },
     activity: changes === null ? { chip: '', state: 'idle' } : { chip: plural(changes, 'change'), state: 'idle' },
+    // Story Engine is opt-in: never 'attention', 'done' once workspace/pipeline-state exists
+    engine: docs === null ? { chip: '', state: 'idle' } : docs.some((d) => d.path === 'workspace/pipeline-state') ? { chip: 'set up', state: 'done' } : { chip: 'not used', state: 'idle' },
   };
   return STAGES.flatMap((s) => s.steps.filter((k) => suggestionsOn || k !== 'suggestions').map((k) => ({ key: k, label: STEP_LABEL[k], stage: s.label, ...by[k] })));
 }

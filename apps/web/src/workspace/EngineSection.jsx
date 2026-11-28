@@ -69,7 +69,7 @@ export function EngineSection({ bookId, engine, readOnly = false, busy = false, 
       {state && (
         <p>
           Current stage: <strong>{board.find((r) => r.id === state.stage)?.label ?? state.stage}</strong>. Revision cycle {state.cycle}. Last chapter drafted:{' '}
-          {state.draft?.last_chapter ?? 'none'}. Acts read: {state.draft?.acts_read ?? 0}.
+          {state.draft?.last_chapter ?? 'none'}. Acts read: {Array.isArray(state.draft?.acts_read) && state.draft.acts_read.length > 0 ? state.draft.acts_read.join(', ') : 'none'}.
         </p>
       )}
 

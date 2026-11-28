@@ -42,7 +42,7 @@ const STATE = {
   stage: 'S3',
   confirmed: ['S0', 'S1', 'S2'],
   cycle: 2,
-  draft: { last_chapter: 7, acts_read: 1 },
+  draft: { last_chapter: 7, acts_read: [1] },
   world: {},
   history: [
     { stage: 'S1', action: 'confirmed', date: '2026-11-10', by: 'stephen', note: 'looks right' },
