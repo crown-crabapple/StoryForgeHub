@@ -144,12 +144,17 @@ test('POST scenes: a dry run previews and writes and logs nothing; a bad body is
 test('POST chapters: a new chapter after chapter 3 (an AI Activity item the author can archive); no existing file changes', async () => {
   const { t, token } = await boot();
   const before = await readAll(t.root);
-  const r = await t.plugin(token, 'POST', `${base}/chapters`, { body: { title: 'The Ferry', after: 3 } });
+  // even asked for one, an AI connection's chapter gets no empty placeholder scene: it adds its own scenes
+  const r = await t.plugin(token, 'POST', `${base}/chapters`, { body: { title: 'The Ferry', after: 3, scene: true } });
   assert.equal(r.status, 201, r.text);
   assert.equal(r.json.chapter, 4);
+  assert.equal(r.json.sceneId, null);
   const after = await readAll(t.root);
   const touched = changed(before, after).filter((f) => !isStore(f));
   assert.ok(touched.length > 0 && touched.every((f) => !before.has(f)), `only new files: ${touched.join(', ')}`);
+  assert.deepEqual(touched.filter((f) => f.startsWith('manuscript/')).map((f) => f.split('/').pop()), ['chapter.md'], 'chapter.md and no scene file');
+  const fresh = (await t.member('GET', `/api/books/${BOOK}`)).json.acts.flatMap((a) => a.chapters).find((c) => c.chapter === 4);
+  assert.deepEqual(fresh?.scenes, [], 'the app shows the chapter, empty');
   assert.equal((await t.plugin(token, 'POST', `${base}/chapters`, { body: { after: 3 } })).status, 400, 'a title is required');
   assert.equal((await t.plugin(token, 'POST', `${base}/chapters`, { body: { title: 'Lost', after: 77 } })).status >= 400, true);
 
@@ -161,6 +166,14 @@ test('POST chapters: a new chapter after chapter 3 (an AI Activity item the auth
   assert.equal((await t.member('POST', `/api/books/${BOOK}/chapters/4/archive`, {})).status, 200);
   const feed2 = (await t.member('GET', `/api/books/${BOOK}/ai-activity`)).json.activity;
   assert.deepEqual(feed2.find((i) => i.route === 'createChapter').target, null);
+});
+
+test('the app\'s own New chapter still starts with one empty scene to write in; scene must be a boolean', async () => {
+  const { t } = await boot();
+  const r = await t.member('POST', `/api/books/${BOOK}/chapters`, { title: 'By Hand', after: 3 });
+  assert.equal(r.status, 201, r.text);
+  assert.match(r.json.sceneId, /^scene_/);
+  assert.equal((await t.member('POST', `/api/books/${BOOK}/chapters`, { title: 'Bad', after: 4, scene: 'no' })).status, 400);
 });
 
 test('PUT draft: replaces the body of an unaccepted AI draft with its sha; a stale sha is 409; the delta is logged as AI words; the author text of other scenes is untouched', async () => {

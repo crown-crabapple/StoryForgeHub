@@ -709,13 +709,13 @@ const COWRITER_TOOLS = [
   {
     name: 'codex_create_chapter',
     title: 'Create a chapter',
-    description: `Creates a new, empty chapter (with one empty placeholder scene) after chapter "after", or as the first chapter of act "act" when "after" is left out. Nothing existing is changed. Add prose with codex_create_scene. ${DRAFT_NOTE} ${BOOK_DOC}`,
+    description: `Creates a new, empty chapter with no scenes after chapter "after", or as the first chapter of act "act" when "after" is left out. Nothing existing is changed. Add its scenes, in order, with codex_create_scene. ${DRAFT_NOTE} ${BOOK_DOC}`,
     need: 'draft',
     inputSchema: schema({ book: bookArg, title: { type: 'string', minLength: 1, maxLength: 300, description: 'The chapter title.' }, after: chapterNo('Insert after this chapter number.'), act: { type: 'integer', minimum: 0, description: 'The act (required when after is left out).' } }, ['book', 'title']),
     annotations: DRAFT,
     async run(args, api) {
       const r = await api.post(`${bookPath(args.book)}/chapters`, given(args, ['title', 'after', 'act']));
-      return result({ chapter: r.chapter, act: r.act, scene: r.sceneId, opId: r.opId ?? null, note: DRAFT_NOTE });
+      return result({ chapter: r.chapter, act: r.act, opId: r.opId ?? null, note: DRAFT_NOTE });
     },
   },
   {

@@ -146,7 +146,7 @@ A token with `draft` can add chapters and scenes to a book at AI level `cowriter
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/v1/books/:b/chapters` | `{ title, after?, act? }`: after chapter `after`, or first in act `act` | `201`, with the new chapter, its act and its one empty placeholder scene |
+| `POST /api/v1/books/:b/chapters` | `{ title, after?, act? }`: after chapter `after`, or first in act `act` | `201`, with the new chapter and its act. The chapter has no scenes (only `chapter.md`); add them with `POST /scenes` |
 | `POST /api/v1/books/:b/scenes` | `{ chapter, title, body, summary?, after? }`: `after` is a scene id, `null` for the start; omitted, the end of the chapter | `201 { id, path }` |
 | `PUT /api/v1/books/:b/scenes/:sceneId/draft` | `{ body, base_sha256 }` | `200 { sha256, words }` |
 

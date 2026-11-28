@@ -157,7 +157,7 @@
  *   moveScene(bookId: string, sceneId: string, args: { chapter: number, act?: number, after: string | null, dryRun?: boolean }): Promise<StructureResult & { undo?: { chapter: number, act: number, after: string | null } }>,
  *   splitScene(bookId: string, sceneId: string, args: { atLine: number, dryRun?: boolean }): Promise<StructureResult>,
  *   mergeScenes(bookId: string, args: { first: string, second: string, dryRun?: boolean }): Promise<StructureResult>,
- *   createChapter(bookId: string, args: { act?: number, after?: number | null, title: string, dryRun?: boolean }): Promise<StructureResult>,
+ *   createChapter(bookId: string, args: { act?: number, after?: number | null, title: string, scene?: boolean, dryRun?: boolean }): Promise<StructureResult>,  (scene: false = chapter.md only, no empty scene)
  *   setChapterFields(bookId: string, chapter: number, args: { title?: string, label?: string, dryRun?: boolean }): Promise<StructureResult>,
  *   archiveChapter(bookId: string, chapter: number, args?: { dryRun?: boolean }): Promise<StructureResult>,
  *   archiveScenes(bookId: string, args: { scenes: string[], dryRun?: boolean }): Promise<StructureResult & { scenes?: string[] }>,  (several live scenes to archive/ in one operation, one Undo; scenes = the ids archived, in book order)

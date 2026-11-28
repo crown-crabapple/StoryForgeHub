@@ -155,7 +155,9 @@ export function insertScene(bookRoot, args = {}) {
     const { order, excluded } = lb.book;
 
     const list = order.filter((s) => s.chapter === chapter);
-    const sceneAct = act ?? list[0]?.act;
+    const resolver = await makePathResolver(store);
+    // a chapter with no scenes yet (chapter.md only, as an AI connection creates it) takes the act of its folder
+    const sceneAct = act ?? list[0]?.act ?? resolver.actOf(chapter);
     if (sceneAct === undefined) return fail('REFUSED_UNKNOWN_CHAPTER', `chapter ${chapter} has no scenes and no act was given`);
     const newId = id ?? newSceneId();
     if (order.some((s) => s.id === newId) || excluded.some((s) => s.id === newId)) {
@@ -167,7 +169,6 @@ export function insertScene(bookRoot, args = {}) {
     const nb = await placementNeighbours(store, list, place);
     if (nb.unsimple) return unsimpleResult(nb.unsimple);
 
-    const resolver = await makePathResolver(store);
     const to = resolver.scenePath(sceneAct, chapter, nb.moverSequence, slug);
     const text =
       `---\nschema: storyforge.scene/v1\nid: ${newId}\ntitle: ${yamlQuote(title)}\nact: ${sceneAct}\n` +

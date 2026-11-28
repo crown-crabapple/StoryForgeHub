@@ -249,10 +249,10 @@ The author sets an entry to `canon`.
    1. `codex_save_story_plan` (incl. `protagonist` entry id, `primary_structure`);
    2. `codex_create_synopsis`;
    3. `codex_create_structure` from the template id;
-   4. chapters and scenes: `codex_create_chapter` (it makes one empty
-      placeholder scene; use it as the chapter's first scene), then
-      `codex_create_scene` for each further scene with the title from the
-      outline and the body `<!-- planned scene: prose arrives in S4 -->`.
+   4. chapters and scenes: `codex_create_chapter` (it makes the chapter
+      with no scenes), then `codex_create_scene` for each scene, in order,
+      with the title from the outline and the body
+      `<!-- planned scene: prose arrives in S4 -->`.
       These are AI drafts, so S4 fills them with `codex_save_draft`;
    5. `codex_save_scene_plan` for each scene;
    6. `codex_set_beats` once scene ids exist;

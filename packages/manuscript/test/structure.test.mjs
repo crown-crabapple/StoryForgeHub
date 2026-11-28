@@ -430,6 +430,30 @@ describe('createChapter / renumberChapters (acceptance 6)', () => {
     assertNoBodyLost(dir, hashes, 'createChapter');
   });
 
+  it('scene: false (an AI connection\'s chapter): chapter.md only, no empty scene; the first scene added without an act lands in that folder', async () => {
+    const dir = copyFixture(SALT);
+    const before = snapshot(dir);
+    const hashes = allBodyHashes(dir);
+    const r = await call('createChapter', dir, { act: 2, after: 3, title: 'Aftermath', scene: false });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.sceneId, null);
+    const folder = 'manuscript/act-02-high-water/ch-004-aftermath';
+    assert.equal(r.path, `${folder}/chapter.md`);
+    const d = diffSnap(before, snapshot(dir));
+    assert.deepEqual(d, { added: [`${folder}/chapter.md`], removed: [], changed: [] });
+    assert.equal((await orderIds(dir)).length, 7, 'no scene was added to the book');
+    assert.deepEqual(await errorsOf(dir), []);
+    assert.deepEqual(await diagnosticsOf(dir), []);
+    const made = await call('insertScene', dir, { chapter: 4, after: null, title: 'Bell Water', slug: 'bell-water', body: 'Prose.\n', origin: 'ai' });
+    assert.equal(made.ok, true, JSON.stringify(made));
+    assert.equal(path.posix.dirname(made.path), folder, 'the scene joins the chapter\'s folder');
+    const sfm = parseFm(read(dir, made.path));
+    assert.deepEqual([sfm.act, sfm.chapter], [2, 4]);
+    assert.deepEqual(await errorsOf(dir), []);
+    assertNoBodyLost(dir, hashes, 'createChapter scene:false');
+    assert.equal((await call('createChapter', dir, { act: 2, title: 'X', scene: 'no' })).code, 'REFUSED_BAD_ARGS');
+  });
+
   it('between two chapters with room for a number: takes a free number in between and sits in order', async () => {
     const dir = gapCopy(); // chapters 0, 1, 4, 5
     const r = await call('createChapter', dir, { act: 1, after: 1, title: 'Interlude' });
