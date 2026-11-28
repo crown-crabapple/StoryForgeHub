@@ -34,3 +34,459 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- the pipeline layout (2026-11 design) ----------
+   Rail of steps | step header over (AI workshop | the step's views) | status line with the Activity drawer.
+   Colour: the accent marks the open step and the main action; --ok a step that is set up; --warning one that needs you. */
+.ws-shell {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ws-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 0;
+}
+
+/* the rail */
+.ws-pipeline {
+  flex: 0 0 280px;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: var(--surface);
+  border-right: 1px solid var(--divider);
+}
+.ws-pipeline-head {
+  padding: var(--s4);
+  border-bottom: 1px solid var(--divider);
+}
+.ws-pipeline-head p {
+  margin: 0;
+}
+.ws-book-title {
+  font-family: var(--font-prose);
+  font-size: var(--fs-17);
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ws-book-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin-top: var(--s1) !important;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+.ws-level-pill {
+  padding: 1px var(--s2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ws-progress-line {
+  display: flex;
+  justify-content: space-between;
+  margin: var(--s3) 0 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.ws-progress {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  background: var(--border);
+  border-radius: 999px;
+}
+.ws-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  border-radius: 999px;
+}
+.ws-steps ol {
+  margin: 0;
+  padding: var(--s1) 0 var(--s4);
+  list-style: none;
+}
+.ws-stage {
+  margin: 0;
+  padding: var(--s3) var(--s4) 6px 52px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.ws-step-item {
+  position: relative;
+}
+/* the line through the nodes */
+.ws-step-item::before {
+  content: '';
+  position: absolute;
+  left: 27px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--divider);
+}
+.ws-step-item[data-last='true']::before {
+  bottom: 50%;
+}
+.ws-step-item:first-child::before {
+  top: 50%;
+}
+.ws-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding: 0 var(--s4) 0 52px;
+  color: var(--text-2);
+  font-size: var(--fs-13);
+  text-decoration: none;
+}
+.ws-step:hover {
+  background: var(--surface-2);
+  color: var(--text);
+  text-decoration: none;
+}
+.ws-step[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.ws-node {
+  position: absolute;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  box-shadow: 0 0 0 3px var(--surface);
+  color: var(--bg);
+}
+.ws-step[data-state='done'] .ws-node {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.ws-step[data-state='attention'] .ws-node {
+  border-color: var(--warning);
+  background: var(--surface);
+}
+.ws-step[aria-current='page'] .ws-node {
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent);
+}
+.ws-step-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ws-step-chip {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.ws-step[data-state='attention'] .ws-step-chip {
+  color: var(--warning);
+}
+
+/* the bench: header over the split */
+.ws-bench {
+  flex: 1 1 640px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ws-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--s4);
+  padding: var(--s3) var(--s5);
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+.ws-step-title {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.ws-step-title h1 {
+  margin: 0;
+  font-family: var(--font-prose);
+  font-size: 20px;
+  font-weight: 500;
+}
+.ws-step-who {
+  margin: 2px 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+.ws-allowed[data-allowed='false'] {
+  color: var(--warning);
+}
+.ws-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-files code {
+  display: inline-block;
+  padding: 2px var(--s2);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+.ws-step-action {
+  flex: none;
+}
+.ws-split {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 0;
+}
+
+/* the AI workshop column */
+.ws-chat {
+  flex: 10 1 340px;
+  min-width: 0;
+  box-sizing: border-box;
+  border-right: 1px solid var(--divider);
+}
+.ws-chat .ai-panel.ai-panel-embedded {
+  position: static;
+  width: auto;
+  height: 100%;
+  border-left: 0;
+  background: transparent;
+  z-index: auto;
+}
+.ws-chat-empty {
+  max-width: 46ch;
+  margin: var(--s8) auto;
+  padding: 0 var(--s5);
+}
+.ws-chat-empty h2 {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-15);
+}
+.ws-chat-empty p {
+  margin: 0 0 var(--s3);
+  color: var(--text-2);
+  font-size: var(--fs-14);
+}
+.ws-chat-empty .muted {
+  color: var(--text-3);
+  font-size: var(--fs-13);
+}
+
+/* the step's views */
+.ws-companion {
+  flex: 11 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ws-tabs {
+  padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--divider);
+}
+.ws-tabs ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--s3);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--text-3);
+  font-size: var(--fs-13);
+  text-decoration: none;
+}
+.ws-tab:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+.ws-tab[aria-current='page'] {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 500;
+}
+.ws-companion-body {
+  padding: var(--s5) var(--s6) var(--s8);
+  min-width: 0;
+  overflow-x: auto;
+}
+/* the step header names the step, so the section's own heading is for screen readers only */
+.ws-companion-body > section > h2:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* the status line and the Activity drawer */
+.ws-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+  min-height: 36px;
+  padding: 0 var(--s4);
+  background: var(--surface);
+  border-top: 1px solid var(--divider);
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+.ws-status-latest {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--s2);
+}
+.ws-status-latest strong {
+  color: var(--text-2);
+  font-weight: 500;
+}
+.ws-status-when {
+  color: var(--muted);
+}
+.ws-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.ws-drawer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 var(--s2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.ws-drawer-toggle:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+.ws-chev-open {
+  transform: rotate(180deg);
+}
+.ws-drawer {
+  max-height: 40vh;
+  overflow: auto;
+  padding: var(--s3) var(--s5);
+  background: var(--bg);
+  border-top: 1px solid var(--divider);
+}
+
+@media (max-width: 900px) {
+  .ws-pipeline {
+    flex: 1 1 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--divider);
+  }
+  .ws-chat {
+    border-right: 0;
+    border-bottom: 1px solid var(--divider);
+  }
+  .ws-companion-body {
+    padding: var(--s4);
+  }
+}
+/* narrow screens: the steps are one row that scrolls sideways, so the step itself starts on the first screen */
+@media (max-width: 900px) {
+  .ws-pipeline-head {
+    padding: var(--s3) var(--s4);
+  }
+  .ws-progress-line,
+  .ws-progress,
+  .ws-stage,
+  .ws-step-item::before {
+    display: none;
+  }
+  .ws-steps ol {
+    display: flex;
+    gap: var(--s1);
+    padding: var(--s2) var(--s3);
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .ws-step-item {
+    flex: none;
+  }
+  .ws-step {
+    padding: 0 var(--s3) 0 34px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+  .ws-step[aria-current='page'] {
+    box-shadow: none;
+    border-color: var(--accent);
+  }
+  .ws-node {
+    left: 10px;
+  }
+}
+@media (max-width: 900px) {
+  .ws-steps ol {
+    position: relative;
+  }
+  /* the step's own view first, the workshop after it */
+  .ws-companion {
+    order: -1;
+    border-bottom: 1px solid var(--divider);
+  }
+  .ws-chat {
+    border-bottom: 0;
+  }
+}
+/* a step with many tabs (a long book's chapters) keeps them on one row that scrolls sideways */
+.ws-tabs ul {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.ws-tabs li {
+  flex: none;
+}

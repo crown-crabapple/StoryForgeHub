@@ -8,9 +8,10 @@ import { CloudConfirm, ContextPreview, LocalityBadge, StreamingReply, TokensLine
 import { useExchange } from './useExchange.js';
 
 /**
- * @param {{ book: any, active: any, records: boolean, scene: { id: string, title: string, path: string } | null, onClose: () => void }} props
+ * @param {{ book: any, active: any, records: boolean, scene: { id: string, title: string, path: string } | null, onClose: () => void, embedded?: boolean }} props
+ *   `embedded`: part of a page (the AI Workspace), not a side panel: no Close button, a level-3 heading
  */
-export function AiPanel({ book, active, records, scene, onClose }) {
+export function AiPanel({ book, active, records, scene, onClose, embedded = false }) {
   const ex = useExchange(book.id);
   const [files, setFiles] = useState(/** @type {{ path: string, title: string }[]} */ (scene ? [{ path: scene.path, title: scene.title }] : []));
   const [instruction, setInstruction] = useState('');
@@ -33,12 +34,14 @@ export function AiPanel({ book, active, records, scene, onClose }) {
   const host = hostOf(active.baseUrl);
 
   return (
-    <aside className="ai-panel" aria-label="AI workshop">
+    <aside className={embedded ? 'ai-panel ai-panel-embedded' : 'ai-panel'} aria-label="AI workshop">
       <header className="ai-panel-head">
-        <h2>AI workshop</h2>
-        <button type="button" className="btn" onClick={onClose}>
-          Close
-        </button>
+        {embedded ? <h3>AI workshop</h3> : <h2>AI workshop</h2>}
+        {!embedded && (
+          <button type="button" className="btn" onClick={onClose}>
+            Close
+          </button>
+        )}
       </header>
       <p className="ai-provider">
         <LocalityBadge locality={active.locality} host={host} /> {active.name} · {active.model}

@@ -192,7 +192,7 @@ export function DocsSection({ bookId, list, open, openPath = null, readOnly = fa
  * @param {{ bookId: string, chapters: number[], chapter: number | null, docs: Record<string, any | null>, readOnly?: boolean, busy?: boolean, error?: string | null, message?: string | null,
  *   onChapter?: (n: number) => void, onLockChapter?: (locked: boolean) => void }} props `docs`: name -> the doc (with body) or null when it does not exist
  */
-export function StateSection({ bookId, chapters, chapter, docs, readOnly = false, busy = false, error = null, message = null, onChapter = () => {}, onLockChapter = () => {} }) {
+export function StateSection({ bookId, chapters, chapter, docs, readOnly = false, busy = false, error = null, message = null, onChapter = () => {}, onLockChapter = () => {}, picker = true }) {
   const id = useId();
   const present = STATE_DOCS.map((n) => docs[n]).filter(Boolean);
   const allLocked = present.length > 0 && present.every((d) => d.locked);
@@ -205,6 +205,7 @@ export function StateSection({ bookId, chapters, chapter, docs, readOnly = false
         <p className="muted">This book has no chapters yet.</p>
       ) : (
         <>
+          {picker && (
           <div className="field">
             <label htmlFor={`${id}-chapter`}>Chapter</label>
             <select id={`${id}-chapter`} value={chapter ?? ''} onChange={(e) => onChapter(Number(e.target.value))}>
@@ -216,6 +217,7 @@ export function StateSection({ bookId, chapters, chapter, docs, readOnly = false
               ))}
             </select>
           </div>
+          )}
           {chapter !== null && (
             <>
               {!readOnly && present.length > 0 && (
@@ -314,21 +316,23 @@ function ChapterSelect({ label, value, chapters, allLabel = 'All chapters', onCh
  *   character: string | null, knowledgeAt: number | null, stateEvents: any[] | null, eventsChapter: number | null,
  *   onCastChapter?: (n: number | null) => void, onCharacter?: (id: string | null) => void, onKnowledgeAt?: (n: number | null) => void, onEventsChapter?: (n: number | null) => void }} props
  */
-export function LedgersSection({ bookId, ledger, overdue = new Set(), chapters, entries, cast, castChapter, knowledge, character, knowledgeAt, stateEvents, eventsChapter, onCastChapter = () => {}, onCharacter = () => {}, onKnowledgeAt = () => {}, onEventsChapter = () => {} }) {
+export function LedgersSection({ bookId, ledger, overdue = new Set(), chapters, entries, cast, castChapter, knowledge, character, knowledgeAt, stateEvents, eventsChapter, onCastChapter = () => {}, onCharacter = () => {}, onKnowledgeAt = () => {}, onEventsChapter = () => {}, part = null }) {
   const charId = useId();
+  // `part` (the pipeline's tabs): one of promises, questions, clues, cast, knowledge, events; null shows them all
+  const shows = (/** @type {string} */ k) => part === null || part === k;
   const withCast = (cast ?? []).filter((s) => s.cast.length > 0);
   return (
     <section aria-labelledby="ws-ledgers-h">
       <h2 id="ws-ledgers-h">Ledgers</h2>
       <p className="muted">What the book has promised, planted and recorded. These lists only read; change a promise or question in the Threads view.</p>
-      {ledger === null ? (
+      {(shows('promises') || shows('questions') || shows('clues')) && ledger === null ? (
         <p className="muted">Loading&hellip;</p>
-      ) : (
+      ) : ledger === null ? null : (
         <>
-          <ThreadTable bookId={bookId} title="Promises" rows={ledger.promises} overdue={overdue} />
-          <ThreadTable bookId={bookId} title="Questions" rows={ledger.questions} overdue={overdue} />
-          <h3>Clues</h3>
-          {ledger.clues.length === 0 ? (
+          {shows('promises') && <ThreadTable bookId={bookId} title="Promises" rows={ledger.promises} overdue={overdue} />}
+          {shows('questions') && <ThreadTable bookId={bookId} title="Questions" rows={ledger.questions} overdue={overdue} />}
+          {shows('clues') && <h3>Clues</h3>}
+          {!shows('clues') ? null : ledger.clues.length === 0 ? (
             <p className="muted">No clues are planned.</p>
           ) : (
             <table className="workspace-table">
@@ -359,6 +363,8 @@ export function LedgersSection({ bookId, ledger, overdue = new Set(), chapters, 
         </>
       )}
 
+      {shows('cast') && (
+        <>
       <h3>Cast by chapter</h3>
       <ChapterSelect label="Cast: chapter" value={castChapter} chapters={chapters} onChange={onCastChapter} />
       {cast === null ? (
@@ -381,6 +387,11 @@ export function LedgersSection({ bookId, ledger, overdue = new Set(), chapters, 
         </ul>
       )}
 
+        </>
+      )}
+
+      {shows('knowledge') && (
+        <>
       <h3>Knowledge</h3>
       <div className="field">
         <label htmlFor={charId}>Character</label>
@@ -410,6 +421,11 @@ export function LedgersSection({ bookId, ledger, overdue = new Set(), chapters, 
         </ul>
       )}
 
+        </>
+      )}
+
+      {shows('events') && (
+        <>
       <h3>State events</h3>
       <ChapterSelect label="State events: chapter" value={eventsChapter} chapters={chapters} onChange={onEventsChapter} />
       {stateEvents === null ? (
@@ -427,6 +443,8 @@ export function LedgersSection({ bookId, ledger, overdue = new Set(), chapters, 
             </li>
           ))}
         </ul>
+      )}
+        </>
       )}
     </section>
   );

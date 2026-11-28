@@ -122,7 +122,7 @@ function Routes() {
     else if (route.tab === 'plan') view = <CanvasView bookId={route.bookId} search={search} />;
     else if (route.tab === 'insights') view = <InsightsView bookId={route.bookId} search={search} />;
     else if (route.tab === 'tasks') view = <TasksView bookId={route.bookId} search={search} />;
-    else if (route.tab === 'workspace') view = <WorkspaceView bookId={route.bookId} search={search} />;
+    else if (route.tab === 'workspace') view = <WorkspaceView bookId={route.bookId} search={search} books={books ?? null} />;
     else if (route.tab === 'style') view = <StyleChecksView bookId={route.bookId} search={search} />;
     else view = <CodexView bookId={route.bookId} search={search} places={route.tab === 'places'} />;
   } else {
