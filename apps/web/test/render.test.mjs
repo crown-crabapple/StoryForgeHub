@@ -207,7 +207,7 @@ test('book view: outline with scenes, word counts, current scene marked, unreada
   const html = text(render(bookPage()));
   assert.equal(count(html, /<a [^>]*aria-current="page"[^>]*><span class="outline-label">The Key</g), 1);
   assert.equal(count(html, /class="outline-row outline-scene"/g), 3);
-  assert.match(html, /The Key<\/span><span class="outline-words">26w/);
+  assert.match(html, /The Key<\/span><span class="outline-words outline-words-detail" title="26 words"><span aria-hidden="true">26<\/span><span class="sr-only">26 words<\/span>/);
   assert.match(html, /can't be read/);
   assert.match(html, /Act 1/);
   assert.match(html, /Chapter One: The Drowned Rows/);

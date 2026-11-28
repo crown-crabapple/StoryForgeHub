@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { RowMenu } from '../structure/RowMenu.jsx';
 import { useApi } from '../api.js';
 import { Dialog } from '../shell/Dialog.jsx';
 import { BackupDialog } from './BackupDialog.jsx';
@@ -43,9 +44,35 @@ function ExportFlow({ bookId, onClose }) {
  * The book's Export…, Back up book…, Labels… and Save as template… actions (in the top bar while a book is open).
  * @param {{ bookId: string, slug?: string | null, title?: string | null }} props
  */
-export function BookActions({ bookId, slug = null, title = null }) {
+export function BookActions({ bookId, slug = null, title = null, menu = false }) {
   const [dialog, setDialog] = useState(null);
   const close = () => setDialog(null);
+  const dialogs = (
+    <>
+      {dialog === 'labels' && <LabelManager bookId={bookId} onClose={close} />}
+      {dialog === 'template' && <SaveAsTemplateDialog bookId={bookId} bookTitle={title} onClose={close} />}
+      {dialog === 'export' && <ExportFlow bookId={bookId} onClose={close} />}
+      {dialog === 'backup' && <BackupDialog book={{ id: bookId, slug }} onClose={close} />}
+    </>
+  );
+  if (menu) {
+    // the book bar: one "Book actions" menu, so the actions never crowd the book's sections (the dialogs sit outside the menu)
+    return (
+      <div className="book-actions book-actions-menu">
+        <RowMenu
+          name={title ?? 'this book'}
+          label="Book actions"
+          items={[
+            { label: 'Export…', run: () => setDialog('export') },
+            { label: 'Back up book…', run: () => setDialog('backup') },
+            { label: 'Labels…', run: () => setDialog('labels') },
+            { label: 'Save as template…', run: () => setDialog('template') },
+          ]}
+        />
+        {dialogs}
+      </div>
+    );
+  }
   return (
     <div className="book-actions" role="group" aria-label="Book actions">
       <button type="button" className="btn" onClick={() => setDialog('export')}>

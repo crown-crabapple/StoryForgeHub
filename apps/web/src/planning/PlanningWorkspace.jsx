@@ -26,7 +26,10 @@ export function ViewSwitch({ bookId, view, mode = 'list', scene = null }) {
   const prefs = usePrefs(); // Board and Threads follow their modules (M07-J04)
   return (
     <nav aria-label="Manuscript views" className="view-switch">
-      <ul>
+      <span className="nav-level-label" aria-hidden="true">
+        Manuscript
+      </span>
+      <ul className="view-modes">
         {VIEWS.filter((v) => (v.key !== 'board' && v.key !== 'threads') || prefs.moduleOn(v.key)).map((v) => (
           <li key={v.key}>
             <Link to={viewHref(bookId, v.key, { scene })} className="view-tab" aria-current={v.key === view ? 'page' : undefined}>

@@ -35,7 +35,8 @@ test('an AI draft (origin ai, status drafting) shows the "AI draft" badge; autho
     scene('scene_outline', 'AI outline only', { origin: 'ai', status: 'outline' }),
   ]);
   assert.match(rowOf(html, 'scene_ai'), />AI draft</);
-  assert.match(rowOf(html, 'scene_ai'), /title="Written by an AI and not accepted yet/);
+  assert.match(rowOf(html, 'scene_ai'), /title="AI draft: written by an AI and not accepted yet/);
+  assert.match(rowOf(html, 'scene_ai'), /class="badge badge-compact"[^>]*><span aria-hidden="true">AI<\/span>/); // compact on screen, full words for screen readers
   for (const id of ['scene_author', 'scene_accepted', 'scene_outline']) assert.doesNotMatch(rowOf(html, id), /AI draft/, id);
   assert.equal((html.match(/AI draft</g) ?? []).length, 1);
 });

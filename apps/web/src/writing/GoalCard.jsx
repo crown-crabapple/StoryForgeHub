@@ -67,6 +67,7 @@ export function GoalCard() {
       {goal && (
         <div
           className="goal-bar"
+          data-done={percent >= 100 ? 'true' : 'false'}
           role="progressbar"
           aria-label="Today's words against the daily goal"
           aria-valuemin={0}

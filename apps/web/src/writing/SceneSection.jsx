@@ -4,6 +4,8 @@ import { countWords } from '../editor/wordcount.js';
 import { InspectorSection } from '../shell/InspectorSection.jsx';
 import { useWrites } from '../shell/writes.jsx';
 import { STATUSES, bookUrl, explainFailure, send } from '../structure/helpers.js';
+import { Link } from '../router.jsx';
+import { codexHref } from '../codex/model.js';
 import { useWriting } from './WritingContext.jsx';
 
 const formatTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -85,19 +87,43 @@ export function SceneSection({ book, scene, objects = null, onChanged }) {
           </dt>
           <dd>
             <select id="rail-pov" value={pov} onChange={(e) => change('pov', e.target.value)}>
-              {!povKnown && <option value={pov}>{pov === '' ? 'No POV' : pov}</option>}
+              {!povKnown && <option value={pov}>{pov === '' ? 'Choose whose eyes…' : pov}</option>}
               {characters.map((o) => (
                 <option key={o.id} value={o.slug}>
                   {o.title ?? o.slug}
                 </option>
               ))}
             </select>
+            {pov === '' && (
+              <p className="empty-prompt-hint">
+                {characters.length > 0 ? (
+                  "Add the scene's POV: pick the character whose eyes we're in."
+                ) : (
+                  <>
+                    Add the scene's POV. First <Link to={codexHref(book.id, {})}>add a character to the Codex</Link>.
+                  </>
+                )}
+              </p>
+            )}
           </dd>
         </div>
         <div>
           <dt>Summary</dt>
-          <dd className="scene-summary">{typeof front.summary === 'string' && front.summary !== '' ? front.summary : <span className="muted">No summary.</span>}</dd>
+          <dd className="scene-summary">
+            {typeof front.summary === 'string' && front.summary !== '' ? (
+              front.summary
+            ) : (
+              <span className="empty-prompt-hint">
+                One line on what happens here helps the Board and Outline.{' '}
+                <Link to={`/books/${encodeURIComponent(book.id)}?view=outline`}>Add a summary in the Outline</Link>
+              </span>
+            )}
+          </dd>
         </div>
+      </dl>
+      <details className="scene-file">
+        <summary>Words, last save and file</summary>
+        <dl className="scene-facts">
         <div>
           <dt>Words</dt>
           <dd>{words}</dd>
@@ -115,7 +141,8 @@ export function SceneSection({ book, scene, objects = null, onChanged }) {
             </button>
           </dd>
         </div>
-      </dl>
+        </dl>
+      </details>
       {error && (
         <p className="error" role="alert">
           {error}

@@ -5,8 +5,9 @@ import { useEffect, useId, useRef, useState } from 'react';
  * focus back on the trigger; Up/Down move between items; clicking elsewhere closes it.
  * `scope` tells two menus for the same thing apart when both are on the page (the rail row and the Board card of one scene): "More actions for Arrival (board card)".
  * `items`: [{ label, run } | { label, items: [{ label, run, current? }] } (a submenu) | { label, disabled }].
+ * `label`: a visible text for the trigger (then it is its accessible name) instead of the "..." with "More actions for <name>".
  */
-export function RowMenu({ name, items, scope = null }) {
+export function RowMenu({ name, items, scope = null, label = null }) {
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState(null);
   const root = useRef(null);
@@ -65,14 +66,21 @@ export function RowMenu({ name, items, scope = null }) {
       <button
         ref={trigger}
         type="button"
-        className="row-menu-button"
-        aria-label={`More actions for ${name}${scope ? ` (${scope})` : ''}`}
+        className={label ? 'row-menu-button row-menu-labelled' : 'row-menu-button'}
+        aria-label={label ? undefined : `More actions for ${name}${scope ? ` (${scope})` : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => (open ? close(false) : setOpen(true))}
       >
-        <span aria-hidden="true">...</span>
+        {label ? (
+          <>
+            {label}
+            <span aria-hidden="true"> ▾</span>
+          </>
+        ) : (
+          <span aria-hidden="true">...</span>
+        )}
       </button>
       {open && (
         <ul id={menuId} role="menu" aria-label={`Actions for ${name}${scope ? ` (${scope})` : ''}`} className="row-menu-list">

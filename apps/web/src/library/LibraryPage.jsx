@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Link } from '../router.jsx';
 import { useStatus } from '../status.jsx';
-import { CoverCard, SkeletonCard } from './CoverCard.jsx';
+import { Cover, CoverCard, SkeletonCard, WordProgress } from './CoverCard.jsx';
+import { ago, continueBook, readRecent } from './recent.js';
 import { SORTS, STATUS_FILTERS, filterBooks, groupBooks } from './filter.js';
 import { NewBookFlow, NewSeriesFlow, OpenFolderFlow, RestoreFlow } from './StartFlows.jsx';
 
@@ -8,15 +10,50 @@ const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 const FILTER_LABEL = 'Filter by title, series or pen name';
 const DEFAULT_FILTERS = { text: '', status: 'all', showArchived: false, sort: 'series' };
 
-function Section({ id, title, status, count, children }) {
+const fmtWords = (n) => `${Number(n).toLocaleString('en-US')} ${n === 1 ? 'word' : 'words'}`;
+
+function Section({ id, title, status, count, words = null, children }) {
   return (
     <section className="library-section" aria-labelledby={id}>
       <div className="section-head">
         <h2 id={id}>{title}</h2>
         {status && <span className="badge">{status}</span>}
-        <span className="secondary">{plural(count, 'book')}</span>
+        <span className="secondary">
+          {plural(count, 'book')}
+          {words !== null ? ` · ${fmtWords(words)}` : ''}
+        </span>
       </div>
       <ul className="card-grid">{children}</ul>
+    </section>
+  );
+}
+
+/** The book you were last working on here, with one clear way back in. */
+function ContinueCard({ pick }) {
+  const { book, r } = pick;
+  const title = book.title ?? book.slug ?? book.id;
+  const when = r.edited ? `Edited ${ago(r.edited)}` : `Opened ${ago(r.opened)}`;
+  return (
+    <section className="continue-card" aria-labelledby="continue-heading">
+      <div className="continue-cover">
+        <Cover book={book} />
+      </div>
+      <div className="continue-body">
+        <h2 id="continue-heading" className="continue-eyebrow">
+          Continue writing
+        </h2>
+        <p className="continue-title">{title}</p>
+        <p className="continue-meta secondary">
+          {book.status && <span className="stage">{book.status}</span>}
+          <span>{when} on this device</span>
+        </p>
+        <WordProgress words={book.word_count ?? 0} target={book.word_target} />
+        <p>
+          <Link to={`/books/${encodeURIComponent(book.id)}`} className="btn continue-open">
+            Open {title}
+          </Link>
+        </p>
+      </div>
     </section>
   );
 }
@@ -39,30 +76,34 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
   const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, ...initial });
   /** Which Start dialog is open: null, 'new' or 'open'. */
   const [dialog, setDialog] = useState(null);
+  const [recent] = useState(readRecent); // when each book was last opened or edited in this browser
   const canSwitch = !useStatus().status?.database; // serve --database serves one library: no "Open folder…"
   const set = (patch) => setFilters((f) => ({ ...f, ...patch }));
   const query = search?.query ?? '';
   const hits = query !== '' ? (search?.hits ?? null) : null;
-  const shown = books ? filterBooks(books, { query: filters.text, status: filters.status, showArchived: filters.showArchived, sort: filters.sort, hits }) : [];
-  const { sections, standalone } = groupBooks(shown, library?.series ?? [], filters.sort);
+  const shown = books ? filterBooks(books, { query: filters.text, status: filters.status, showArchived: filters.showArchived, sort: filters.sort, hits, recent }) : [];
+  // "Recently edited" is one list in that order; the other sorts group by series
+  const { sections, standalone } = filters.sort === 'recent' ? { sections: [], standalone: shown } : groupBooks(shown, library?.series ?? [], filters.sort);
+  const pick = books && query === '' ? continueBook(books, recent) : null;
+  const sumWords = (list) => list.reduce((n, b) => n + (b.word_count ?? 0), 0);
   const clear = () => {
     setFilters({ ...DEFAULT_FILTERS });
     search?.onClear?.();
   };
-  const cardProps = (b) => ({ book: b, match: hits ? hits[b.id] : null, query });
+  const cardProps = (b) => ({ book: b, match: hits ? hits[b.id] : null, query, recent: recent[b.id] ?? null });
   const hasBooks = books !== null && books !== undefined && books.length > 0;
 
   return (
     <main id="main" tabIndex={-1} className="page library-page">
-      <header className="page-head">
+      <header className="page-head library-head">
         <h1>Library</h1>
         {books && <span className="secondary">{plural(books.length, 'book')}</span>}
-        <button type="button" className="btn page-head-action" onClick={() => setDialog('restore')}>
+        <button type="button" className="btn btn-quiet page-head-action" onClick={() => setDialog('restore')}>
           Restore from backup…
         </button>
       </header>
       <section aria-labelledby="start-heading" className="start-section">
-        <h2 id="start-heading">Start something new</h2>
+        <h2 id="start-heading" className="start-heading">Start something new</h2>
         <div className="start-actions">
           <button type="button" className="btn btn-primary" onClick={() => setDialog('new')}>
             New book…
@@ -77,6 +118,8 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
           )}
         </div>
       </section>
+
+      {pick && <ContinueCard pick={pick} />}
 
       {error && (
         <div role="alert" className="library-error">
@@ -171,14 +214,14 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
           ) : (
             <>
               {sections.map((s) => (
-                <Section key={s.slug} id={`series-${s.slug}`} title={s.title} status={s.status} count={s.books.length}>
+                <Section key={s.slug} id={`series-${s.slug}`} title={s.title} status={s.status} count={s.books.length} words={sumWords(s.books)}>
                   {s.books.map((b) => (
                     <CoverCard key={b.id} {...cardProps(b)} />
                   ))}
                 </Section>
               ))}
               {standalone.length > 0 && (
-                <Section id="standalone-heading" title="Standalone" count={standalone.length}>
+                <Section id="standalone-heading" title={filters.sort === 'recent' ? 'Most recent first' : 'Standalone'} count={standalone.length}>
                   {standalone.map((b) => (
                     <CoverCard key={b.id} {...cardProps(b)} />
                   ))}

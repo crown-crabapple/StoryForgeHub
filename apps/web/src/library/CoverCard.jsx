@@ -2,6 +2,7 @@ import { Link } from '../router.jsx';
 import { highlight } from '../SearchBox.jsx';
 import { coverColors } from './cover-palette.js';
 import { bookLabel } from './filter.js';
+import { ago } from './recent.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const plural = (n, one, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
@@ -38,16 +39,20 @@ export function Cover({ book }) {
   );
 }
 
-function WordProgress({ words, target }) {
+export function WordProgress({ words, target }) {
   if (!(target > 0)) return <span className="card-words">{plural(words, 'word')}</span>;
   const label = `${fmt(words)} of ${fmt(target)} words`;
   const now = Math.min(words, target);
+  const percent = Math.round((now / target) * 100);
   return (
-    <span className="card-progress">
+    <span className="card-progress" data-done={percent >= 100 ? 'true' : 'false'}>
       <span className="progress" role="progressbar" aria-label="Words written toward the target" aria-valuemin={0} aria-valuemax={target} aria-valuenow={now} aria-valuetext={label}>
-        <span className="progress-fill" style={{ width: `${Math.round((now / target) * 100)}%` }} />
+        <span className="progress-fill" style={{ width: `${percent}%` }} />
       </span>
-      <span className="card-words">{label}</span>
+      <span className="card-words">
+        {label}
+        <span className="card-percent"> · {percent}%</span>
+      </span>
     </span>
   );
 }
@@ -55,9 +60,9 @@ function WordProgress({ words, target }) {
 /**
  * One book. The whole card is a single link (nothing interactive inside it).
  * @param {{ book: any, match?: { count: number, snippet: string | null, indexing: boolean } | null, query?: string }} props
- *   `match` is the book's content-search result while a search is active.
+ *   `match` is the book's content-search result while a search is active. `recent` (recent.js): when it was last opened or edited in this browser.
  */
-export function CoverCard({ book, match = null, query = '' }) {
+export function CoverCard({ book, match = null, query = '', recent = null }) {
   const title = book.title ?? book.slug ?? book.id;
   const problem = COVER_PROBLEMS[book.cover_state];
   const attention = book.index_state === 'invalid' || book.error_count > 0;
@@ -88,6 +93,7 @@ export function CoverCard({ book, match = null, query = '' }) {
           </span>
           <WordProgress words={book.word_count ?? 0} target={book.word_target} />
           <span className="card-scenes secondary">{plural(book.scene_count ?? 0, 'scene')}</span>
+          {recent?.edited && <span className="card-recent secondary">Edited {ago(recent.edited)}</span>}
           {match && (
             <span className="card-match">
               {match.indexing ? (

@@ -499,8 +499,8 @@ describe('keyboard walks at tablet and phone widths (drawers included)', () => {
     // add a scene, reorder (the row menu holds Move up / Move down; Alt+Arrow keys do the same), both in the rail
     { name: /^Add scene to /, region: 'rail', view: (open) => book(open) },
     { name: /^More actions for /, region: 'rail', view: (open) => book(open) },
-    // export is in the top bar
-    { name: /^Export/, view: () => book(null) },
+    // export is in the book bar's "Book actions" menu (Export…, Back up book…, Labels…, Save as template…)
+    { name: /^Book actions/, view: () => book(null) },
   ];
   const codex = (extra = {}) => h(m.CodexPage, { bookId: BOOK_ID, types: d.types, entries: d.entries, chapters: d.chapters, typeKey: 'all', ...extra });
   const flowCodex = () => [

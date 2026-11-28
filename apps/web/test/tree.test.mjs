@@ -235,13 +235,16 @@ test('tree: scenes are links that open the scene; the tree is plain lists, not a
   assert.doesNotMatch(html, /role="tree(item)?"/);
 });
 
-test('tree: acts and chapters each have a real collapse toggle button (expanded by default)', () => {
+test('tree: acts and chapters each have a real collapse toggle button (acts open; only the current chapter open by default)', () => {
   const html = tree();
-  const toggles = buttons(html).filter((b) => /aria-expanded="true"/.test(b.attrs));
-  assert.ok(toggles.length >= 5, `at least 2 acts + 3 chapters have expanded toggles, found ${toggles.length}`);
-  for (const b of toggles) assert.match(b.attrs, /type="button"/);
-  assert.ok(toggles.some((b) => /Act 1/.test(b.name) || /Act 1/.test(b.inner)), 'the Act 1 toggle names its act');
-  assert.ok(toggles.some((b) => /Chapter One/.test(b.name) || /Chapter One/.test(b.inner)), 'the Chapter One toggle names its chapter');
+  const all = buttons(html).filter((b) => /aria-expanded="(true|false)"/.test(b.attrs) && /^(Collapse|Expand) /.test(b.name));
+  for (const b of all) assert.match(b.attrs, /type="button"/);
+  const open = all.filter((b) => /aria-expanded="true"/.test(b.attrs));
+  const closed = all.filter((b) => /aria-expanded="false"/.test(b.attrs));
+  assert.ok(open.some((b) => /Act 1/.test(b.name)), 'the Act 1 toggle names its act and is open');
+  assert.ok(open.some((b) => /Chapter One/.test(b.name)), 'Chapter One holds the current scene, so it is open');
+  assert.equal(open.filter((b) => /Chapter/.test(b.name)).length, 1, `one chapter open: ${open.map((b) => b.name)}`);
+  assert.ok(closed.some((b) => /Chapter/.test(b.name)), 'the other chapters start closed');
 });
 
 test('tree: renders with no localStorage and no window (collapse memory is optional)', () => {
@@ -459,8 +462,8 @@ test('tree: an empty chapter and an empty act are shown, with zero counts, and c
     return plainText(html.slice(i, end > -1 ? end : undefined));
   };
   assert.match(rowText('Chapter Four'), /(?<![\d,])0 scenes/, `zero scenes: ${rowText('Chapter Four')}`);
-  assert.match(rowText('Chapter Four'), /(?<!\d)0w/, 'zero words');
-  assert.match(rowText('Act 3'), /(?<!\d)0w/, 'the empty act has zero words');
+  assert.match(rowText('Chapter Four'), /(?<!\d)0 words/, 'zero words');
+  assert.match(rowText('Act 3'), /(?<!\d)0 words/, 'the empty act has zero words');
   const names = buttons(html).map((b) => b.name);
   assert.ok(names.some((n) => /^Add scene to .*Chapter Four/.test(n)), `the empty chapter keeps its add-scene action: ${names.filter((n) => /Add scene/.test(n))}`);
   assert.ok(names.some((n) => /^More actions for .*Chapter Four/.test(n)), 'and its row menu');

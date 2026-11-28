@@ -14,6 +14,7 @@ import { RailComments } from '../collab/RailComments.jsx';
 import { RailReceipts } from '../receipts/RailReceipts.jsx';
 import { RailEvents } from '../timeline/RailEvents.jsx';
 import { eventsForScene } from '../timeline/model.js';
+import { findingsForScene } from '../continuity/model.js';
 import { ScenePlanSection } from '../planner/ScenePlanSection.jsx';
 import { threadActionsFor } from '../planning/ThreadMarks.jsx';
 import { useStructure } from '../structure/useStructure.jsx';
@@ -59,10 +60,12 @@ export function isForFile(diagnostic, book, scene) {
 
 const TAB_KEYS = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
 const TAB_STORE_KEY = 'storyforge.inspector.tab';
+// The Scene tab leads with what a writer needs while writing: any continuity alert (a one-line summary that opens Review), the scene's details,
+// who and where is in it, and the daily goal; the full plan sits behind its own "Scene plan" disclosure below them.
 /** The tabs of the scene panel and their sections, in order. */
 const TAB_DEFS = [
-  { key: 'scene', label: 'Scene', sections: ['goal', 'scene', 'plan', 'notes'] },
-  { key: 'links', label: 'Links', sections: ['linked', 'events', 'research'] },
+  { key: 'scene', label: 'Scene', sections: ['scene', 'linked', 'goal', 'plan', 'notes'] },
+  { key: 'links', label: 'Links', sections: ['events', 'research'] },
   { key: 'review', label: 'Review', sections: ['grammar', 'continuity', 'comments', 'suggestions'] },
   { key: 'problems', label: 'Problems', sections: ['problems', 'book-problems'] },
   { key: 'history', label: 'History', sections: ['revisions', 'receipts'] },
@@ -156,6 +159,22 @@ export function SceneInspector({ book, scene, diagnostics, objects = null, onCha
     pick(tabs[to].key);
     tablistRef.current?.querySelectorAll('[role="tab"]')[to]?.focus();
   };
+  // the continuity findings of this scene, summed up at the top of the Scene tab when the full list is on another tab
+  const alerts = scene && continuity && prefs.moduleOn('continuity') ? findingsForScene(continuity, scene.id).length : 0;
+  const alertLine = (fromTab) => {
+    const review = tabs.find((t) => t.sections.includes('continuity'));
+    if (alerts === 0 || !review || review.key === fromTab) return null;
+    return (
+      <div className="inspector-alert" role="note">
+        <span>
+          {alerts} continuity {alerts === 1 ? 'alert' : 'alerts'} in this scene
+        </span>
+        <button type="button" className="link-button" onClick={() => pick(review.key)}>
+          Review {alerts === 1 ? 'it' : 'them'}
+        </button>
+      </div>
+    );
+  };
   const bookProblems = (
     <RailSlot id="book-problems">
       <InspectorSection title="Book problems">
@@ -192,7 +211,7 @@ export function SceneInspector({ book, scene, diagnostics, objects = null, onCha
     ),
     linked: (
       <RailSlot id="linked">
-        <LinkedEntries bookId={book.id} front={scene.front_matter} body={body} objects={objects} threadActions={planning && prefs.moduleOn('threads') ? threadActionsFor({ planning, sceneId: scene.id, onMark: markThread }) : null} />
+        <LinkedEntries bookId={book.id} sceneId={scene.id} front={scene.front_matter} body={body} objects={objects} threadActions={planning && prefs.moduleOn('threads') ? threadActionsFor({ planning, sceneId: scene.id, onMark: markThread }) : null} />
       </RailSlot>
     ),
     notes: (
@@ -265,6 +284,7 @@ export function SceneInspector({ book, scene, diagnostics, objects = null, onCha
         </div>
         {tabs.map((t) => (
           <div key={t.key} role="tabpanel" id={`${uid}-panel-${t.key}`} aria-labelledby={`${uid}-tab-${t.key}`} className="entry-panel inspector-panel" hidden={active !== t.key}>
+            {t.key === 'scene' && alertLine(t.key)}
             {t.sections.map((id) => (
               <Fragment key={id}>{content[id]}</Fragment>
             ))}

@@ -1,3 +1,4 @@
+import { BookActions } from '../export/BookActions.jsx';
 import { OfflineQueueBar } from '../shared/OfflineQueueBar.jsx';
 import { useFocus } from '../writing/FocusContext.jsx';
 import { MoreNav } from './MoreNav.jsx';
@@ -12,13 +13,20 @@ import { TopBar } from './TopBar.jsx';
  */
 export function AppShell({ books, bookId, tab = 'manuscript', banner = null, children }) {
   const known = bookId && (books === null || books.some((b) => b.id === bookId));
-  const focus = useFocus().active; // focus mode hides the top bar and the project nav (the slots stay, so the page below keeps its state)
+  const focus = useFocus().active; // focus mode hides the top bar and the book bar (the slots stay, so the page below keeps its state)
+  const current = bookId && books ? (books.find((b) => b.id === bookId) ?? null) : null;
   return (
     <div className={focus ? 'app app-focus' : 'app'}>
       <SkipLink />
       {!focus && <TopBar books={books} bookId={bookId} />}
-      {known && !focus && <ProjectNav bookId={bookId} active={tab} />}
-      {known && !focus && <MoreNav bookId={bookId} active={tab} />}
+      {known && !focus && (
+        // one bar for the book, below the global one: its sections (Manuscript, Plan, Codex…), then its tools (Insights, Tasks…), then its actions
+        <div className="book-bar">
+          <ProjectNav bookId={bookId} active={tab} />
+          <MoreNav bookId={bookId} active={tab} />
+          {current && <BookActions bookId={current.id} slug={current.slug ?? null} title={current.title ?? null} menu />}
+        </div>
+      )}
       <OfflineQueueBar />
       {banner}
       {children}

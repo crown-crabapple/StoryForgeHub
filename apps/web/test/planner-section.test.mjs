@@ -56,15 +56,16 @@ test('requests: linksForScene splits outgoing and incoming', () => {
   assert.deepEqual(req.linksForScene(null, 'S1'), { outgoing: [], incoming: [] });
 });
 
-test('view: heading, ten labelled inputs, values and placeholders for empty fields', () => {
+test('view: a closed "Scene plan" disclosure, ten labelled inputs, values and prompting placeholders for empty fields', () => {
   const html = render({ plan: PLAN, links: LINKS });
-  assert.match(html, /<h2>Plan<\/h2>/);
+  assert.match(html, /<details class="inspector-disclosure"><summary><h2>Scene plan<\/h2>/);
+  assert.match(html, /<span class="disclosure-count">\d+ of 10 set<\/span>/);
   for (const label of ['Goal', 'Opposition', 'Conflict', 'Turn', 'Outcome', 'Consequence', 'Stakes', 'Feeling at start', 'Feeling at end', 'Purpose']) {
     assert.match(html, new RegExp(`<label for="plan-[a-z_]+">${label}</label>`), label);
   }
   assert.equal((html.match(/<input /g) ?? []).length, 10);
   assert.match(html, /id="plan-goal"[^>]*value="Find the key"/);
-  assert.match(html, /id="plan-opposition"[^>]*placeholder="Not set"/);
+  assert.match(html, /id="plan-opposition"[^>]*placeholder="Who or what stands in the way\?"/);
   assert.doesNotMatch(html, /required/);
   assert.doesNotMatch(html, /class="error"/);
 });
@@ -77,10 +78,10 @@ test('view: links as words, outgoing and incoming, each an href to the flow view
   assert.ok(!html.includes('Not linked'));
 });
 
-test('view: no links gives the empty text and a Connect in Flow link', () => {
+test('view: no links gives a prompt and one Connect action into Flow', () => {
   const html = render({ plan: PLAN, links: { links: [], archived: [] } });
   assert.ok(html.includes('Not linked to other scenes yet.'));
-  assert.match(html, /<a href="\/books\/b1\/plan\?select=S1"[^>]*>Connect in Flow<\/a>/);
+  assert.match(html, /<a href="\/books\/b1\/plan\?select=S1"[^>]*>Connect this scene in Flow<\/a>/);
 });
 
 test('view: loading, a notice and an inline refusal', () => {
