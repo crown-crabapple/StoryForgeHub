@@ -61,8 +61,8 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100,
-            "description": "The doc address, for example workspace/book, workspace/style, state/chapter-04/knowledge or development/ideas (see codex_list_docs)."
+            "maxLength": 256,
+            "description": "The doc address, for example workspace/book, workspace/style, state/chapter-04/knowledge, development/ideas or development/revision/cycle-1/plan (see codex_list_docs)."
           },
           "text": {
             "type": "string",
@@ -1361,8 +1361,8 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100,
-            "description": "The doc address, for example workspace/book, workspace/style, state/chapter-04/knowledge or development/ideas (see codex_list_docs)."
+            "maxLength": 256,
+            "description": "The doc address, for example workspace/book, workspace/style, state/chapter-04/knowledge, development/ideas or development/revision/cycle-1/plan (see codex_list_docs)."
           }
         },
         "required": [
@@ -2077,8 +2077,8 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100,
-            "description": "The doc address, for example workspace/book, workspace/style, state/chapter-04/knowledge or development/ideas (see codex_list_docs)."
+            "maxLength": 256,
+            "description": "The doc address, for example workspace/book, workspace/style, state/chapter-04/knowledge, development/ideas or development/revision/cycle-1/plan (see codex_list_docs)."
           },
           "prefix": {
             "type": "string",
@@ -2723,8 +2723,8 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100,
-            "description": "The doc address, for example workspace/book, workspace/style, state/chapter-04/knowledge or development/ideas (see codex_list_docs)."
+            "maxLength": 256,
+            "description": "The doc address, for example workspace/book, workspace/style, state/chapter-04/knowledge, development/ideas or development/revision/cycle-1/plan (see codex_list_docs)."
           },
           "body": {
             "type": "string",
@@ -3623,6 +3623,15 @@
             "minLength": 1,
             "maxLength": 200,
             "description": "The book: its slug or its id."
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "default",
+              "engine"
+            ],
+            "default": "default",
+            "description": "default creates the plain starter docs; engine also seeds the Story Engine docs."
           }
         },
         "required": [

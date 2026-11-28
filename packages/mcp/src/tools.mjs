@@ -136,7 +136,7 @@ const CARD_COLUMNS = 4;
 
 const WORKSPACE = { readOnlyHint: false, destructiveHint: /** @type {const} */ (false), idempotentHint: false, openWorldHint: /** @type {const} */ (false) };
 const workspaceBase = (/** @type {string} */ book) => `${bookPath(book)}/workspace/docs`;
-const docPathArg = { type: 'string', minLength: 1, maxLength: 100, description: 'The doc address, for example workspace/book, workspace/style, state/chapter-04/knowledge or development/ideas (see codex_list_docs).' };
+const docPathArg = { type: 'string', minLength: 1, maxLength: 256, description: 'The doc address, for example workspace/book, workspace/style, state/chapter-04/knowledge, development/ideas or development/revision/cycle-1/plan (see codex_list_docs).' };
 
 // ---- M11 plan write tools (permission 'plan'): each posts to /api/v1/books/:b/plan/..., which runs the app's own planner route (same validation, sha check, op journal and Undo).
 const planSha = { type: 'string', minLength: 64, maxLength: 64, description: 'The sha256 of the item as you read it (from the get/list tool); the write is refused as a conflict if the file changed since.' };
@@ -1255,7 +1255,7 @@ export const TOOLS = [
   {
     name: 'codex_save_doc',
     title: 'Save a workspace doc',
-    description: `Creates a workspace doc, or replaces the whole body of an existing one. The path is the doc's address: workspace/<name> (workspace/book and workspace/style are the book settings and style guide), state/chapter-NN/(situation|characters|knowledge|inventory), or development/<name> for proposals that are never canon. To change an existing doc pass base_sha256 (the sha256 from codex_get_doc or codex_list_docs); if the doc changed since you read it you get a conflict, so read it again and redo your change. A locked doc is refused (LOCKED): only the author unlocks. title is optional. ${WORKSPACE_NOTE} ${BOOK_DOC}`,
+    description: `Creates a workspace doc, or replaces the whole body of an existing one. The path is the doc's address: workspace/<name> (workspace/book and workspace/style are the book settings and style guide), state/chapter-NN/(situation|characters|knowledge|inventory), or development/<name> (up to three more /<name> levels, for example development/revision/cycle-1/plan) for proposals that are never canon. To change an existing doc pass base_sha256 (the sha256 from codex_get_doc or codex_list_docs); if the doc changed since you read it you get a conflict, so read it again and redo your change. A locked doc is refused (LOCKED): only the author unlocks. title is optional. ${WORKSPACE_NOTE} ${BOOK_DOC}`,
     need: 'workspace',
     inputSchema: schema({ book: bookArg, path: docPathArg, body: { type: 'string', description: 'The complete markdown body of the doc.' }, title: { type: 'string', minLength: 1, maxLength: 300, description: 'Optional new title.' }, base_sha256: { type: 'string', minLength: 64, maxLength: 64, description: 'The sha256 of the doc as you read it. Required to change an existing doc; leave it out to create one.' } }, ['book', 'path', 'body']),
     annotations: WORKSPACE,
@@ -1292,12 +1292,12 @@ export const TOOLS = [
   {
     name: 'codex_setup_workspace',
     title: 'Set up the workspace docs',
-    description: `Creates the starter workspace docs that do not exist yet: workspace/book (book settings), workspace/style (style guide) and state/chapter-00/situation, characters, knowledge and inventory (the state before chapter 1). Existing docs are never touched, so it is safe to call again. ${WORKSPACE_NOTE} ${BOOK_DOC}`,
+    description: `Creates the starter workspace docs that do not exist yet: workspace/book (book settings), workspace/style (style guide) and state/chapter-00/situation, characters, knowledge and inventory (the state before chapter 1). Existing docs are never touched, so it is safe to call again. With profile "engine" it also creates the Story Engine docs: workspace/style-sheet, workspace/pipeline-state, workspace/timeline-current and workspace/timeline-history, and uses the engine's text for workspace/book. ${WORKSPACE_NOTE} ${BOOK_DOC}`,
     need: 'workspace',
-    inputSchema: schema({ book: bookArg }, ['book']),
+    inputSchema: schema({ book: bookArg, profile: { type: 'string', enum: ['default', 'engine'], default: 'default', description: 'default creates the plain starter docs; engine also seeds the Story Engine docs.' } }, ['book']),
     annotations: WORKSPACE,
     async run(args, api) {
-      const r = await api.post(`${bookPath(args.book)}/workspace/setup`, {});
+      const r = await api.post(`${bookPath(args.book)}/workspace/setup`, args.profile === undefined ? {} : { profile: args.profile });
       return result({ ...r, note: WORKSPACE_NOTE });
     },
   },

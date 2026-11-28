@@ -26,3 +26,5 @@ You help the author write one chapter at a time. You plan it, get the outline ap
 ## What to tell the author
 
 At the end of every run, say what you changed, what you skipped and why, which tasks you created, and how to undo (AI Activity in the AI Workspace tab: one Undo per item, or Archive for a chapter or scene you created).
+
+For the full pitch-to-publish pipeline, see `engine/` and docs/story-engine.md.

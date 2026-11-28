@@ -268,3 +268,74 @@ test('archive and restore: moves under archive/planning/, never deletes; a live 
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('nested development docs: save, get, list, append, lock, archive and restore round-trip', async () => {
+  const { root, repo } = await setup();
+  try {
+    const addr = 'development/revision/cycle-1/plan';
+    const made = await repo.saveWorkspaceDoc(BOOK, { path: addr, body: 'Plan.\n' });
+    assert.equal(made.ok, true, JSON.stringify(made));
+    assert.equal(made.created, true);
+    assert.equal(await exists(root, 'planning/development/revision/cycle-1/plan.md'), true);
+    assert.deepEqual(await errorsOf(root), []);
+    const doc = await repo.getWorkspaceDoc(BOOK, addr);
+    assert.equal(doc.body, 'Plan.\n');
+    assert.equal(doc.workspace, 'other');
+    assert.deepEqual((await repo.listWorkspaceDocs(BOOK)).docs.map((d) => d.path), [addr]);
+    assert.equal((await repo.saveWorkspaceDoc(BOOK, { path: 'development/a/b/c/d/e', body: 'x' })).code, 'REFUSED_BAD_ARGS');
+
+    assert.equal((await repo.appendWorkspaceDoc(BOOK, { path: addr, text: 'More.' })).ok, true);
+    assert.equal((await repo.getWorkspaceDoc(BOOK, addr)).body, 'Plan.\n\nMore.\n');
+    assert.equal((await repo.appendWorkspaceDoc(BOOK, { path: 'development/decisions/2026-11-28', text: 'Chose X.' })).created, true);
+
+    const lock = await repo.lockWorkspaceDocs(BOOK, { path: addr, locked: true });
+    assert.equal(lock.ok, true, JSON.stringify(lock));
+    assert.deepEqual(lock.changed, [addr]);
+    assert.equal((await repo.appendWorkspaceDoc(BOOK, { path: addr, text: 'x' })).code, 'LOCKED');
+    assert.equal((await repo.lockWorkspaceDocs(BOOK, { path: addr, locked: false })).ok, true);
+
+    const arc = await repo.archiveWorkspaceDoc(BOOK, { path: addr });
+    assert.equal(arc.ok, true, JSON.stringify(arc));
+    assert.equal(await exists(root, 'planning/development/revision/cycle-1/plan.md'), false);
+    assert.equal(await exists(root, 'archive/planning/development/revision/cycle-1/plan.md'), true);
+    const list = await repo.listWorkspaceDocs(BOOK);
+    assert.deepEqual(list.archived.map((d) => d.path), [addr]);
+    assert.deepEqual(list.docs.map((d) => d.path), ['development/decisions/2026-11-28']);
+    assert.equal((await repo.restoreWorkspaceDoc(BOOK, { path: addr })).ok, true);
+    assert.equal((await repo.getWorkspaceDoc(BOOK, addr)).body, 'Plan.\n\nMore.\n');
+    assert.deepEqual(await errorsOf(root), []);
+  } finally {
+    await repo.close?.();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('setup profile engine: creates the engine docs too, skips existing ones; default is unchanged; other profiles are refused', async () => {
+  const { root, repo } = await setup();
+  try {
+    assert.equal((await repo.setupWorkspace(BOOK, { profile: 'nope' })).code, 'REFUSED_BAD_ARGS');
+    assert.equal(await exists(root, 'planning/workspace/book.md'), false);
+    await repo.saveWorkspaceDoc(BOOK, { path: 'workspace/pipeline-state', body: 'Mine.\n' });
+    const r = await repo.setupWorkspace(BOOK, { profile: 'engine' });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(r.created, ['workspace/book', 'workspace/style', 'state/chapter-00/situation', 'state/chapter-00/characters', 'state/chapter-00/knowledge', 'state/chapter-00/inventory', 'workspace/style-sheet', 'workspace/timeline-current', 'workspace/timeline-history']);
+    assert.deepEqual(r.existing, ['workspace/pipeline-state']);
+    assert.equal((await repo.getWorkspaceDoc(BOOK, 'workspace/pipeline-state')).body, 'Mine.\n', 'an existing doc is untouched');
+    assert.match((await repo.getWorkspaceDoc(BOOK, 'workspace/book')).body, /StoryForge book id/);
+    assert.match((await repo.getWorkspaceDoc(BOOK, 'workspace/style-sheet')).body, /## Flagged phrases/);
+    assert.deepEqual(await errorsOf(root), []);
+    assert.deepEqual((await repo.setupWorkspace(BOOK, { profile: 'engine' })).created, []);
+  } finally {
+    await repo.close?.();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+  const fresh = await setup();
+  try {
+    const d = await fresh.repo.setupWorkspace(BOOK, { profile: 'default' });
+    assert.deepEqual(d.created, ['workspace/book', 'workspace/style', 'state/chapter-00/situation', 'state/chapter-00/characters', 'state/chapter-00/knowledge', 'state/chapter-00/inventory']);
+    assert.equal(await exists(fresh.root, 'planning/workspace/pipeline-state.md'), false);
+  } finally {
+    await fresh.repo.close?.();
+    await fs.rm(fresh.root, { recursive: true, force: true });
+  }
+});

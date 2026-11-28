@@ -264,7 +264,7 @@
  *   lockWorkspaceDocs(bookId: string, args: { path?: string, prefix?: string, locked: boolean, dryRun?: boolean }): Promise<StructureResult & { locked?: boolean, changed?: string[], matched?: string[] }>,
  *   archiveWorkspaceDoc(bookId: string, args: { path: string, baseSha256?: string, dryRun?: boolean }): Promise<StructureResult & { path?: string }>,
  *   restoreWorkspaceDoc(bookId: string, args: { path: string, baseSha256?: string, dryRun?: boolean }): Promise<StructureResult & { path?: string }>,
- *   setupWorkspace(bookId: string, args?: { dryRun?: boolean }): Promise<StructureResult & { created?: string[], existing?: string[] }>,
+ *   setupWorkspace(bookId: string, args?: { dryRun?: boolean, profile?: 'default' | 'engine' }): Promise<StructureResult & { created?: string[], existing?: string[] }>,
  *   listLinks(bookId: string): Promise<{ links: Link[], archived: Link[] } | null>,  (Story Planner M1: planning/links/*.md; Link = { id, slug, path, from, to, relation, branch: string | null (M8: a what-if label; null = the main plan), rationale, created, sha256, from_title, to_title, from_kind, to_kind, problems: { code, message }[] }, titles null when the end is not live; M5: an end may be a beat id of a live structure, then from_kind / to_kind is 'beat' (else 'scene') and the title is "<structure name>: <beat name>")
  *   getLink(bookId: string, slug: string): Promise<(Link & { archived: boolean }) | null>,  (live first, then archive)
  *   getScenePlan(bookId: string, sceneId: string): Promise<{ scene_id: string, path: string | null, sha256: string | null, fields: Record<string, string | null>, characters: string[], body: string } | null>,  (null for an unknown book or live scene; no sidecar: path and sha256 null, all fields null)

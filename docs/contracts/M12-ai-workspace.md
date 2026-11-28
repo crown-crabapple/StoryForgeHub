@@ -80,11 +80,11 @@ locked: true
 Free markdown.
 ```
 
-- A doc's address is its path under `planning/` without `.md`. It must match one of: `workspace/<name>`, `state/chapter-NN/<name>` with `<name>` one of `situation`, `characters`, `knowledge`, `inventory` (`NN` is 2 or 3 digits), or `development/<name>`. `<name>` is lower-case letters, digits and hyphens, 1 to 60 characters. Any other address is `REFUSED_BAD_ARGS`.
+- A doc's address is its path under `planning/` without `.md`. It must match one of: `workspace/<name>`, `state/chapter-NN/<name>` with `<name>` one of `situation`, `characters`, `knowledge`, `inventory` (`NN` is 2 or 3 digits), or `development/<name>` followed by up to three more `/<name>` levels (for example `development/revision/cycle-1/plan`). `<name>` is lower-case letters, digits and hyphens, 1 to 60 characters. Any other address is `REFUSED_BAD_ARGS`.
 - `title` is required. `workspace` is `book` (for `workspace/book`), `style` (for `workspace/style`), `state` (for `state/chapter-NN/…`) or `other`. `chapter` is the chapter number of a state doc. `locked` is a boolean. Writes made through StoryForge set `workspace` and `chapter` from the address.
 - `development/` is for proposals that are never canon. `workspace/book`, `workspace/style` and the state docs are the book's working records.
 - Archive moves a doc to `archive/planning/<address>.md`; restore moves it back. A save or append for an address that is archived is `REFUSED_PATH_TAKEN`.
-- Setup (`workspace-setup`) creates the starter docs that do not exist: `workspace/book`, `workspace/style` and `state/chapter-00/situation`, `characters`, `knowledge`, `inventory`. An existing or archived address is skipped, and the answer lists `created` and `existing`.
+- Setup (`workspace-setup`) creates the starter docs that do not exist: `workspace/book`, `workspace/style` and `state/chapter-00/situation`, `characters`, `knowledge`, `inventory`. An existing or archived address is skipped, and the answer lists `created` and `existing`. The optional body `profile` (`default` or `engine`; anything else is `400`) with `engine` also creates `workspace/style-sheet`, `workspace/pipeline-state`, `workspace/timeline-current` and `workspace/timeline-history`, and uses the Story Engine text for `workspace/book`.
 - Locks: `locked: true` makes save, append, archive and restore refuse with `409 LOCKED`. A lock call takes one `path` or a `prefix` of the form `state/chapter-NN` (every state doc of that chapter) and `locked: true | false`. A token may lock but never unlock: `locked: false` on the v1 route is `403 AUTHOR_ONLY` and nothing runs. The author unlocks in the app.
 - Saving an existing doc needs `base_sha256` (the sha256 of the whole file as read); a stale or missing one is `409 CONFLICT` with `current: { sha256, body }`. A new doc needs none. Append needs none and creates the doc when missing.
 
@@ -178,7 +178,7 @@ A bad `chapter`, `at`, `status`, `for` or `cast` is `400`.
 | `POST /workspace/docs/append` | `workspace`, planner | `{ path, text }` | `workspace-doc-append` |
 | `POST /workspace/docs/lock` | `workspace`, planner | `{ path }` or `{ prefix }`, and `locked: true` | `workspace-doc-lock` |
 | `POST /workspace/docs/archive`, `/restore` | `workspace`, planner | `{ path, base_sha256? }` | `workspace-doc-archive`, `-restore` |
-| `POST /workspace/setup` | `workspace`, planner | `{}` | `workspace-setup` |
+| `POST /workspace/setup` | `workspace`, planner | `{}` or `{ profile: 'default' \| 'engine' }` | `workspace-setup` |
 | `POST /ledger/threads` | `workspace`, planner | `{ title, kind: "promise" \| "question", status? }` | `thread-create` |
 | `POST /ledger/threads/:slug` | `workspace`, planner | `{ status?, setup?, develop?, payoff?, characters?, base_sha256? }` | `thread-fields` |
 | `POST /scenes/:sceneId/cast` | `workspace`, planner | `{ cast: [{ entry, role }], base_sha256? }` | `scene-cast` |

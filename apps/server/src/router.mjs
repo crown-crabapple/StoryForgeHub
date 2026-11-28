@@ -1747,7 +1747,7 @@ async function handleStructure(repository, match, body) {
       const r = await call(bookId, /** @type {string} */ (match.slug), { dryRun, baseSha256: body.base_sha256 });
       return respond(r, 200, structureBody);
     }
-    // ---- M12 W2 workspace docs: the only files these routes write are planning/workspace/*.md, planning/state/chapter-NN/*.md and planning/development/*.md (archive/ when archived)
+    // ---- M12 W2 workspace docs: the only files these routes write are planning/workspace/*.md, planning/state/chapter-NN/*.md and planning/development/**/*.md (archive/ when archived)
     case 'workspace-doc-save': {
       if (typeof body.path !== 'string' || typeof body.body !== 'string') return badRequest('expected { path: string, title?: string, body: string, base_sha256?: string }');
       if (body.title !== undefined && typeof body.title !== 'string') return badRequest('title must be a string');
@@ -1775,7 +1775,8 @@ async function handleStructure(repository, match, body) {
       return respondWorkspace(r, 200, (x) => ({ ok: true, path: x.path, file: x.file, opId: x.opId ?? null }));
     }
     case 'workspace-setup': {
-      const r = await repository.setupWorkspace(bookId, { dryRun });
+      if (body.profile !== undefined && body.profile !== 'default' && body.profile !== 'engine') return badRequest("profile must be 'default' or 'engine'");
+      const r = await repository.setupWorkspace(bookId, { dryRun, ...(body.profile !== undefined ? { profile: body.profile } : {}) });
       return respondWorkspace(r, r.created?.length ? created : 200, (x) => ({ ok: true, created: x.created, existing: x.existing, opId: x.opId ?? null }));
     }
     // ---- Story Planner M1 (ADR 0003): the only files these routes write are planning/links/<slug>.md, planning/scene-plans/<slug>.md and planning/story.md (archive/ when archived)
