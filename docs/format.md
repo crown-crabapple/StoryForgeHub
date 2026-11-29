@@ -57,6 +57,16 @@ Scenes marked as an alternate version of another scene (`variant_of`) are kept b
 
 Notes in a scene written as `<!-- note: ... -->` stay in the file, show in the notes rail, and are never exported.
 
+## Book details: `book.md`
+
+Besides `title`, `status` and the other settings, `book.md` can carry the details a reader or a store sees. All are optional.
+
+- `subtitle`, `pen_name` (a pen name slug or a name), `genre` (a list of words), `language` (a tag such as `en` or `en-GB`) and `cover` / `cover_color` are read by the export and the library.
+- `isbn` (v3 Phase 4, additive within v1): the book's ISBN-10 or ISBN-13, written as the author typed it, with or without hyphens. The check digit must match, otherwise `E102` (at `isbn`). The EPUB export uses it as its identifier (`urn:isbn:`, the book id stays as a second identifier), and the Book interior prints it on the copyright page.
+- `edition` (v3 Phase 4, additive within v1): free one-line text of at most 80 characters, such as `First edition`, printed on the Book interior's copyright page. Longer or multi-line text is `E102` (at `edition`).
+
+A book without `isbn` or `edition` stays valid. The Preflight page in Publish mode edits `subtitle`, `pen_name`, `genre`, `language`, `edition` and `isbn` and changes only those lines of `book.md`.
+
 ## Story Planner files
 
 Seven kinds of file hold planning data. None is story text or canon, and none changes a scene file.

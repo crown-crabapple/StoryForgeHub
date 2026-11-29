@@ -1,7 +1,7 @@
 // Workspace shell: the mode registry (pure; no browser).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MORE_TABS, PROJECT_TABS, parseRoute } from '../src/routes.js';
+import { MORE_TABS, PROJECT_TABS, STUDIO_TABS, parseRoute } from '../src/routes.js';
 import {
   MODES,
   modeById,
@@ -29,11 +29,11 @@ test('MODES: order, ids, icons, frozen, home flagged', () => {
     assert.ok(Object.isFrozen(m) && Object.isFrozen(m.views));
     assert.ok(m.label.length > 0);
   }
-  assert.deepEqual(modeById('revise').views.map((v) => v.key), ['continuity', 'style', 'tasks']);
+  assert.deepEqual(modeById('revise').views.map((v) => v.key), ['queue', 'continuity', 'style', 'tasks']);
 });
 
 test('every existing tab maps to exactly one mode, and interior to publish', () => {
-  for (const t of [...PROJECT_TABS, ...MORE_TABS]) {
+  for (const t of [...PROJECT_TABS, ...MORE_TABS, ...STUDIO_TABS]) {
     const owners = MODES.filter((m) => m.views.some((v) => v.key === t.key));
     assert.equal(owners.length, 1, `${t.key} owned by ${owners.length} modes`);
     assert.equal(modeForView(t.key), owners[0].id);
@@ -42,8 +42,8 @@ test('every existing tab maps to exactly one mode, and interior to publish', () 
   assert.equal(modeForView('nope'), null);
   const keys = MODES.flatMap((m) => m.views.map((v) => v.key));
   assert.equal(new Set(keys).size, keys.length);
-  // the tabs, interior, and the three planning views of the Manuscript page (board, outline, threads) that Plan mode owns
-  assert.equal(keys.length, PROJECT_TABS.length + MORE_TABS.length + 1 + 3);
+  // the tabs, the Phase 4 studio pages, interior, and the three planning views of the Manuscript page (board, outline, threads) that Plan mode owns
+  assert.equal(keys.length, PROJECT_TABS.length + MORE_TABS.length + STUDIO_TABS.length + 1 + 3);
 });
 
 test('modeById', () => {
@@ -77,8 +77,8 @@ test('viewVisible: interior and manuscript always, others follow their module', 
 });
 
 test('visibleViews and visibleModes hide what its module hides', () => {
-  assert.deepEqual(visibleViews('revise', allOn).map((v) => v.key), ['continuity', 'style', 'tasks']);
-  assert.deepEqual(visibleViews('revise', allOff).map((v) => v.key), ['style']);
+  assert.deepEqual(visibleViews('revise', allOn).map((v) => v.key), ['queue', 'continuity', 'style', 'tasks']);
+  assert.deepEqual(visibleViews('revise', allOff).map((v) => v.key), ['queue', 'style']);
   assert.deepEqual(visibleViews('develop', allOff).map((v) => v.key), []);
   assert.deepEqual(visibleViews('nope', allOn), []);
   assert.deepEqual(visibleModes(allOn).map((m) => m.id), MODES.map((m) => m.id));

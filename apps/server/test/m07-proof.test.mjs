@@ -233,6 +233,7 @@ const SAMPLES = {
   'tools-save': ['PUT', '/api/tools'],
   'scene-apply-finding': ['POST', `${b}/scenes/${SCENE}/apply-finding`],
   'book-title': ['POST', `${b}/title`],
+  'book-metadata': ['PUT', `${b}/metadata`],
   'series-create': ['POST', '/api/series'],
   'book-move-to-series': ['POST', `${b}/move-to-series`],
   'webhook-create': ['POST', '/api/webhooks'],

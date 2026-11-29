@@ -132,7 +132,7 @@ describe('header', () => {
   test('search box, sort options and status chips', () => {
     const html = renderPage(data.so, { query: 'mare', sort: 'scenes', status: 'canon' });
     assert.match(html, /<input[^>]*aria-label="Search entries"[^>]*value="mare"/);
-    const options = [...html.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]);
+    const options = [...html.split('In the story')[0].matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]);
     assert.deepEqual(options, ['Name', 'Most scenes', 'Recently changed']);
     const chips = [...html.matchAll(/<button[^>]*class="chip"[^>]*aria-pressed="(true|false)"[^>]*>([^<]*)<\/button>/g)].map((m) => [m[2], m[1]]);
     assert.deepEqual(chips, [['All', 'false'], ['Seed', 'false'], ['Sketch', 'false'], ['Canon', 'true'], ['Needs review', 'false']]);

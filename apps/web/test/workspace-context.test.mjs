@@ -130,15 +130,16 @@ describe('route labels and tracking', () => {
 describe('viewKeyForRoute', () => {
   const mode = (id) => ({ name: 'mode', bookId: BOOK, mode: id });
   test('every mode shows the first visible view of that mode', () => {
-    const expected = { home: 'insights', develop: 'notes', world: 'codex', write: 'manuscript', revise: 'continuity', publish: 'interior' };
+    const expected = { home: 'overview', develop: 'notes', world: 'codex', write: 'manuscript', revise: 'queue', publish: 'preflight' };
     for (const [id, key] of Object.entries(expected)) assert.equal(m.viewKeyForRoute(mode(id), allOn), key, id);
   });
   test('with modules off the next visible view is shown, or none', () => {
     assert.equal(m.viewKeyForRoute(mode('develop'), without('research')), 'workspace');
     assert.equal(m.viewKeyForRoute(mode('develop'), without('research', 'workspace')), null);
-    assert.equal(m.viewKeyForRoute(mode('revise'), without('continuity')), 'style');
-    assert.equal(m.viewKeyForRoute(mode('revise'), without('continuity', 'tasks')), 'style');
-    assert.equal(m.viewKeyForRoute(mode('home'), without('insights')), null);
+    // the Review queue has no module of its own, so Revise and Project Home always have a first view (Phase 4)
+    assert.equal(m.viewKeyForRoute(mode('revise'), without('continuity')), 'queue');
+    assert.equal(m.viewKeyForRoute(mode('revise'), without('continuity', 'tasks')), 'queue');
+    assert.equal(m.viewKeyForRoute(mode('home'), without('insights')), 'overview');
   });
   test('book, interior and tab routes show their own view; other routes none', () => {
     assert.equal(m.viewKeyForRoute({ name: 'book', bookId: BOOK }, allOn), 'manuscript');

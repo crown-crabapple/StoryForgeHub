@@ -6,6 +6,7 @@ import { LinkedText } from './LinkedText.jsx';
 import { LabelChips } from '../world/LabelChip.jsx';
 import { SHARED_NOTICE, sharedBadge } from '../world/model.js';
 import { PresenceBars } from './PresenceBars.jsx';
+import { EntryStory } from '../world/EntryStory.jsx';
 import { ResearchList } from '../notes/RailResearch.jsx';
 import { codexHref, factsOf, nextTabIndex, roleLabel, sceneHref, sceneRows } from './model.js';
 
@@ -260,6 +261,7 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
           )}
         </div>
       ))}
+      <EntryStory bookId={bookId} entry={entry} chapters={chapters} />
       {suggestions}
     </div>
   );

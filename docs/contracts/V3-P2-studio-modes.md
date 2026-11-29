@@ -129,7 +129,7 @@ Verified in browser 2026-11-28 (lead): every mode page renders one `main` with i
 - `modeOfRoute` ignores module state. A `?view=board` address with the Board module off is labelled Plan, while `BookView` shows the write view (it falls back to `write` when the module for `board` or `threads` is off).
 - With only the `threads` module on, `/books/:id/plan` shows the "This feature is turned off" page (the Plan tab needs `planner` or `board`), although Threads is listed under Plan.
 - The Codex type list stays in the page content, not the explorer.
-- Project Home is still the Insights page.
+- Project Home is still the Insights page. (Resolved in Phase 4: `/home` opens the Overview dashboard, see [V3-P4](V3-P4-deeper-studios.md).)
 - The page-level view switch (Write, Board, Outline, Threads, Read) still shows inside the page as well as in the explorer.
 - Settings, Members, Book settings and Library are outside the studio shell and use `AppShell`.
 

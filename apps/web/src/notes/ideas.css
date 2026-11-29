@@ -1,0 +1,63 @@
+/* v3 Phase 4: styles for this feature (tokens only). */
+.ideas-page {
+  max-width: 880px;
+}
+.ideas-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+.ideas-capture {
+  display: grid;
+  gap: var(--s2);
+  margin-bottom: var(--s5);
+  padding: var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+.ideas-capture h2 {
+  margin: 0;
+  font-size: var(--fs-h3);
+}
+.ideas-capture input,
+.ideas-capture textarea {
+  width: 100%;
+}
+.ideas-list {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ideas-card {
+  padding: var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+.ideas-card[data-parked='true'] {
+  border-style: dashed;
+}
+.ideas-card-title {
+  margin: 0 0 var(--s1);
+  font-size: var(--fs-h3);
+}
+.ideas-card-meta,
+.ideas-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0 0 var(--s2);
+}
+.ideas-card-excerpt {
+  margin: 0 0 var(--s2);
+}
+.ideas-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}

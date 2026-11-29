@@ -232,6 +232,8 @@
  *   moveBookToSeries(bookId: string, input: { seriesSlug: string, seriesNumber?: number }):
  *     Promise<{ ok: true, bookId: string, path: string, from: string, seriesSlug: string, seriesNumber: number, warning?: string } | { ok: false, code: string, field: string | null, message: string }>,
  *   setBookTitle(bookId: string, title: string, opts?: { baseSha256?: string }): Promise<WriteResult & { title?: string, unchanged?: boolean }>,  (only the title line of book.md; folder and slug stay)
+ *   setBookMetadata(bookId: string, patch: { subtitle?: string | null, pen_name?: string | null, genre?: string[] | string | null, language?: string | null, edition?: string | null, isbn?: string | null }, opts?: { baseSha256?: string }):
+ *     Promise<WriteResult & { changed?: string[], sha256?: string, unchanged?: boolean }>,  (v3 Phase 4: only those book.md lines; null or '' removes a key; BAD_ARGS with `field`; CONFLICT when baseSha256 is stale)
  *   search(q: string, opts?: { bookId?: string, kinds?: string[], limit?: number }):
  *     Promise<{ book_id: string | null, id: string, kind: string, title: string, path: string | null, snippet: string }[]>,
  *   getBacklinks(bookId: string, id: string): Promise<any[] | null>,

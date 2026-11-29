@@ -9,7 +9,7 @@ import { ExportError, cleanBody, sceneKey } from './text.mjs';
  * @typedef {{ id?: string, label: string, title: string, scenes: MScene[] }} MChapter
  * @typedef {{ label: string, chapters: MChapter[], act?: number, title?: string }} MPart
  * @typedef {{ title: string, subtitle: string, author: string, parts: MPart[], excluded: { id: string | null, reason: string }[],
- *             slug: string, bookId: string, language: string, modified: string, options: Required<ManuscriptOptions> }} Manuscript
+ *             slug: string, bookId: string, language: string, isbn: string, edition: string, modified: string, options: Required<ManuscriptOptions> }} Manuscript
  * @typedef {{ excludeStatuses?: string[], sceneTitles?: boolean, includeActs?: boolean, titlePage?: boolean, page?: 'letter' | 'a4' }} ManuscriptOptions
  */
 
@@ -143,6 +143,8 @@ export async function assembleManuscript(bookRoot, options = {}) {
     slug: str(fm.slug) || path.basename(root),
     bookId: str(fm.id),
     language: str(fm.language) || 'en',
+    isbn: str(fm.isbn),
+    edition: str(fm.edition),
     modified: new Date((newest || 315532800) * 1000).toISOString().replace(/\.\d+Z$/, 'Z'),
     options: opts,
   };

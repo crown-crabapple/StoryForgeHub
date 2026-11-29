@@ -77,6 +77,8 @@ export const WRITE_CLASSES = Object.freeze({
   'book-checks-epub': 'write', 'validation-start': 'write', 'validation-cancel': 'write', 'tools-save': 'admin',
   // M13-J05: the interior layout is an ordinary edit of book.md (write); a snapshot only renders the book in memory (read: a viewer may preview)
   'interior-layout': 'write', 'interior-snapshot': 'read',
+  // v3 Phase 4: the book details (subtitle, pen name, genre, language, edition, ISBN) are an ordinary edit of book.md: an editor may set them, no layout changes
+  'book-metadata': 'write',
   // renaming a book, creating a series and moving a book into one change the library's layout: owner only in shared mode
   'book-title': 'admin', 'series-create': 'admin', 'book-move-to-series': 'admin',
 });

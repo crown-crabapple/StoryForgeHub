@@ -148,8 +148,8 @@ describe('regions', () => {
     const aside = nodes(html).find((n) => n.tag === 'aside');
     const links = [...walk(aside)].filter((n) => n.tag === 'a');
     const labels = links.map(text);
-    assert.deepEqual(labels.slice(0, 2), ['Codex', 'Places']);
-    assert.deepEqual(labels.slice(2), ['Note 9', 'Note 8', 'Note 7', 'Note 6', 'Note 5']);
+    assert.deepEqual(labels.slice(0, 3), ['Codex', 'Places', 'Graph']);
+    assert.deepEqual(labels.slice(3), ['Note 9', 'Note 8', 'Note 7', 'Note 6', 'Note 5']);
     assert.deepEqual(links.filter((a) => a.attrs['aria-current'] === 'page').map(text), ['Codex']);
   });
   test('tabs: links with aria-current on the active one, each with a Close button', () => {

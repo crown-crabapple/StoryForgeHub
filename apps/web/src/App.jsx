@@ -37,6 +37,11 @@ import { ShareEntry } from './shared/ShareEntry.jsx';
 import { ShareReader } from './shared/ShareReader.jsx';
 import { postJson } from './api.js';
 import { OAuthConsentPage } from './integrations/OAuthConsent.jsx';
+import { ProjectHome } from './home/ProjectHome.jsx';
+import { ReviewQueue } from './revise/ReviewQueue.jsx';
+import { WorldGraph } from './world/WorldGraph.jsx';
+import { IdeasView } from './notes/IdeasView.jsx';
+import { PreflightView } from './publish/PreflightView.jsx';
 
 /** The consent page an AI app sends the owner to when it signs in with OAuth (shown without the app shell). */
 const OAUTH_PATH = '/oauth/authorize';
@@ -157,6 +162,11 @@ function Routes() {
     else if (route.tab === 'tasks') view = <TasksView bookId={route.bookId} search={search} />;
     else if (route.tab === 'workspace') view = <WorkspaceView bookId={route.bookId} search={search} books={books ?? null} />;
     else if (route.tab === 'style') view = <StyleChecksView bookId={route.bookId} search={search} />;
+    else if (route.tab === 'overview') view = <ProjectHome bookId={route.bookId} search={search} />;
+    else if (route.tab === 'queue') view = <ReviewQueue bookId={route.bookId} search={search} />;
+    else if (route.tab === 'graph') view = <WorldGraph bookId={route.bookId} search={search} />;
+    else if (route.tab === 'ideas') view = <IdeasView bookId={route.bookId} search={search} />;
+    else if (route.tab === 'preflight') view = <PreflightView bookId={route.bookId} search={search} />;
     else view = <CodexView bookId={route.bookId} search={search} places={route.tab === 'places'} />;
   } else {
     view = (

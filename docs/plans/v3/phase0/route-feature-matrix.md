@@ -513,3 +513,23 @@ Stale or contradicting text found while reading:
 - `shell/ProjectNav.jsx:5` comment lists five tabs; `PROJECT_TABS` has seven (routes.js:4-12).
 - Plan 3.5 omits `/places`, `/canvas`, `/settings*` from the URLs that must keep working.
 - `docs/api.md` section "Story Planner routes (the app's own, not API v1)" (docs/api.md:201) matches the planner routes in router.mjs:349-431 and 889-918; no contradiction found there.
+
+## Phase 4 additions
+
+Added after Phase 4 (2026-11-28). Tables 1 to 3 above are the Phase 0 record and are not rewritten. Contract: [V3-P4-deeper-studios.md](../../../contracts/V3-P4-deeper-studios.md). Rows are Verified (read in source at the `file:line` given).
+
+Client routes (`STUDIO_TABS`, routes.js:23-29; rendered in App.jsx:165-169). They resolve as `tab` routes and are not in the classic tab bar or More menu.
+
+| Path pattern | Component | Feature folder | Gate | v3 mode | Source |
+|---|---|---|---|---|---|
+| `/books/:id/overview` | `ProjectHome` | `home/` | none on the page; tiles follow the `insights`, `tasks`, `continuity`, `suggestions` and `workspace` modules | Project Home (`/books/:id/home` opens it) | routes.js:24; App.jsx:165; mode-registry.js:15 |
+| `/books/:id/queue` | `ReviewQueue` | `revise/` | none on the page; continuity and task sources follow their modules | Revise (`/books/:id/revise` opens it) | routes.js:25; App.jsx:166; mode-registry.js:20 |
+| `/books/:id/graph` | `WorldGraph` | `world/` | none | World (view `graph`) | routes.js:26; App.jsx:167; mode-registry.js:17 |
+| `/books/:id/ideas` | `IdeasView` | `notes/` | module `research` | Develop (view `ideas`) | routes.js:27, 32; App.jsx:168; mode-registry.js:16 |
+| `/books/:id/preflight` | `PreflightView` | `publish/` | none | Publish (`/books/:id/publish` opens it) | routes.js:28; App.jsx:169; mode-registry.js:21 |
+
+Server endpoint (write, `matchWriteRoute`):
+
+| Method | Path | R/W | Auth / gate (policy.mjs class; module) | Mode | Consumer | Source |
+|---|---|---|---|---|---|---|
+| PUT | `/api/books/:b/metadata` | write | write (editor and owner; viewer, reviewer and share link get 403) | Publish | publish (`PreflightView`, `details.js`) | router.mjs:816, 1219 (`book-metadata`); policy.mjs:81 |

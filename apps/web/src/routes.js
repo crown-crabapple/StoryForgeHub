@@ -19,8 +19,17 @@ export const MORE_TABS = [
   { key: 'style', label: 'Style checks', path: '/style' },
 ];
 
+/** v3 Phase 4 studio pages: addresses of their own, reached from the modes (not listed in the classic tab bar or More menu). */
+export const STUDIO_TABS = [
+  { key: 'overview', label: 'Overview', path: '/overview' },
+  { key: 'queue', label: 'Review queue', path: '/queue' },
+  { key: 'graph', label: 'Graph', path: '/graph' },
+  { key: 'ideas', label: 'Ideas', path: '/ideas' },
+  { key: 'preflight', label: 'Preflight', path: '/preflight' },
+];
+
 /** The module a project tab belongs to (M07-J04): with the module off the tab disappears. `insights` and `tasks` are J02's pages, gated by id so they follow once they exist. */
-const TAB_MODULES = { plan: 'planner', timeline: 'timeline', continuity: 'continuity', notes: 'research', insights: 'insights', tasks: 'tasks', workspace: 'workspace' };
+const TAB_MODULES = { plan: 'planner', timeline: 'timeline', continuity: 'continuity', notes: 'research', insights: 'insights', tasks: 'tasks', workspace: 'workspace', ideas: 'research' };
 /** @param {string} tab a PROJECT_TABS key @returns {string | null} */
 export const tabModule = (tab) => TAB_MODULES[tab] ?? null;
 
@@ -84,11 +93,11 @@ export const settingsHref = (section = 'general') => (section === 'general' ? '/
 /** @param {string} bookId @param {string} [section] a BOOK_SETTINGS_SECTIONS key */
 export const bookSettingsHref = (bookId, section = 'general') => `/books/${encodeURIComponent(bookId)}/settings${section === 'general' ? '' : `/${section}`}`;
 
-const PLACEHOLDER_TABS = [...PROJECT_TABS.filter((t) => t.path !== ''), ...MORE_TABS].map((t) => t.key);
+const PLACEHOLDER_TABS = [...PROJECT_TABS.filter((t) => t.path !== ''), ...MORE_TABS, ...STUDIO_TABS].map((t) => t.key);
 
 /** @param {string} bookId @param {string} tab a PROJECT_TABS key */
 export function tabHref(bookId, tab) {
-  const t = [...PROJECT_TABS, ...MORE_TABS].find((x) => x.key === tab);
+  const t = [...PROJECT_TABS, ...MORE_TABS, ...STUDIO_TABS].find((x) => x.key === tab);
   return `/books/${encodeURIComponent(bookId)}${t ? t.path : ''}`;
 }
 

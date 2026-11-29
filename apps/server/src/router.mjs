@@ -812,6 +812,8 @@ export function matchWriteRoute(method, pathname) {
   // rename a book's title; put a standalone book into a series (owner only in shared mode)
   if (method === 'POST' && c === 'title' && d === undefined) return { route: 'book-title', bookId: b };
   if (method === 'POST' && c === 'move-to-series' && d === undefined) return { route: 'book-move-to-series', bookId: b };
+  // v3 Phase 4 (Preflight): the book details in book.md (subtitle, pen name, genre, language, edition, ISBN): an ordinary edit, no layout change
+  if (method === 'PUT' && c === 'metadata' && d === undefined) return { route: 'book-metadata', bookId: b };
   // M07-J02: goals file, revision tasks
   if (method === 'POST' && c === 'goals' && d === undefined) return { route: 'goal-set', bookId: b };
   if (method === 'DELETE' && c === 'goals' && d !== undefined && e === undefined) return { route: 'goal-remove', bookId: b, goalId: d };
@@ -1211,6 +1213,20 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       if (r.code === 'CONFLICT') return { status: 409, body: { error: 'conflict', code: 'CONFLICT', current: r.current ?? null } };
       return {
         status: r.code === 'BAD_TITLE' ? 400 : r.code === 'ROLLED_BACK' ? 500 : 400,
+        body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' },
+      };
+    }
+    case 'book-metadata': {
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) return badRefs('expected { base_sha256: string, subtitle?, pen_name?, genre?, language?, edition?, isbn? }');
+      if (typeof body.base_sha256 !== 'string' || body.base_sha256 === '') return badRefs('base_sha256 is required: the sha256 of book.md as you read it');
+      const { base_sha256: baseSha256, ...patch } = body;
+      if (Object.keys(patch).length === 0) return badRefs('nothing to change: send at least one of subtitle, pen_name, genre, language, edition, isbn');
+      const r = await repository.setBookMetadata(bookId, patch, { baseSha256 });
+      if (r.ok) return { status: 200, body: { ok: true, changed: r.changed, sha256: r.sha256, ...(r.unchanged ? { unchanged: true } : {}) } };
+      if (r.code === 'NOT_FOUND') return NOT_FOUND;
+      if (r.code === 'CONFLICT') return { status: 409, body: { error: 'conflict', code: 'CONFLICT', current: r.current ?? null } };
+      return {
+        status: r.code === 'ROLLED_BACK' ? 500 : 400,
         body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' },
       };
     }

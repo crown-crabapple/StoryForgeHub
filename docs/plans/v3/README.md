@@ -73,6 +73,33 @@ Contract: [V3-P3-connected-story.md](../../contracts/V3-P3-connected-story.md).
 
 Known limits are listed in the contract.
 
+## Phase 4: deeper studios
+
+Contract: [V3-P4-deeper-studios.md](../../contracts/V3-P4-deeper-studios.md).
+
+| Deliverable | Status |
+| --- | --- |
+| Project Home (Overview): resume, progress, today, priorities, needs attention, open questions, pinned, goals | built, tested; verified in browser |
+| Review queue: continuity findings, open suggestions and tasks in one filtered list | built, tested; verified in browser (renders) |
+| World graph: Relationships and Connections views; "In the story" in the character entry inspector | built, tested; Connections verified in browser |
+| Ideas inbox: capture, park, archive, Promote to Codex | built, tested; capture and promote verified in browser |
+| Preflight: export checks (run on request), EPUBCheck panel, "Book details & edition" form | built, tested; ISBN refusal and save verified in browser |
+| `PUT /api/books/:b/metadata` (editor and owner) with a byte-precise `book.md` write | built, tested; verified in browser |
+| `isbn` and `edition` in `book.md` (format v1, additive); EPUB identifier and copyright page use them | built, tested |
+
+Not in Phase 4, need new data (owner decision):
+
+- Decision records and alternatives.
+- Named editorial passes with progress.
+- A "defer" action for findings.
+- Export history.
+- Author-defined world rules.
+- Named scene collections.
+- Cover upload.
+- Milestone and recent-activity tiles.
+
+Known limits are listed in the contract.
+
 ## Owner decisions (2026-11-28)
 
 1. **Canonical storage.** The database is the master copy. Markdown is an export and import format. This confirms [ADR 0004](../../decisions/0004-hosted-database-canonical.md) and overrides the "Markdown-canonical, local-first" constraint in the v3 spec.

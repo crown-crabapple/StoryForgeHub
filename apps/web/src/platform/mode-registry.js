@@ -12,13 +12,13 @@ const mode = (id, label, order, icon, views, extra = {}) =>
 
 /** The per-book landing view (`home: true`) followed by the six modes. @type {ReadonlyArray<Mode>} */
 export const MODES = Object.freeze([
-  mode('home', 'Project Home', 0, 'home', [['insights', 'Insights']], { home: true }),
-  mode('develop', 'Develop', 1, 'bulb', [['notes', 'Notes'], ['workspace', 'AI Workspace']]),
-  mode('world', 'World', 2, 'globe', [['codex', 'Codex'], ['places', 'Places']]),
+  mode('home', 'Project Home', 0, 'home', [['overview', 'Overview'], ['insights', 'Insights']], { home: true }),
+  mode('develop', 'Develop', 1, 'bulb', [['notes', 'Notes'], ['ideas', 'Ideas'], ['workspace', 'AI Workspace']]),
+  mode('world', 'World', 2, 'globe', [['codex', 'Codex'], ['places', 'Places'], ['graph', 'Graph']]),
   mode('plan', 'Plan', 3, 'layers', [['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline']]),
   mode('write', 'Write', 4, 'pen', [['manuscript', 'Manuscript']]),
-  mode('revise', 'Revise', 5, 'check', [['continuity', 'Continuity'], ['style', 'Style checks'], ['tasks', 'Tasks']]),
-  mode('publish', 'Publish', 6, 'upload', [['interior', 'Book interior']]),
+  mode('revise', 'Revise', 5, 'check', [['queue', 'Review queue'], ['continuity', 'Continuity'], ['style', 'Style checks'], ['tasks', 'Tasks']]),
+  mode('publish', 'Publish', 6, 'upload', [['preflight', 'Preflight'], ['interior', 'Book interior']]),
 ]);
 
 /** @param {string} id @returns {Mode | null} */

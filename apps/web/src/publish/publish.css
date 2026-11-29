@@ -1,0 +1,115 @@
+/* v3 Phase 4: styles for this feature (tokens only). The Preflight page: the checks list, the EPUB validation part and the Book details form. */
+
+.preflight-page > section {
+  margin: 0 0 var(--s5);
+}
+.preflight-intro {
+  margin: 0 0 var(--s4);
+}
+.preflight-summary {
+  margin: 0 0 var(--s3);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+.preflight-summary[data-blocking]:not([data-blocking='0']) {
+  color: var(--danger);
+}
+.preflight-group {
+  margin: 0 0 var(--s3);
+}
+.preflight-group h3 {
+  margin: var(--s3) 0 var(--s2);
+}
+.preflight-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.preflight-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s2);
+  margin: 0 0 var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+}
+.preflight-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s1);
+  min-width: 7.5em;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.preflight-pass .preflight-badge {
+  color: var(--ok);
+}
+.preflight-advisory .preflight-badge {
+  color: var(--warning);
+}
+.preflight-blocking {
+  border-color: var(--danger);
+}
+.preflight-blocking .preflight-badge {
+  color: var(--danger);
+}
+.preflight-pending .preflight-badge {
+  color: var(--muted);
+}
+.preflight-text {
+  flex: 1 1 18em;
+}
+.preflight-detail {
+  flex-basis: 100%;
+  font-size: var(--fs-13);
+}
+.preflight-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s3) 0 var(--s2);
+}
+.preflight-note {
+  margin: 0;
+  font-size: var(--fs-13);
+}
+.preflight-epubcheck .validation-panel {
+  margin-top: var(--s3);
+}
+
+/* Book details & edition */
+.preflight-details .field {
+  margin: 0 0 var(--s3);
+}
+.preflight-details .field input[type='text'] {
+  width: 100%;
+  max-width: 32em;
+}
+.preflight-save {
+  margin: var(--s3) 0 var(--s1);
+}
+.preflight-status {
+  min-height: 1.5em;
+  margin: 0;
+}
+.preflight-readonly {
+  margin: 0;
+}
+.preflight-readonly-row {
+  margin: 0 0 var(--s2);
+}
+.preflight-readonly dt {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.preflight-readonly dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* In the studio the form lives in the inspector, which is narrow. */
+.studio-inspector-page .preflight-details .field input[type='text'] {
+  max-width: none;
+}
