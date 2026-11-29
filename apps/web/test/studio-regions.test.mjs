@@ -172,7 +172,7 @@ describe('BookLayout inside StudioShell (inline seam)', () => {
     const modes = all.find((n) => n.tag === 'nav' && n.attrs['aria-label'] === 'Modes');
     assert.deepEqual([...walk(modes)].filter((n) => n.tag === 'a' && n.attrs['aria-current'] === 'page').map(text), ['Plan']);
     const explorer = all.find((n) => n.tag === 'aside' && n.attrs['aria-label'] === 'Project explorer');
-    const links = [...walk(explorer)].filter((n) => n.tag === 'a');
+    const links = [...walk(explorer)].filter((n) => n.tag === 'a' && n.attrs.class !== 'project-card-title');
     assert.deepEqual(links.slice(0, 5).map(text), ['Plan', 'Board', 'Outline', 'Threads', 'Timeline']);
     assert.deepEqual(links.filter((n) => n.attrs['aria-current'] === 'page').map(text), ['Board']);
     assert.equal(links[1].attrs.href, `/books/${BOOK_ID}?view=board`);

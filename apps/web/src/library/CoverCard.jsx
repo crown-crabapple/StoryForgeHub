@@ -1,8 +1,8 @@
+import { BookCover } from '../platform/BookCover.jsx';
 import { landingHref } from '../platform/landing.js';
 import { useWorkspace } from '../platform/WorkspaceContext.jsx';
 import { Link } from '../router.jsx';
 import { highlight } from '../SearchBox.jsx';
-import { coverColors } from './cover-palette.js';
 import { bookLabel } from './filter.js';
 import { ago } from './recent.js';
 
@@ -25,20 +25,9 @@ const COVER_PROBLEMS = {
   },
 };
 
-/** The 2:3 cover: the book's image, or a cover generated from its title and pen name. */
+/** The 2:3 cover; the one implementation is platform/BookCover.jsx. */
 export function Cover({ book }) {
-  const title = book.title ?? book.slug ?? book.id;
-  if (book.cover_state === 'image' && book.cover_url) {
-    return <img className="cover cover-image" src={book.cover_url} alt={`Cover of ${title}`} loading="lazy" />;
-  }
-  const { background, color } = coverColors(book);
-  return (
-    <div className="cover cover-generated" role="img" aria-label={`Generated cover for ${title}`} style={{ backgroundColor: background, color }}>
-      <span className="cover-title">{title}</span>
-      <span className="cover-rule" style={{ backgroundColor: color }} />
-      {book.pen_name_display && <span className="cover-pen">{book.pen_name_display}</span>}
-    </div>
-  );
+  return <BookCover book={book} />;
 }
 
 export function WordProgress({ words, target }) {

@@ -1,0 +1,23 @@
+import { coverColors } from '../library/cover-palette.js';
+import './project-card.css';
+
+/**
+ * The book's cover: its image, or a cover generated from its title and pen name. Without `width`/`height` it fills its container at 2:3 (the library card);
+ * with them it is that many pixels.
+ * @param {{ book: any, width?: number, height?: number }} props
+ */
+export function BookCover({ book, width = undefined, height = undefined }) {
+  const title = book.title ?? book.slug ?? book.id;
+  const size = width !== undefined || height !== undefined ? { width, height } : undefined;
+  if (book.cover_state === 'image' && book.cover_url) {
+    return <img className="cover cover-image" src={book.cover_url} alt={`Cover of ${title}`} loading="lazy" style={size} />;
+  }
+  const { background, color } = coverColors(book);
+  return (
+    <div className="cover cover-generated" role="img" aria-label={`Generated cover for ${title}`} style={{ backgroundColor: background, color, ...size }}>
+      <span className="cover-title">{title}</span>
+      <span className="cover-rule" style={{ backgroundColor: color }} />
+      {book.pen_name_display && <span className="cover-pen">{book.pen_name_display}</span>}
+    </div>
+  );
+}

@@ -1,0 +1,128 @@
+/* Project card, entry portrait and inspector tabs. Tokens only. */
+.project-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 0 0 12px;
+  overflow: hidden;
+}
+.project-card-head {
+  margin: 0;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-card-main {
+  display: flex;
+  gap: 12px;
+  padding: 10px;
+}
+.project-card-main .cover {
+  flex: none;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.project-card-main .cover-title {
+  font-size: var(--fs-13);
+  line-height: 1.2;
+  overflow-wrap: normal;
+}
+.project-card-main .cover-pen {
+  font-size: var(--fs-12);
+}
+.project-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.project-card-title {
+  font-family: var(--font-heading);
+  font-size: 21px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.project-card-genre,
+.project-card-status,
+.project-card-words {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.project-card-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+.project-card-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.project-card-stats {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+.project-card-stat {
+  padding: 8px 6px;
+  text-align: center;
+}
+.project-card-stat dd {
+  margin: 0;
+  font-size: 15px;
+}
+.project-card-stat dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.entry-portrait {
+  flex: none;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+.entry-portrait-circle {
+  border-radius: 50%;
+}
+.entry-portrait-rounded {
+  border-radius: 8px;
+}
+.entry-portrait-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.inspector-tablist {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+}
+.inspector-tab {
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.inspector-tab[aria-selected='true'] {
+  background: var(--active-bg, #5A3A1D);
+  border-color: var(--active-border, var(--accent));
+  color: inherit;
+}
+.inspector-tabpanel {
+  padding: 10px 0;
+}

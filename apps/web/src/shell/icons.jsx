@@ -123,15 +123,45 @@ export const CloseIcon = (props) => (
     <path d="M6 6l12 12M18 6 6 18" />
   </svg>
 );
+export const FeatherIcon = (props) => (
+  <svg {...base} {...props}>
+    <path d="M20.2 3.8a5.5 5.5 0 0 0-7.8 0L5 11.2V19h7.8l7.4-7.4a5.5 5.5 0 0 0 0-7.8z" />
+    <path d="M16 8 2 22M17.5 15H9" />
+  </svg>
+);
+export const LayersIcon = (props) => (
+  <svg {...base} {...props}>
+    <path d="m12 3 9 5-9 5-9-5z" />
+    <path d="m3 13 9 5 9-5" />
+    <path d="m3 17.5 9 5 9-5" />
+  </svg>
+);
+export const PenIcon = (props) => (
+  <svg {...base} {...props}>
+    <path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z" />
+    <path d="m15 5 4 4" />
+  </svg>
+);
+export const FocusIcon = (props) => (
+  <svg {...base} {...props}>
+    <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
+  </svg>
+);
+export const StandardLayoutIcon = (props) => (
+  <svg {...base} {...props}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M3 9h18" />
+  </svg>
+);
 
 /** The icon of each name in MODE_ICONS (platform/mode-registry.js), drawn with the icons above. */
 export const MODE_ICON_COMPONENTS = Object.freeze({
   home: HomeIcon,
-  bulb: SparkIcon,
+  bulb: FeatherIcon,
   globe: GlobeIcon,
-  layers: PanelIcon,
-  pen: NotesIcon,
-  check: CheckIcon,
+  layers: LayersIcon,
+  pen: PenIcon,
+  check: TasksIcon,
   upload: ExportIcon,
   notes: NotesIcon,
   search: SearchIcon,

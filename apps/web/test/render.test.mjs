@@ -167,6 +167,26 @@ test('top bar: logo link, book switcher button, save status, search and no Share
   assert.doesNotMatch(html, /Share|Signed in|avatar/i);
 });
 
+test('top bar: the palette hint button is there only with onOpenPalette, and a click calls it', () => {
+  const without = render(h(m.TopBar, { books: BOOKS, bookId: BOOK_ID }));
+  assert.doesNotMatch(without, /Open command palette/);
+  assert.match(without, /placeholder="Search"/);
+  let opened = 0;
+  const onOpenPalette = () => { opened += 1; };
+  const el = h(m.TopBar, { books: BOOKS, bookId: BOOK_ID, onOpenPalette });
+  const html = render(el);
+  assert.match(html, /<button[^>]*type="button"[^>]*aria-label="Open command palette"/);
+  assert.match(html, /placeholder="Find anything or run a command…"/);
+  assert.match(html, /aria-label="Book settings"/);
+  // the hint button's handler is the one passed in
+  let tree = null;
+  render(h(() => { tree = m.TopBar({ books: BOOKS, bookId: BOOK_ID, onOpenPalette }); return null; }));
+  const find = (n) => (n && typeof n === 'object' ? (n.props?.['aria-label'] === 'Open command palette' ? n : [].concat(n.props?.children ?? []).map(find).find(Boolean)) : null);
+  const search = [].concat(tree.props.children).flat().find((c) => c && typeof c.type === 'function' && c.type.name === 'SearchBox');
+  find(search).props.onClick();
+  assert.equal(opened, 1);
+});
+
 test('book switcher: without a current book it offers the library', () => {
   const html = render(h(m.BookSwitcher, { books: BOOKS, current: null }));
   assert.match(html, /Library/);

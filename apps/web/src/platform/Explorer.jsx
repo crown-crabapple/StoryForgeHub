@@ -4,6 +4,7 @@ import { ContributionBoundary } from './ContributionBoundary.jsx';
 import { EXPLORER_ID } from './ids.js';
 import { viewHref, visibleViews } from './mode-registry.js';
 import { panelRegistry } from './panels.js';
+import { ProjectCard } from './ProjectCard.jsx';
 
 export const RECENT_SHOWN = 5;
 
@@ -19,15 +20,16 @@ export function recentFor(workspace, bookId) {
  * The project explorer: the book, the views of the current mode, recent places, and panels other features contribute.
  * `slotRef` (the studio shell): a ref callback for the stable element after the explorer's own sections where pages put their explorer content (regions.jsx).
  * `hidden`: keep the explorer in the page (so that content portalled into the slot stays mounted) but not shown.
- * @param {{ bookId: string, title: string | null, modeId: string | null, activeKey: string | null, workspace: any, moduleOn: (id: string) => boolean, selection?: any, registry?: { contributionsFor: Function }, slotRef?: (el: HTMLElement | null) => void, hidden?: boolean, inSeries?: boolean, extraModes?: import('./mode-registry.js').Mode[] }} props
+ * @param {{ bookId: string, title: string | null, modeId: string | null, activeKey: string | null, workspace: any, moduleOn: (id: string) => boolean, selection?: any, registry?: { contributionsFor: Function }, slotRef?: (el: HTMLElement | null) => void, hidden?: boolean, inSeries?: boolean, extraModes?: import('./mode-registry.js').Mode[], book?: any }} props
+ * `book`: the book summary; when given the explorer opens with the project card instead of the plain title.
  */
-export function Explorer({ bookId, title, modeId, activeKey, workspace, moduleOn, selection = null, registry = panelRegistry, slotRef = undefined, hidden = false, inSeries = false, extraModes = [] }) {
+export function Explorer({ bookId, title, modeId, activeKey, workspace, moduleOn, selection = null, registry = panelRegistry, slotRef = undefined, hidden = false, inSeries = false, extraModes = [], book = null }) {
   const views = modeId ? visibleViews(modeId, moduleOn, { inSeries }, extraModes) : [];
   const recent = recentFor(workspace, bookId);
   const contributions = registry.contributionsFor('explorer', selection, { bookId, modeId });
   return (
     <aside id={EXPLORER_ID} aria-label="Project explorer" className="explorer" hidden={hidden || undefined}>
-      <p className="explorer-book">{title ?? 'This book'}</p>
+      {book ? <ProjectCard book={book} /> : <p className="explorer-book">{title ?? 'This book'}</p>}
       {views.length > 0 && (
         <ul className="explorer-list">
           {views.map((v) => (
