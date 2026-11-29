@@ -137,7 +137,8 @@ describe('regions', () => {
   test('focus mode hides the top bar, mode bar, tool rail, explorer and tabs; the page stays', () => {
     assert.deepEqual(m.shellRegions({ known: true, focusActive: true, explorerOpen: true }), { topBar: false, modeBar: false, toolRail: false, explorer: false, tabs: false });
     assert.deepEqual(m.shellRegions({ known: true, focusActive: false, explorerOpen: true }), { topBar: true, modeBar: true, toolRail: true, explorer: true, tabs: true });
-    assert.deepEqual(m.shellRegions({ known: false, focusActive: false, explorerOpen: true }), { topBar: true, modeBar: false, toolRail: false, explorer: false, tabs: false });
+    assert.deepEqual(m.shellRegions({ known: false, focusActive: false, explorerOpen: true }), { topBar: true, modeBar: false, toolRail: true, explorer: false, tabs: false });
+    assert.deepEqual(m.shellRegions({ known: false, focusActive: true, explorerOpen: true }), { topBar: false, modeBar: false, toolRail: false, explorer: false, tabs: false });
   });
   test('a collapsed explorer stays in the page but hidden (pages portal into it, so it must not unmount); the page markup is identical', () => {
     const open = render();

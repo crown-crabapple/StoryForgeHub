@@ -4,6 +4,7 @@ import { useWorkspace } from '../platform/WorkspaceContext.jsx';
 import { Link } from '../router.jsx';
 import { highlight } from '../SearchBox.jsx';
 import { bookLabel } from './filter.js';
+import { kindLine } from './ResumeRow.jsx';
 import { ago } from './recent.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -57,6 +58,7 @@ export function CoverCard({ book, match = null, query = '', recent = null }) {
   const title = book.title ?? book.slug ?? book.id;
   const problem = COVER_PROBLEMS[book.cover_state];
   const attention = book.index_state === 'invalid' || book.error_count > 0;
+  const seriesName = book.series ? (book.series_title ?? book.series) : null;
   const label = book.series ? bookLabel(book) : null;
   const titleId = `card-title-${book.id}`;
   const { workspace } = useWorkspace();
@@ -65,10 +67,11 @@ export function CoverCard({ book, match = null, query = '', recent = null }) {
       <Link to={landingHref(workspace, book.id)} className="cover-card" aria-labelledby={titleId}>
         <Cover book={book} />
         <span className="card-body">
-          {label && <span className="card-label">{label}</span>}
           <span id={titleId} className="card-title">
             {title}
           </span>
+          <span className="card-kind secondary">{kindLine(book)}</span>
+          {seriesName && <span className="card-label">{label ? `${seriesName} · ${label}` : seriesName}</span>}
           {book.subtitle && <span className="card-subtitle">{book.subtitle}</span>}
           {book.pen_name_display && <span className="card-pen secondary">{book.pen_name_display}</span>}
           <span className="card-badges">

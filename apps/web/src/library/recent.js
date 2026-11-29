@@ -48,6 +48,21 @@ export function ago(iso, now = Date.now()) {
   return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/**
+ * The most recently touched books (edited or opened here), newest first, not archived, still in the library.
+ * @param {any[]} books @param {Record<string, { opened?: string, edited?: string }>} recent @param {number} [limit]
+ * @returns {{ book: any, r: { opened?: string, edited?: string }, t: string }[]}
+ */
+export function recentBooks(books, recent, limit = 4) {
+  const out = [];
+  for (const b of books ?? []) {
+    const r = recent[b.id];
+    const t = lastTouched(r);
+    if (r && t && !b.archived) out.push({ book: b, r, t });
+  }
+  return out.sort((a, b) => (a.t < b.t ? 1 : a.t > b.t ? -1 : 0)).slice(0, limit);
+}
+
 /** The book to continue: the one most recently edited here (else most recently opened), if it is still in the library and not archived. */
 export function continueBook(books, recent) {
   let best = null;

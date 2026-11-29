@@ -33,19 +33,36 @@ function matchesText(book, query) {
   return terms.every((t) => hay.includes(t));
 }
 
+/** The "no filter" value of the series and genre filters. */
+export const ALL = 'all';
+/** The series filter value that keeps only standalone books. */
+export const STANDALONE = '__standalone';
+
+/** The genres of a book (the summary's `genre` list; a plain string is one genre). @param {any} b @returns {string[]} */
+export const genresOf = (b) => (Array.isArray(b.genre) ? b.genre : typeof b.genre === 'string' ? [b.genre] : []).filter((g) => typeof g === 'string' && g !== '');
+
+/** Is the book in the series filter's choice: ALL, STANDALONE or a series slug? */
+const inSeries = (b, series) => series === ALL || (series === STANDALONE ? b.series == null : b.series === series);
+
+/** Every genre used by the books, sorted. @param {any[]} books @returns {string[]} */
+export const genreOptions = (books) => [...new Set((books ?? []).flatMap(genresOf))].sort((a, b) => cmp(fold(a), fold(b)));
+
 /**
  * The books the library shows, in order. Never changes its input.
  * @param {any[]} books /api/books
- * @param {{ query?: string, status?: string, showArchived?: boolean, sort?: 'series' | 'title' | 'recent', hits?: Record<string, any> | null, recent?: Record<string, { opened?: string, edited?: string }> }} [opts]
+ * @param {{ query?: string, status?: string, showArchived?: boolean, sort?: 'series' | 'title' | 'recent', hits?: Record<string, any> | null, recent?: Record<string, { opened?: string, edited?: string }>, series?: string, genre?: string }} [opts]
+ *   `series`: ALL, STANDALONE or a series slug; `genre`: ALL or one genre of the book's `genre` list.
  *   `query` filters by title, series or pen name; `hits` (from mergeSearchHits) keeps only the books that
  *   have content matches (or are still being indexed); null/undefined means no content search is active.
  * @returns {any[]}
  */
-export function filterBooks(books, { query = '', status = 'all', showArchived = false, sort = 'series', hits = null, recent = {} } = {}) {
+export function filterBooks(books, { query = '', status = 'all', showArchived = false, sort = 'series', hits = null, recent = {}, series = ALL, genre = ALL } = {}) {
   const kept = (books ?? []).filter(
     (b) =>
       (showArchived || !b.archived) &&
       (status === 'all' || b.status === status) &&
+      inSeries(b, series) &&
+      (genre === ALL || genresOf(b).includes(genre)) &&
       matchesText(b, query) &&
       (!hits || Object.hasOwn(hits, b.id)),
   );

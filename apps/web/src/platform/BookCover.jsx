@@ -15,7 +15,9 @@ export function BookCover({ book, width = undefined, height = undefined }) {
   const { background, color } = coverColors(book);
   return (
     <div className="cover cover-generated" role="img" aria-label={`Generated cover for ${title}`} style={{ backgroundColor: background, color, ...size }}>
-      <span className="cover-title">{title}</span>
+      <span className="cover-title" style={width !== undefined ? { fontSize: `${Math.max(9, Math.min(22, Math.round(width / 7)))}px` } : undefined}>
+        {title}
+      </span>
       <span className="cover-rule" style={{ backgroundColor: color }} />
       {book.pen_name_display && <span className="cover-pen">{book.pen_name_display}</span>}
     </div>

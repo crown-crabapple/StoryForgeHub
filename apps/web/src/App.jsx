@@ -188,7 +188,7 @@ function Routes() {
       <RecoverBanner />
     </>
   );
-  if (BOOK_ROUTES.includes(parsed.name)) {
+  if (BOOK_ROUTES.includes(parsed.name) || parsed.name === 'library') {
     if (!loaded) return null; // the saved choice of shell is not known yet: showing one and then the other would remount the page
     if (workspace.shell === 'studio') {
       return (

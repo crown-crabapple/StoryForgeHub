@@ -113,25 +113,20 @@ const hasAttr = (attrs, name) => new RegExp(`\\b${name}\\b`).test(attrs);
 
 // ---------------------------------------------------------------- Start section
 
-test('library page: the Start section has exactly three real buttons, New book…, New series… and Open folder…', () => {
+test('library page: the New menu is one real button that offers New book…, New series… and Open folder… when opened', () => {
   const Page = unit('Page');
   const html = text(render(h(Page, { books: [{ id: 'b', title: 'Book', slug: 'book', status: 'drafting', scene_count: 1, word_count: 10, error_count: 0, warning_count: 0 }], error: null, loading: false })));
-  const start = html.match(/<section aria-labelledby="start-heading"[\s\S]*?<\/section>/);
-  assert.ok(start, 'Start something new section present');
-  const buttons = [...start[0].matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)];
-  assert.equal(buttons.length, 3, `exactly three buttons: ${buttons.map((b) => plainText(b[2]))}`);
-  assert.deepEqual(buttons.map((b) => plainText(b[2])), ['New book\u2026', 'New series\u2026', 'Open folder\u2026']);
-  for (const b of buttons) assert.match(b[1], /type="button"/);
-  assert.doesNotMatch(start[0], /<(a|input|select|textarea)\b/);
-  assert.doesNotMatch(start[0], /arrives in the next update/);
+  const menu = html.match(/<button type="button" class="btn btn-primary lp-menu-button" aria-haspopup="menu" aria-expanded="false">New/);
+  assert.ok(menu, 'New menu button present, closed');
+  const src = readFileSync(new URL('../src/library/NewMenu.jsx', import.meta.url), 'utf8');
+  for (const label of ['New book…', 'New series…', 'Open folder…']) assert.ok(src.includes('>' + label + '</button>'), label);
+  assert.doesNotMatch(html, /arrives in the next update/);
 });
 
-test('library page: the Start section is present with no books too (empty library)', () => {
+test('library page: the New menu is present with no books too (empty library)', () => {
   const Page = unit('Page');
   const html = text(render(h(Page, { books: [], error: null, loading: false })));
-  const start = html.match(/<section aria-labelledby="start-heading"[\s\S]*?<\/section>/);
-  assert.ok(start);
-  assert.equal(count(start[0], /<button\b/g), 3);
+  assert.match(html, /aria-haspopup="menu"/);
 });
 
 // ---------------------------------------------------------------- New book dialog

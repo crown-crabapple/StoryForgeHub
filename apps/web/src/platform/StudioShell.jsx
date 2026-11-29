@@ -187,7 +187,7 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
       {show.topBar && <TopBar books={books} bookId={bookId} onOpenPalette={openPalette} />}
       {show.modeBar && <ModeBar bookId={bookId} current={current} activeMode={activeMode} explorerOpen={explorerOpen} onToggleExplorer={toggleExplorer} />}
       <div className="studio-body">
-        {show.toolRail && <ToolRail bookId={bookId} activeKey={activeKey} onOpenPalette={openPalette} />}
+        {show.toolRail && <ToolRail bookId={known ? bookId : null} pathname={location.pathname} activeKey={activeKey} onOpenPalette={openPalette} />}
         {known && (
           <Explorer book={current} bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} selection={selection} slotRef={setExplorerEl} hidden={!show.explorer} inSeries={current?.series != null} extraModes={extraModes} />
         )}
