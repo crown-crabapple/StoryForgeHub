@@ -50,7 +50,7 @@ export function isApiPath(pathname) {
  * @param {URLSearchParams} [params] the query string
  * @returns {Promise<ApiResult>}
  */
-export async function handleApi(repository, pathname, state, params = new URLSearchParams()) {
+export async function handleApi(repository, pathname, state, params = new URLSearchParams(), who = {}) {
   const parts = pathname.split('/').filter(Boolean).map(decode);
   if (parts.some((p) => p === null)) return NOT_FOUND;
   const [api, a, b, c, d, e, f, ...rest] = /** @type {string[]} */ (parts);
@@ -435,7 +435,7 @@ export async function handleApi(repository, pathname, state, params = new URLSea
       return badges ? { status: 200, body: badges } : NOT_FOUND;
     }
     // M05-J04 status; M08-J03: the cover generator's state, a draft picture, and a streamed reply in progress
-    if (c === 'ai' && ['status', 'cover', 'cover-draft', 'stream'].includes(d) && e === undefined) return handleAiRead(repository, state, d, b, params);
+    if (c === 'ai' && ['status', 'cover', 'cover-draft', 'stream', 'runs'].includes(d) && e === undefined) return handleAiRead(repository, state, d, b, params, who);
     if (c === 'graph' && d === undefined) {
       const kindsParam = params.get('kinds');
       let kinds;
@@ -886,6 +886,7 @@ export function matchWriteRoute(method, pathname) {
   // M12 W4: the author's continuity settings (the app only; there is no plugin route for it)
   if (method === 'POST' && c === 'continuity' && d === 'settings' && e === undefined) return { route: 'continuity-settings-save', bookId: b };
   // M05-J06 suggestions: decide one hunk or every pending hunk; check one scene (read-only report)
+  if (method === 'POST' && c === 'suggestions' && d === 'batch' && e === undefined) return { route: 'suggestion-batch', bookId: b }; // V3-P5: decide several at once (before the :id route, which would take 'batch' as an id)
   if (method === 'POST' && c === 'suggestions' && d !== undefined && e === undefined) return { route: 'suggestion-decide', bookId: b, suggestionId: d };
   if (method === 'POST' && c === 'suggestions' && d !== undefined && e === 'hunks' && f !== undefined) return { route: 'suggestion-hunk-decide', bookId: b, suggestionId: d, hunkId: f };
   if (method === 'POST' && c === 'suggestions' && d === undefined) return { route: 'suggestion-create', bookId: b };
@@ -1518,6 +1519,18 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       const r = await repository.decideSuggestion(bookId, /** @type {string} */ (match.suggestionId), { decision: body.decision, ...(match.route === 'suggestion-hunk-decide' ? { hunkId: match.hunkId } : {}) });
       return respondSuggestion(r, 200, (x) => ({ ok: true, decision: x.decision, hunkIds: x.hunkIds, opId: x.opId ?? null, undo: x.undo ?? null, suggestion: x.suggestion ?? null }));
     }
+    // ---- V3-P5: batch review. Each id is decided on its own, in order, with the same call as suggestion-decide; one refusal does not stop the rest.
+    case 'suggestion-batch': {
+      if (body.decision !== 'accept' && body.decision !== 'decline') return badRequest("expected { decision: 'accept' | 'decline' }");
+      const ids = body.ids;
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 50 || ids.some((x) => typeof x !== 'string' || x === '') || new Set(ids).size !== ids.length) return badRequest('expected { ids: 1 to 50 different suggestion ids }');
+      const results = [];
+      for (const id of ids) {
+        const r = await repository.decideSuggestion(bookId, id, { decision: body.decision });
+        results.push(r.ok ? { id, ok: true, opId: r.opId ?? null, status: r.suggestion?.status ?? null } : { id, ok: false, code: r.code, message: r.message ?? r.code });
+      }
+      return { status: 200, body: { results } };
+    }
     // ---- M07-J03b: a suggestion made by a person (a reviewer's "Suggest change"), comments, and the presence heartbeat
     case 'suggestion-create': {
       if (typeof body.target !== 'string' || body.target === '') return badRequest('expected { target: string, proposedText | proposedRange, rationale? }');
@@ -1571,7 +1584,7 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       return respond(r, 200, (x) => ({ flushed: x.flushed, baseline: x.baseline, receipt: x.receipt }));
     }
     default:
-      if (match.route.startsWith('ai-')) return handleAiWrite(repository, match, body, state);
+      if (match.route.startsWith('ai-')) return handleAiWrite(repository, match, body, state, ctx);
       return handleStructure(repository, match, body, ctx);
   }
 }

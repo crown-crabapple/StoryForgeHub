@@ -23,7 +23,7 @@ export const WRITE_CLASSES = Object.freeze({
   'event-archive': 'write', 'event-body': 'write', 'event-create': 'write', 'event-fields': 'write', 'event-restore': 'write', goal: 'write',
   'index-rebuild': 'write', 'note-archive': 'write', 'note-body': 'write', 'note-create': 'write', 'note-fields': 'write', 'note-restore': 'write',
   'op-restore': 'write', 'receipts-flush': 'write', restore: 'write', 'revision-restore': 'write', 'revision-save': 'write', 'scene-fields': 'write',
-  'scene-merge': 'write', 'scenes-archive': 'write', 'scenes-restore': 'write', 'scene-move': 'write', 'scene-raw': 'write', 'scene-split': 'write', 'suggestion-decide': 'write',
+  'scene-merge': 'write', 'scenes-archive': 'write', 'scenes-restore': 'write', 'scene-move': 'write', 'scene-raw': 'write', 'scene-split': 'write', 'suggestion-decide': 'write', 'suggestion-batch': 'write',
   'suggestion-hunk-decide': 'write', 'thread-body': 'write', 'thread-create': 'write', 'thread-fields': 'write',
   // M07-J03b: comments and a reviewer's suggestion are open to reviewers; the presence heartbeat is advisory and read-only (it records nothing in the library)
   'comment-create': 'comment', 'comment-reply': 'comment', 'comment-resolve': 'comment', 'suggestion-create': 'suggest', presence: 'read',
@@ -117,7 +117,7 @@ export function classifyRead(pathname) {
     // M13-J05: the Book interior preview (fingerprint, preview document) belongs to the members working on the book: never a share link
     if (c === 'interior') return { cls: 'read', book: b, shareable: false };
     if (c === 'export') return { cls: 'export', book: b };
-    if (c === 'ai' && d === 'stream') return { cls: 'ai', book: b }; // M08-J03: a reply in progress is AI use (editor, and only when the owner allows AI for members)
+    if (c === 'ai' && (d === 'stream' || d === 'runs')) return { cls: 'ai', book: b }; // M08-J03: a reply in progress is AI use (editor, and only when the owner allows AI for members)
     // what a share link may read of its book: the book, a scene's text, the cover. Notes, receipts, suggestions, comments, revisions, raw
     // files, activity and AI state are private project data (DECISIONS 12) and stay member-only.
     const shareable = c === undefined || c === 'cover' || (c === 'scenes' && d !== undefined && parts.length === 5);

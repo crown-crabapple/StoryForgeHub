@@ -110,6 +110,7 @@ const SAMPLES = {
   'scene-raw': ['PUT', `${S}/raw`],
   'scene-split': ['POST', `${S}/split`],
   'suggestion-decide': ['POST', `${b}/suggestions/sug_X`],
+  'suggestion-batch': ['POST', `${b}/suggestions/batch`],
   'suggestion-hunk-decide': ['POST', `${b}/suggestions/sug_X/hunks/h1`],
   'thread-body': ['PUT', `${b}/threads/thread_X/body`],
   'thread-create': ['POST', `${b}/threads`],

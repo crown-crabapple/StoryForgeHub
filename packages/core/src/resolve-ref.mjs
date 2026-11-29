@@ -250,5 +250,38 @@ export function createRefMethods({ readValidate, readFileAt }) {
       }
       return out;
     },
+
+    /**
+     * v3 Phase 5: the book files behind StoryRefs, for the AI context. Null when there is no such book.
+     * [{ ref: '<kind>:<id>', state: 'ok' | 'archived' | 'missing', title: string | null, path: string | null }], in request order.
+     * `path` is book-relative, the form getRawFile takes. Supported kinds: scene, entry, thread, event, note, task. Any other kind (and a shared-world entry,
+     * whose file lies outside the book) answers `missing` with no path: the caller refuses unsupported kinds before asking.
+     * @param {string} bookId @param {{ kind: string, id: string }[]} refs
+     */
+    async refFiles(bookId, refs) {
+      const result = await readValidate();
+      const book = result.books.find((/** @type {any} */ b) => b.id === bookId);
+      if (!book) return null;
+      const prefix = book.path ? `${book.path}/` : '';
+      const index = storyIndex({ result, book, prefix });
+      const all = extractDocs(result, book.path);
+      const byKind = (kind, id) => {
+        const hits = all.filter((d) => d.kind === kind && d.fm.id === id);
+        return hits.find((d) => !d.archived) ?? hits[0];
+      };
+      return refs.map((ref) => {
+        const key = formatRef(ref);
+        let d;
+        if (ref.kind === 'task') d = byKind('task', ref.id);
+        else if (ref.kind === 'note') d = [byKind('research', ref.id), byKind('doc', ref.id), byKind('source', ref.id)].find((x) => x && NOTE_KINDS.includes(x.kind));
+        else if (['scene', 'entry', 'thread', 'event'].includes(ref.kind)) {
+          const found = index.docFor(ref.id);
+          d = found && found.kind === ref.kind ? found : undefined;
+        }
+        if (!d || typeof d.file !== 'string' || (prefix && !d.file.startsWith(prefix))) return { ref: key, state: 'missing', title: null, path: null };
+        const title = ref.kind === 'task' || ref.kind === 'note' ? plainOrNull(d.fm.title) : plainOrNull(index.titleOf(d));
+        return { ref: key, state: d.archived ? 'archived' : 'ok', title: title ?? String(d.fm.id), path: prefix ? d.file.slice(prefix.length) : d.file };
+      });
+    },
   };
 }

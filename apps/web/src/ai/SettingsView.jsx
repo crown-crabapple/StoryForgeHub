@@ -14,6 +14,7 @@ import { Link } from '../router.jsx';
 import { SETTINGS_SECTIONS, bookSettingsHref, settingsHref } from '../routes.js';
 import { useSession } from '../shared/session.jsx';
 import { backendText, hostOf, isInsecureCloud, keyStorageChoices, localityOf } from './model.js';
+import { factsLine } from './p5-model.js';
 import { LocalityBadge } from './parts.jsx';
 import { aiRequest, aiUrl } from './requests.js';
 
@@ -289,6 +290,7 @@ function ProfileRow({ profile, secureBackend = null, onEdit, onDelete, onChanged
       <div className="muted">
         {profile.kind === CLI_KIND ? `${profile.model} · Claude CLI on this server · signed in on the server` : `${profile.model} · ${profile.baseUrl} · ${storage}`}
       </div>
+      {factsLine(profile.facts) && <div className="muted ai-facts-line">{factsLine(profile.facts)}</div>}
       <div className="ai-actions">
         <button type="button" className="btn" onClick={() => onEdit(profile)}>
           Edit

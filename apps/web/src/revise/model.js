@@ -4,6 +4,7 @@ import { makeRef } from '@storyforge/format/story-ref';
 import { continuityHref, ruleName } from '../continuity/model.js';
 import { tasksPageHref } from '../tasks/model.js';
 import { suggestionTargetHref } from '../workspace/model.js';
+import { sourceBadge, toProposal } from './proposal.js';
 
 const enc = encodeURIComponent;
 
@@ -57,6 +58,8 @@ export function suggestionItems(bookId, result) {
     const n = Number(s.pending) || 0;
     return {
       key: `suggestion:${s.id}`,
+      suggestionId: String(s.id),
+      badge: sourceBadge(toProposal(s, bookId)),
       source: /** @type {const} */ ('suggestion'),
       severity: null,
       title: `Suggestion for ${what}`,
@@ -161,3 +164,30 @@ export function toggleValue(current, all, value, on) {
   const next = all.filter((k) => (k === value ? on : base.includes(k)));
   return next.length === all.length || next.length === 0 ? [] : next;
 }
+
+/** Plain words for why one suggestion in a batch was not decided, by the server's code (else the server's message). @param {{ code?: string, message?: string }} r */
+export function batchReason(r) {
+  const words = {
+    SUGGESTION_STALE: 'The text changed since this was suggested',
+    ALREADY_DECIDED: 'It was already decided',
+    TARGET_MISSING: 'The text it was for is no longer in the book',
+    NOT_FOUND: 'It could not be found any more',
+  };
+  return words[/** @type {string} */ (r?.code)] ?? (text(r?.message) || 'It could not be decided');
+}
+
+/**
+ * What a batch did, for the status line: counts, and one line per suggestion that did not go through.
+ * @param {'accept' | 'decline'} decision @param {{ id: string, ok: boolean, code?: string, message?: string }[]} results @param {Record<string, string>} [titles] id -> row title
+ * @returns {{ headline: string, failed: { id: string, title: string, reason: string }[] }}
+ */
+export function batchSummary(decision, results, titles = {}) {
+  const done = results.filter((r) => r.ok).length;
+  const failed = results.filter((r) => !r.ok).map((r) => ({ id: r.id, title: titles[r.id] ?? r.id, reason: batchReason(r) }));
+  const verb = decision === 'accept' ? 'Accepted' : 'Declined';
+  const headline = `${verb} ${done} of ${results.length} ${results.length === 1 ? 'suggestion' : 'suggestions'}${failed.length ? `. ${failed.length} could not be ${decision === 'accept' ? 'accepted' : 'declined'}:` : '.'}`;
+  return { headline, failed };
+}
+
+/** POST: accept or decline several suggestions, each on its own. @param {string} bookId @param {string[]} ids @param {'accept' | 'decline'} decision */
+export const batchRequest = (bookId, ids, decision) => ({ method: /** @type {const} */ ('POST'), url: `/api/books/${enc(bookId)}/suggestions/batch`, body: { ids, decision } });

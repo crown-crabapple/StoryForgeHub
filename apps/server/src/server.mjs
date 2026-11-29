@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { createKeystore } from '@storyforge/ai';
 import { createLibraryHost, runAs } from '@storyforge/core';
-import { isAccessToken, openWorkspaces } from '@storyforge/shared';
+import { isAccessToken, openAiRuns, openWorkspaces } from '@storyforge/shared';
 import { userConfigDir } from '@storyforge/store';
 import { handlePluginRequest } from './api-v1.mjs';
 import { createAiService } from './ai-routes.mjs';
@@ -186,11 +186,20 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
   }));
   /** Whose workspace a request reaches: the signed-in account in shared mode (never anything the request names), "local" in personal mode. */
   const workspaceOwner = (/** @type {any} */ who) => (gate ? (who?.kind === 'user' ? who.id : null) : 'local');
+  // v3 Phase 5: the AI run history (ai-runs.json), kept beside the workspaces and opened on first use the same way
+  /** @type {ReturnType<typeof openAiRuns> | null} */
+  let aiRunsP = null;
+  const aiRuns = () => (aiRunsP ??= openAiRuns(shared?.dir ?? userConfigDir()).catch((e) => {
+    aiRunsP = null;
+    throw e;
+  }));
   const state = {
     lastRecover: recoverReport ?? { completed: [], rolledBack: [], needsAttention: [] },
     instance: instance ?? { pid: process.pid, started_at: new Date().toISOString(), lock: 'none' },
     host: libraryHost,
     ai: createAiService({ settings: { keystore } }), // optional AI workshop (M05-J04): profiles, session keys and stored previews live in this process only
+    aiRuns,
+    runOwner: workspaceOwner,
     presence: createPresence(), // advisory "also in this scene" (M07-J03b): in memory only, expires after 60 s, never blocks a save
     profile,
     database: database ?? null,
@@ -400,6 +409,7 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
           const { status, body } = await handleSharedWrite(sharedMatch, parsed, { data: shared.data, settings: shared.settings, audit: shared.audit, actor: who?.id ?? 'system', base });
           // a removed member's workspace state goes with them (it is theirs, and their next account would have a new id)
           if (sharedMatch.route === 'shared-member-remove' && status === 200 && typeof sharedMatch.id === 'string') {
+            await aiRuns().then((r) => r.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: ai run cleanup failed: ${e?.message ?? e}\n`));
             await workspaces().then((w) => w.remove(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: workspace cleanup failed: ${e?.message ?? e}
 `));
           }
@@ -507,7 +517,7 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
         // per-book access (book-scope.mjs): a member limited to some books sees only those books in the reads that cover the library
         const scope = gate ? scopeRead(principal, pathname, new URLSearchParams(queryString)) : { ok: /** @type {const} */ (true), narrow: null };
         if (!scope.ok) return sendJson(res, scope.status, scope.body);
-        const answer = await handleApi(current(), pathname, state, new URLSearchParams(queryString));
+        const answer = await handleApi(current(), pathname, state, new URLSearchParams(queryString), { principal });
         const { status, raw } = answer;
         const body = scope.narrow && status === 200 && !raw ? scope.narrow(answer.body) : answer.body;
         if (raw) {

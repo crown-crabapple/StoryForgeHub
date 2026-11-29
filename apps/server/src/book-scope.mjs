@@ -108,6 +108,14 @@ export async function guardSeriesWrite(principal, match, body, repository) {
       const got = await repository.getSuggestion(match.bookId, match.suggestionId);
       return got?.ok && (await isSharedEntry(got.suggestion?.target)) ? SERIES_ONLY_ALL : null;
     }
+    case 'suggestion-batch': {
+      for (const id of Array.isArray(b.ids) ? b.ids.slice(0, 50) : []) {
+        if (typeof id !== 'string') continue;
+        const got = await repository.getSuggestion(match.bookId, id);
+        if (got?.ok && (await isSharedEntry(got.suggestion?.target))) return SERIES_ONLY_ALL;
+      }
+      return null;
+    }
     default:
       return null;
   }

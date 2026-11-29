@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Dialog } from '../shell/Dialog.jsx';
 import { rememberCloud, tokensText, usageText } from './model.js';
 import { wordDiff } from './diff.js';
+import { previewFacts } from './p5-model.js';
 
 /** Where a request would go: "Local" (this computer) or "Cloud" with the host. Shown wherever a request can be sent. @param {{ locality: 'local' | 'cloud', host?: string }} props */
 export function LocalityBadge({ locality, host = '' }) {
@@ -23,9 +24,11 @@ const INCLUDED = { full: 'whole file', truncated: 'cut to fit the budget', omitt
  * The exact request that would be sent: where it goes, the token estimate, which files are in, and the messages word for word.
  * Messages are shown as plain text (never interpreted).
  * @param {{ pkg: { provider: { name: string, model: string, baseUrl: string, locality: 'local' | 'cloud' }, tokens: { estimate: number, budget: number },
- *   files: { path: string, tokens: number, included: string }[], messages: { role: string, content: string }[], contextSha256: string } }} props
+ *   files: { path: string, tokens: number, included: string }[], messages: { role: string, content: string }[], contextSha256: string,
+ *   facts?: any, estimate?: any, overWindow?: boolean, role?: { slug: string, name: string } | null, refs?: { ref: string, title: string | null, path: string }[] } }} props
  */
 export function ContextPreview({ pkg }) {
+  const facts = previewFacts(pkg);
   let host = '';
   try {
     host = new URL(pkg.provider.baseUrl).host;
@@ -41,6 +44,24 @@ export function ContextPreview({ pkg }) {
       <p className="muted">
         About {tokensText(pkg.tokens.estimate)} of the {tokensText(pkg.tokens.budget)} budget.
       </p>
+      <ul className="ai-facts" aria-label="Model details">
+        {facts.lines.map((l) => (
+          <li key={l.key} data-fact={l.key}>
+            {l.text}
+          </li>
+        ))}
+        {pkg.role && <li data-fact="role">Role: {pkg.role.name}</li>}
+      </ul>
+      {facts.warning && (
+        <p role="alert" className="form-error ai-over-window">
+          {facts.warning}
+        </p>
+      )}
+      {(pkg.refs ?? []).length > 0 && (
+        <p className="muted">
+          Story objects: {pkg.refs.map((r) => r.title ?? r.ref).join(', ')}
+        </p>
+      )}
       {pkg.files.length > 0 && (
         <table className="ai-files">
           <caption className="sr-only">Files in the context</caption>
@@ -84,7 +105,7 @@ export function CloudConfirm({ bookId, host, tokens, onConfirm, onCancel }) {
   const [skip, setSkip] = useState(false);
   return (
     <Dialog label="Send to a cloud provider" onClose={onCancel}>
-      <h2>Send to a cloud provider?</h2>
+      <h2 id="cloud-confirm-title">Send to a cloud provider?</h2>
       <p>
         This sends about <strong>{tokensText(tokens)}</strong> of your writing to <strong>{host}</strong>, which is not on this computer.
       </p>
@@ -153,10 +174,10 @@ export function TokensLine({ tokens }) {
  */
 export function StreamingReply({ text, onCancel }) {
   return (
-    <section className="ai-reply ai-streaming" aria-label="Reply arriving">
+    <section className="ai-reply ai-streaming" aria-label="Reply arriving" aria-busy="true">
       <h3>Reply arriving</h3>
       <p className="muted">Not final: nothing is applied or saved until the reply is complete.</p>
-      <pre className="ai-stream-text" aria-live="polite">
+      <pre className="ai-stream-text">
         {text}
       </pre>
       <button type="button" className="btn" onClick={onCancel}>

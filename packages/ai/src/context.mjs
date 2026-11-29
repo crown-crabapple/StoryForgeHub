@@ -11,7 +11,21 @@ const TRUNCATION_MARK = '\n[... the rest of this file was left out to fit the co
 export const SYSTEM_PROMPTS = {
   chat: 'You are a writing assistant for a novelist. Use the project files given in the user message as background. Answer the request directly. You cannot change any file; anything you write is only a suggestion the author may copy.',
   rewrite: 'You are a fiction editor. Rewrite the passage the author gives you, following their instruction. Reply with the rewritten passage only: no commentary, no quotation marks around it, no Markdown code fence.',
+  review: 'You are a careful story editor. Read the project files given in the user message and review them as the request asks. Report each finding on its own line, in exactly this form and nothing else: FINDING: <one sentence> | EVIDENCE: <ref>, <ref> | CONFIDENCE: high|medium|low. Use only the refs listed in the OBJECTS block as evidence. You cannot change any file.',
 };
+
+/** The system message: the task prompt, then the role (name, body, constraints, review criteria) when one is given. @param {{ task: 'chat' | 'rewrite' | 'review', role?: { name: string, body: string, constraints?: string[], review_criteria?: string[] } | null }} input */
+function systemFor(input) {
+  const base = SYSTEM_PROMPTS[input.task];
+  const role = input.role;
+  if (!role) return base;
+  const constraints = role.constraints ?? [];
+  const criteria = role.review_criteria ?? [];
+  let text = `${base}\n\nRole: ${role.name}\n${role.body}`;
+  if (constraints.length > 0) text += `\n\nConstraints:\n${constraints.map((c) => `- ${c}`).join('\n')}`;
+  if (criteria.length > 0) text += `${constraints.length > 0 ? '\n' : '\n\n'}Review criteria:\n${criteria.map((c) => `- ${c}`).join('\n')}`;
+  return text;
+}
 
 /** Token estimate: ceil(characters / 4). @param {string} text */
 export const estimateTokens = (text) => Math.ceil(text.length / 4);
@@ -41,7 +55,8 @@ function cut(text, max) {
 const fileBlock = (path, text, truncated) => `--- FILE: ${path}${truncated ? ' (truncated)' : ''} ---\n${text}\n--- END FILE ---\n\n`;
 
 /**
- * @param {{ task: 'chat' | 'rewrite', instruction: string, selectionText?: string,
+ * @param {{ task: 'chat' | 'rewrite' | 'review', instruction: string, selectionText?: string,
+ *   role?: { name: string, body: string, constraints?: string[], review_criteria?: string[] } | null, objects?: { ref: string, title: string, path: string }[],
  *   files: { path: string, text: string, sha256: string, bytes: number }[] }} input
  * @param {{ blocks: { path: string, text: string, truncated: boolean }[] }} used
  * @returns {{ role: 'system' | 'user', content: string }[]}
@@ -52,16 +67,18 @@ function messagesFor(input, used) {
     input.task === 'rewrite'
       ? `Passage to rewrite:\n<<<PASSAGE\n${input.selectionText ?? ''}\nPASSAGE>>>\n\nInstruction:\n${input.instruction}`
       : `Request:\n${input.instruction}`;
+  const objects = input.objects && input.objects.length > 0 ? `--- OBJECTS ---\n${input.objects.map((o) => `${o.ref} = ${o.title} (${o.path})`).join('\n')}\n--- END OBJECTS ---\n\n` : '';
   return [
-    { role: 'system', content: SYSTEM_PROMPTS[input.task] },
-    { role: 'user', content: `${context}${task}` },
+    { role: 'system', content: systemFor(input) },
+    { role: 'user', content: `${objects}${context}${task}` },
   ];
 }
 
 /**
- * Build the context package. Files are added in the given order while the estimate stays within `profile.contextBudget`; the first file that no
+ * Build the context package (a `role` adds to the system message; `objects` are listed in an OBJECTS block before the files; both count against the budget). Files are added in the given order while the estimate stays within `profile.contextBudget`; the first file that no
  * longer fits is cut at the budget and marked `truncated` (only if enough of it fits), and every file after that is `omitted`.
- * @param {{ task: 'chat' | 'rewrite', instruction: string, selectionText?: string,
+ * @param {{ task: 'chat' | 'rewrite' | 'review', instruction: string, selectionText?: string,
+ *   role?: { name: string, body: string, constraints?: string[], review_criteria?: string[] } | null, objects?: { ref: string, title: string, path: string }[],
  *   files: { path: string, text: string, sha256: string, bytes: number }[] }} input
  * @param {{ name: string, model: string, baseUrl: string, locality: 'local' | 'cloud', contextBudget: number, temperature?: number, maxTokens?: number }} profile
  * @returns {{ ok: true, package: {

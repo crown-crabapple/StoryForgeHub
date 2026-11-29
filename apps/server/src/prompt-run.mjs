@@ -8,13 +8,25 @@ const refusal = (status, code, message) => ({ ok: false, status, code, message }
 const bookRel = (bookPath, p) => (bookPath && p.startsWith(`${bookPath}/`) ? p.slice(bookPath.length + 1) : p);
 
 /**
+ * The role of a library (V3-P5 section 2) by slug: the object buildContext takes, or the refusal. A role with problems is refused.
+ * @param {any} repository @param {string} slug
+ */
+export async function resolveRole(repository, slug) {
+  const library = await repository.listPrompts();
+  const role = (library.roles ?? []).find((r) => r.slug === slug);
+  if (!role) return refusal(404, 'ROLE_NOT_FOUND', `there is no role ${slug} in _prompts/roles/`);
+  if (role.problems.length > 0) return refusal(400, 'ROLE_INVALID', `the role ${slug} has problems: ${role.problems[0].location}: ${role.problems[0].message}`);
+  return { ok: true, role: { slug: role.slug, name: role.name, body: role.body, constraints: role.constraints ?? [], review_criteria: role.review_criteria ?? [] } };
+}
+
+/**
  * @param {any} repository @param {string} bookId
  * @param {{ slug?: unknown, workflow?: unknown, step?: unknown, previous?: unknown, inputs?: Record<string, any> }} spec what the client sent as `prompt`
- * @returns {Promise<{ ok: true, task: 'chat' | 'rewrite', instruction: string, files: string[], selection: { sceneId: string, from: number, to: number } | null,
+ * @returns {Promise<{ ok: true, task: 'chat' | 'rewrite' | 'review', role: { slug: string, name: string, body: string, constraints: string[], review_criteria: string[] } | null, instruction: string, files: string[], selection: { sceneId: string, from: number, to: number } | null,
  *   sources: { input: string, label: string, path: string | null }[], prompt: { slug: string, name: string, task: string, workflow: string | null, step: number | null, steps: number | null } }
  *   | { ok: false, status: number, code: string, message: string }>}
  */
-export async function resolvePromptRun(repository, bookId, spec) {
+export async function resolvePromptRun(repository, bookId, spec, roleOverride = null) {
   if (spec === null || typeof spec !== 'object' || Array.isArray(spec)) return refusal(400, 'BAD_ARGS', 'prompt must be an object: { slug } or { workflow, step }');
   const inputs = spec.inputs !== null && typeof spec.inputs === 'object' && !Array.isArray(spec.inputs) ? spec.inputs : {};
   if (spec.previous !== undefined && typeof spec.previous !== 'string') return refusal(400, 'BAD_ARGS', 'previous must be text');
@@ -35,6 +47,15 @@ export async function resolvePromptRun(repository, bookId, spec) {
   const prompt = library.prompts.find((p) => p.slug === slug);
   if (!prompt) return refusal(404, 'PROMPT_NOT_FOUND', `there is no prompt ${slug} in _prompts/`);
   if (prompt.problems.length > 0) return refusal(400, 'PROMPT_INVALID', `the prompt ${slug} has problems: ${prompt.problems[0].location}: ${prompt.problems[0].message}`);
+
+  // the role the run uses: the one the request names, else the prompt's own (V3-P5 section 2)
+  const roleSlug = roleOverride ?? prompt.role ?? null;
+  let role = null;
+  if (roleSlug !== null) {
+    const found = await resolveRole(repository, roleSlug);
+    if (!found.ok) return found;
+    role = found.role;
+  }
 
   const book = await repository.getBook(bookId);
   if (!book) return refusal(404, 'NOT_FOUND', 'no such book');
@@ -137,6 +158,7 @@ export async function resolvePromptRun(repository, bookId, spec) {
     files,
     selection,
     sources,
+    role,
     prompt: { slug: prompt.slug, name: prompt.name, task: prompt.task, workflow: workflow ? workflow.slug : null, step, steps: workflow ? workflow.steps.length : null },
   };
 }

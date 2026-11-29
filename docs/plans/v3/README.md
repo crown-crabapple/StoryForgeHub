@@ -69,7 +69,7 @@ Contract: [V3-P3-connected-story.md](../../contracts/V3-P3-connected-story.md).
 | Pinned list, context basket (copy as list), progress footer | built, tested; pin verified in browser |
 | Palette object search ("In this book") | built, tested; verified in browser |
 | `chapter` and `receipt` refs | not built |
-| AI use of the basket | not built (Phase 5) |
+| AI use of the basket | built in Phase 5 (Basket and Pinned can be added to the AI context) |
 
 Known limits are listed in the contract.
 
@@ -97,6 +97,21 @@ Not in Phase 4, need new data (owner decision):
 - Named scene collections.
 - Cover upload.
 - Milestone and recent-activity tiles.
+
+Known limits are listed in the contract.
+
+## Phase 5: AI collaboration
+
+Contract: [V3-P5-ai-collaboration.md](../../contracts/V3-P5-ai-collaboration.md).
+
+| Deliverable | Status |
+| --- | --- |
+| Model facts (context window, image input, estimated price) in Settings and the preview | built |
+| AI roles (`_prompts/roles/`), plus a prompt `role` and the `review` task | built |
+| Context from story objects (open object, Pinned, Basket) via `refs` | built |
+| Review task with evidence-checked findings and "Make a task" | built |
+| Run history (`ai-runs.json`, no text) and the "Recent runs" list | built |
+| Batch accept/decline in the Review queue (`POST /suggestions/batch`) | built |
 
 Known limits are listed in the contract.
 
