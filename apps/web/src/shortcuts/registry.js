@@ -19,6 +19,7 @@ export const COMMANDS = [
   { id: 'editor.checkScene', label: 'Check grammar now', scope: 'editor', binding: 'Mod+Alt+G', files: ['editor/SceneEditorPage.jsx'] },
   { id: 'focus.toggle', label: 'Focus mode on or off', scope: 'global', binding: 'Mod+Shift+F', files: ['writing/focus.js', 'writing/FocusContext.jsx', 'editor/Toolbar.jsx'] },
   { id: 'focus.exit', label: 'Leave focus mode', scope: 'global', binding: 'Escape', fixed: true, files: ['writing/focus.js', 'writing/FocusContext.jsx'] },
+  { id: 'palette.open', label: 'Open the command palette', scope: 'global', binding: 'Mod+K', files: ['platform/CommandPalette.jsx'] },
   { id: 'help.shortcuts', label: 'Show keyboard shortcuts', scope: 'global', binding: '?', files: ['shortcuts/ShortcutsContext.jsx'] },
   { id: 'outline.moveUp', label: 'Move the scene up one place', scope: 'outline', binding: 'Alt+ArrowUp', files: ['Outline.jsx'] },
   { id: 'outline.moveDown', label: 'Move the scene down one place', scope: 'outline', binding: 'Alt+ArrowDown', files: ['Outline.jsx'] },

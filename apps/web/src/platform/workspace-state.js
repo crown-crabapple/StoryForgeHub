@@ -1,0 +1,322 @@
+// The per-user workspace document (shell, density, per-book mode/tabs, recent locations) the server stores opaquely.
+// Pure: no React, no DOM. Every updater returns a NEW state and never mutates its input.
+import { modeById } from './mode-registry.js';
+
+/**
+ * @typedef {{ url: string, label: string }} WorkspaceTab
+ * @typedef {{ mode: string | null, lastByMode: Record<string, string>, tabs: WorkspaceTab[], active: string | null, [k: string]: any }} BookWorkspace
+ * @typedef {{ url: string, label: string, bookId: string, at: number }} RecentEntry
+ * @typedef {{ v: number, shell: 'studio' | 'classic', density: 'standard' | 'advanced', explorer: { shown: boolean }, books: Record<string, BookWorkspace>, recent: RecentEntry[], [k: string]: any }} Workspace
+ */
+
+export const WORKSPACE_VERSION = 1;
+export const LIMITS = Object.freeze({ tabsPerBook: 12, recent: 50, books: 200, url: 2000, label: 120 });
+export const MAX_BYTES = 64 * 1024;
+
+const SHELLS = ['studio', 'classic'];
+const DENSITIES = ['standard', 'advanced'];
+const FORBIDDEN_KEYS = ['__proto__', 'constructor', 'prototype'];
+const MAX_DEPTH = 20;
+
+/** @returns {Workspace} */
+export const emptyWorkspace = () => ({
+  v: WORKSPACE_VERSION,
+  shell: 'studio',
+  density: 'standard',
+  explorer: { shown: true },
+  books: {},
+  recent: [],
+});
+
+/** @param {unknown} u */
+export function isSafeUrl(u) {
+  if (typeof u !== 'string' || u.length === 0 || u.length > LIMITS.url) return false;
+  if (u[0] !== '/' || u[1] === '/') return false;
+  if (u.includes('\\')) return false;
+  // eslint-disable-next-line no-control-regex
+  return !/[\u0000-\u001f\u007f-\u009f]/.test(u);
+}
+
+/** @param {unknown} k */
+export const isBookKey = (k) => typeof k === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(k) && !FORBIDDEN_KEYS.includes(k);
+
+const isRecord = (v) => {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+  const p = Object.getPrototypeOf(v);
+  return p === Object.prototype || p === null;
+};
+
+/** Deep copy of a JSON-plain value without forbidden keys; undefined when the value is not JSON-plain. */
+function plainCopy(v, depth = 0) {
+  if (depth > MAX_DEPTH) return undefined;
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (Array.isArray(v)) {
+    const out = [];
+    for (const item of v) {
+      const c = plainCopy(item, depth + 1);
+      if (c === undefined) return undefined;
+      out.push(c);
+    }
+    return out;
+  }
+  if (isRecord(v)) {
+    const out = {};
+    for (const k of Object.keys(v)) {
+      if (FORBIDDEN_KEYS.includes(k)) continue;
+      const c = plainCopy(v[k], depth + 1);
+      if (c === undefined) return undefined;
+      out[k] = c;
+    }
+    return out;
+  }
+  return undefined;
+}
+
+const truncate = (s) => (s.length > LIMITS.label ? s.slice(0, LIMITS.label) : s);
+
+/**
+ * Make any stored value into a valid workspace. Never throws.
+ * @param {unknown} raw @returns {{ value: Workspace, problems: string[] }}
+ */
+export function normalizeWorkspace(raw) {
+  /** @type {string[]} */
+  const problems = [];
+  try {
+    if (!isRecord(raw)) {
+      problems.push('workspace is not an object; using defaults');
+      return { value: emptyWorkspace(), problems };
+    }
+    if (raw.v !== WORKSPACE_VERSION) {
+      problems.push(`unsupported workspace version ${String(raw.v)}; using defaults`);
+      return { value: emptyWorkspace(), problems };
+    }
+    const value = emptyWorkspace();
+    const known = ['v', 'shell', 'density', 'explorer', 'books', 'recent'];
+    for (const k of Object.keys(raw)) {
+      if (known.includes(k) || FORBIDDEN_KEYS.includes(k)) continue;
+      const c = plainCopy(raw[k]);
+      if (c === undefined) problems.push(`dropped unknown field ${k}: not plain JSON`);
+      else value[k] = c;
+    }
+
+    if (raw.shell !== undefined) {
+      if (SHELLS.includes(raw.shell)) value.shell = raw.shell;
+      else problems.push('invalid shell');
+    }
+    if (raw.density !== undefined) {
+      if (DENSITIES.includes(raw.density)) value.density = raw.density;
+      else problems.push('invalid density');
+    }
+    if (raw.explorer !== undefined) {
+      if (isRecord(raw.explorer) && typeof raw.explorer.shown === 'boolean') value.explorer = { shown: raw.explorer.shown };
+      else problems.push('invalid explorer');
+    }
+
+    if (raw.books !== undefined) {
+      if (!isRecord(raw.books)) problems.push('books is not an object');
+      else {
+        let count = 0;
+        for (const key of Object.keys(raw.books)) {
+          if (!isBookKey(key)) {
+            problems.push(`dropped book with invalid key`);
+            continue;
+          }
+          if (count >= LIMITS.books) {
+            problems.push('too many books; extra dropped');
+            break;
+          }
+          const book = normalizeBook(raw.books[key], key, problems);
+          if (book) {
+            value.books[key] = book;
+            count += 1;
+          }
+        }
+      }
+    }
+
+    if (raw.recent !== undefined) {
+      if (!Array.isArray(raw.recent)) problems.push('recent is not an array');
+      else {
+        for (const r of raw.recent) {
+          if (value.recent.length >= LIMITS.recent) {
+            problems.push('too many recent entries; oldest dropped');
+            break;
+          }
+          if (isRecord(r) && isSafeUrl(r.url) && typeof r.label === 'string' && isBookKey(r.bookId) && typeof r.at === 'number' && Number.isFinite(r.at)) {
+            value.recent.push({ url: r.url, label: truncate(r.label), bookId: r.bookId, at: r.at });
+          } else problems.push('dropped invalid recent entry');
+        }
+      }
+    }
+    return { value, problems };
+  } catch {
+    problems.push('could not read workspace; using defaults');
+    return { value: emptyWorkspace(), problems };
+  }
+}
+
+/** @returns {BookWorkspace | null} */
+function normalizeBook(raw, key, problems) {
+  if (!isRecord(raw)) {
+    problems.push(`dropped book ${key}: not an object`);
+    return null;
+  }
+  /** @type {BookWorkspace} */
+  const book = { mode: null, lastByMode: {}, tabs: [], active: null };
+  for (const k of Object.keys(raw)) {
+    if (['mode', 'lastByMode', 'tabs', 'active'].includes(k) || FORBIDDEN_KEYS.includes(k)) continue;
+    const c = plainCopy(raw[k]);
+    if (c !== undefined) book[k] = c;
+  }
+  if (raw.mode !== null && raw.mode !== undefined) {
+    if (typeof raw.mode === 'string' && modeById(raw.mode)) book.mode = raw.mode;
+    else problems.push(`book ${key}: unknown mode dropped`);
+  }
+  if (raw.lastByMode !== undefined) {
+    if (!isRecord(raw.lastByMode)) problems.push(`book ${key}: lastByMode is not an object`);
+    else {
+      for (const m of Object.keys(raw.lastByMode)) {
+        if (modeById(m) && isSafeUrl(raw.lastByMode[m])) book.lastByMode[m] = raw.lastByMode[m];
+        else problems.push(`book ${key}: dropped lastByMode entry`);
+      }
+    }
+  }
+  if (raw.tabs !== undefined) {
+    if (!Array.isArray(raw.tabs)) problems.push(`book ${key}: tabs is not an array`);
+    else {
+      for (const t of raw.tabs) {
+        if (!isRecord(t) || !isSafeUrl(t.url) || typeof t.label !== 'string') {
+          problems.push(`book ${key}: dropped invalid tab`);
+          continue;
+        }
+        if (book.tabs.some((x) => x.url === t.url)) continue;
+        if (book.tabs.length >= LIMITS.tabsPerBook) {
+          problems.push(`book ${key}: too many tabs; extra dropped`);
+          break;
+        }
+        book.tabs.push({ url: t.url, label: truncate(t.label) });
+      }
+    }
+  }
+  if (typeof raw.active === 'string' && book.tabs.some((t) => t.url === raw.active)) book.active = raw.active;
+  else if (raw.active !== null && raw.active !== undefined) problems.push(`book ${key}: active tab not open`);
+  return book;
+}
+
+// ------------------------------------------------------------------ updaters
+
+const clone = (s) => structuredClone(s);
+
+/** A copy of the state with the book's entry present (creating it, and dropping the first other book when over the limit). */
+function withBook(s, bookId) {
+  const next = clone(s);
+  if (!Object.hasOwn(next.books, bookId)) {
+    const keys = Object.keys(next.books);
+    if (keys.length >= LIMITS.books) {
+      const drop = keys.find((k) => k !== bookId);
+      if (drop !== undefined) delete next.books[drop];
+    }
+    next.books[bookId] = { mode: null, lastByMode: {}, tabs: [], active: null };
+  }
+  return { next, book: next.books[bookId] };
+}
+
+const validTab = (t) => isRecord(t) && isSafeUrl(t.url) && typeof t.label === 'string';
+
+/** @param {Workspace} s @param {string} bookId @param {string} modeId @param {string} url @returns {Workspace} */
+export function rememberLocation(s, bookId, modeId, url) {
+  if (!isBookKey(bookId) || !modeById(modeId) || !isSafeUrl(url)) return s;
+  const { next, book } = withBook(s, bookId);
+  book.mode = modeId;
+  book.lastByMode[modeId] = url;
+  return next;
+}
+
+/** Activate the tab when its url is open, else append and activate it; over the limit the oldest non-active tab goes. */
+export function openTab(s, bookId, tab) {
+  if (!isBookKey(bookId) || !validTab(tab)) return s;
+  const { next, book } = withBook(s, bookId);
+  if (book.tabs.some((t) => t.url === tab.url)) {
+    book.active = tab.url;
+    return next;
+  }
+  book.tabs.push({ url: tab.url, label: truncate(tab.label) });
+  book.active = tab.url;
+  while (book.tabs.length > LIMITS.tabsPerBook) {
+    const i = book.tabs.findIndex((t) => t.url !== book.active);
+    if (i === -1) break;
+    book.tabs.splice(i, 1);
+  }
+  return next;
+}
+
+/** Close a tab; when it was active, the right neighbour becomes active, else the left, else none. */
+export function closeTab(s, bookId, url) {
+  if (!isBookKey(bookId) || typeof url !== 'string') return s;
+  const cur = Object.hasOwn(s.books, bookId) ? s.books[bookId] : null;
+  if (!cur || !cur.tabs.some((t) => t.url === url)) return s;
+  const { next, book } = withBook(s, bookId);
+  const i = book.tabs.findIndex((t) => t.url === url);
+  book.tabs.splice(i, 1);
+  if (book.active === url) book.active = (book.tabs[i] ?? book.tabs[i - 1])?.url ?? null;
+  return next;
+}
+
+export function activateTab(s, bookId, url) {
+  if (!isBookKey(bookId) || typeof url !== 'string') return s;
+  const cur = Object.hasOwn(s.books, bookId) ? s.books[bookId] : null;
+  if (!cur || !cur.tabs.some((t) => t.url === url) || cur.active === url) return s;
+  const { next, book } = withBook(s, bookId);
+  book.active = url;
+  return next;
+}
+
+/** Replace the active tab's url and label; with no active tab, open one. Another tab already on the new url is merged into it. */
+export function updateActiveTab(s, bookId, tab) {
+  if (!isBookKey(bookId) || !validTab(tab)) return s;
+  const cur = Object.hasOwn(s.books, bookId) ? s.books[bookId] : null;
+  if (!cur || cur.active === null || !cur.tabs.some((t) => t.url === cur.active)) return openTab(s, bookId, tab);
+  const { next, book } = withBook(s, bookId);
+  const i = book.tabs.findIndex((t) => t.url === book.active);
+  book.tabs = book.tabs.filter((t, j) => j === i || t.url !== tab.url);
+  const at = book.tabs.findIndex((t) => t.url === book.active);
+  book.tabs[at] = { url: tab.url, label: truncate(tab.label) };
+  book.active = tab.url;
+  return next;
+}
+
+/** Newest first, one entry per url, capped at LIMITS.recent. @param {Workspace} s @param {{ url: string, label: string, bookId: string }} entry @param {number} at */
+export function pushRecent(s, entry, at) {
+  if (!isRecord(entry) || !isSafeUrl(entry.url) || typeof entry.label !== 'string' || !isBookKey(entry.bookId) || typeof at !== 'number' || !Number.isFinite(at)) return s;
+  const next = clone(s);
+  next.recent = [{ url: entry.url, label: truncate(entry.label), bookId: entry.bookId, at }, ...next.recent.filter((r) => r.url !== entry.url)].slice(0, LIMITS.recent);
+  return next;
+}
+
+export function setShell(s, shell) {
+  if (!SHELLS.includes(shell)) return s;
+  const next = clone(s);
+  next.shell = shell;
+  return next;
+}
+
+export function setDensity(s, density) {
+  if (!DENSITIES.includes(density)) return s;
+  const next = clone(s);
+  next.density = density;
+  return next;
+}
+
+export function setExplorerShown(s, shown) {
+  if (typeof shown !== 'boolean') return s;
+  const next = clone(s);
+  next.explorer = { ...next.explorer, shown };
+  return next;
+}
+
+/** @param {Workspace} s @returns {string} */
+export const serialize = (s) => JSON.stringify(s);
+
+/** Is the serialized state within MAX_BYTES (UTF-8)? @param {Workspace} s */
+export const fitsSize = (s) => new TextEncoder().encode(serialize(s)).length <= MAX_BYTES;

@@ -7,6 +7,8 @@
 //   write    editor and up              ai       editor and up, and only when the owner allows AI for members
 //   admin    owner only                 auth     anyone (the login, logout, setup and invite-accept routes; they check what they need themselves)
 //   public   anyone (only /api/health, the liveness probe; a signed-out caller gets { ok: true } and nothing else)
+//   self     any signed-in member, about their own account only (v3 ADR 0007: their workspace state); never a share link. The route
+//            itself takes the account from the session, never from the request, so a member can only ever reach their own record.
 
 const RANK = { viewer: 1, reviewer: 2, editor: 3, owner: 4 };
 const NEEDS = { read: 1, export: 1, comment: 2, suggest: 2, write: 3, ai: 3, admin: 4 };
@@ -52,6 +54,8 @@ export const WRITE_CLASSES = Object.freeze({
   'scene-cast': 'write', 'ledger-knowledge-record': 'write', 'ledger-state-record': 'write', 'activity-ai-log': 'write',
   // M12 W6: the body of a scene the AI made and the author has not accepted (origin: ai, status drafting); anything else is refused by the route itself
   'scene-ai-draft': 'write',
+  // v3 ADR 0007: a member's own workspace state (mode, tabs, recent places). Per account, so every member saves their own
+  'me-workspace-save': 'self',
   // M07-J04 profiles: per-machine appearance settings of the server process, so in shared mode only the owner changes them
   'profile-save': 'admin', 'profile-switch': 'admin', 'profile-delete': 'admin',
   // shared-mode administration (shared-routes.mjs)
@@ -90,6 +94,7 @@ export function classifyRead(pathname) {
   if (a === 'health' && parts.length === 2) return { cls: 'public' };
   if (a === 'status' && parts.length === 2) return { cls: 'read' };
   if (a === 'auth') return { cls: 'auth' };
+  if (a === 'me' && b === 'workspace' && parts.length === 3) return { cls: 'self' }; // v3 ADR 0007: the caller's own workspace state
   if (a === 'shared') return { cls: 'admin' }; // members, invites, shares, audit
   if (a === 'tools' && (parts.length === 2 || (b === 'status' && parts.length === 3))) return { cls: 'admin' }; // M13-J04: where Java and EPUBCheck are, and whether they work
   if (a === 'oauth' && b === 'request' && parts.length === 3) return { cls: 'admin' }; // the OAuth consent page: only the owner connects an AI app
@@ -157,6 +162,8 @@ export function allowed(principal, cls, ctx = {}) {
     if (cls === 'export') return principal.scope.includes('export');
     return false;
   }
+  // a member's own account data: every signed-in member, limited or not (the route reads the account from the session)
+  if (cls === 'self') return principal.kind === 'user';
   // per-book access: a member with a book list has a role only on those books. A route about a book uses that book's role (none = refused); a route about
   // no book is open to such a member only as a read (and server.mjs narrows those reads to the member's books via book-scope.mjs). Fail closed: the book in
   // the path must equal a listed id exactly (an encoded or slug form simply finds no role).

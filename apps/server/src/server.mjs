@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { createKeystore } from '@storyforge/ai';
 import { createLibraryHost, runAs } from '@storyforge/core';
-import { isAccessToken } from '@storyforge/shared';
+import { isAccessToken, openWorkspaces } from '@storyforge/shared';
 import { userConfigDir } from '@storyforge/store';
 import { handlePluginRequest } from './api-v1.mjs';
 import { createAiService } from './ai-routes.mjs';
@@ -176,6 +176,16 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
   }
   // M08-J03: ONE key store for every secret of this process (AI keys, webhook signing secrets): in the user config folder, or the shared-data folder in shared mode
   const keystore = createKeystore({ dir: shared?.dir ?? userConfigDir() });
+  // v3 ADR 0007: each person's workspace state (mode, tabs, recent places): the shared-data folder in shared mode (one entry per account; database
+  // mode stores it in shared_doc), the user config folder in personal mode (one entry, "local"). Opened on first use; a damaged file never stops the server.
+  /** @type {ReturnType<typeof openWorkspaces> | null} */
+  let workspacesP = null;
+  const workspaces = () => (workspacesP ??= openWorkspaces(shared?.dir ?? userConfigDir()).catch((e) => {
+    workspacesP = null;
+    throw e;
+  }));
+  /** Whose workspace a request reaches: the signed-in account in shared mode (never anything the request names), "local" in personal mode. */
+  const workspaceOwner = (/** @type {any} */ who) => (gate ? (who?.kind === 'user' ? who.id : null) : 'local');
   const state = {
     lastRecover: recoverReport ?? { completed: [], rolledBack: [], needsAttention: [] },
     instance: instance ?? { pid: process.pid, started_at: new Date().toISOString(), lock: 'none' },
@@ -388,10 +398,35 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
           const who = await gate.principalOf(req);
           const base = shared.publicUrl ? new URL(shared.publicUrl).origin : `http://${req.headers.host}`;
           const { status, body } = await handleSharedWrite(sharedMatch, parsed, { data: shared.data, settings: shared.settings, audit: shared.audit, actor: who?.id ?? 'system', base });
+          // a removed member's workspace state goes with them (it is theirs, and their next account would have a new id)
+          if (sharedMatch.route === 'shared-member-remove' && status === 200 && typeof sharedMatch.id === 'string') {
+            await workspaces().then((w) => w.remove(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: workspace cleanup failed: ${e?.message ?? e}
+`));
+          }
           return sendJson(res, status, body);
         }
         const match = matchWriteRoute(req.method ?? '', pathname);
         if (!match) return sendJson(res, 405, { error: 'read_only' });
+        // v3 ADR 0007: the caller's own workspace state; the account comes from the session, never from the request
+        if (match.route === 'me-workspace-save') {
+          if (!hasWriteHeaders(req)) return sendJson(res, 403, { error: 'forbidden' });
+          const owner = workspaceOwner(principal);
+          if (!owner) {
+            req.resume();
+            return sendJson(res, 403, { error: 'forbidden', code: 'ROLE' });
+          }
+          const read = await readBody(req);
+          if (read.tooLarge) return sendJson(res, 413, { error: 'too_large' });
+          let parsed;
+          try {
+            parsed = JSON.parse(read.buffer.toString('utf8'));
+          } catch {
+            return sendJson(res, 400, { error: 'bad_request', message: 'body is not valid JSON' });
+          }
+          const r = await (await workspaces()).set(owner, parsed);
+          if (r.ok) return sendJson(res, 200, { ok: true });
+          return sendJson(res, r.code === 'BAD_ARGS' ? 400 : r.code === 'FULL' ? 507 : 503, { error: r.code === 'BAD_ARGS' ? 'bad_request' : 'unavailable', code: r.code, message: r.message });
+        }
         // the OAuth consent page's answer (owner only in shared mode; the gate decided that above). It needs the issuer, which only this file knows.
         if (match.route === 'oauth-approve' || match.route === 'oauth-deny') {
           if (!hasWriteHeaders(req)) return sendJson(res, 403, { error: 'forbidden' });
@@ -456,6 +491,13 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
         await record(status);
         void hookEvents.afterWrite(current(), match, status, body, parsed, principal?.kind === 'user' ? { name: String(principal.display_name ?? principal.id) } : null).catch(() => {});
         return sendJson(res, status, body);
+      }
+      if (pathname === '/api/me/workspace') {
+        const owner = workspaceOwner(principal);
+        if (!owner) return sendJson(res, 403, { error: 'forbidden', code: 'ROLE' });
+        const r = (await workspaces()).get(owner);
+        if (r.ok) return sendJson(res, 200, { workspace: r.workspace });
+        return sendJson(res, r.code === 'BAD_ARGS' ? 400 : 503, { error: 'unavailable', code: r.code, message: r.message });
       }
       if (pathname === '/api/oauth/request') {
         const { status, body } = await handleOAuthRequestInfo(new URLSearchParams(queryString), { repository: current(), service: state.integrations, issuer: issuerOf(req) });

@@ -13,6 +13,7 @@ import './insights/insights.css';
 import './canvas/canvas.css';
 import './chapter/chapter.css';
 import './workspace/workspace.css';
+import './platform/platform.css';
 import './responsive.css';
 
 installFocusRestore();

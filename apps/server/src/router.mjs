@@ -721,6 +721,8 @@ export function matchWriteRoute(method, pathname) {
     if (method === 'POST' && c !== undefined && d === 'secure' && e === undefined) return { route: 'ai-profile-secure', profileId: c };
     return null;
   }
+  // v3 ADR 0007: the caller's own workspace state (server.mjs answers it itself: it needs the signed-in account)
+  if (a === 'me' && b === 'workspace' && c === undefined && method === 'PUT') return { route: 'me-workspace-save' };
   // M07-J04 profiles: per-machine appearance settings (a file in the user config folder, never a library file)
   if (a === 'profile' && b === undefined && method === 'PUT') return { route: 'profile-save' };
   if (a === 'profile' && b === 'switch' && c === undefined && method === 'POST') return { route: 'profile-switch' };

@@ -344,5 +344,5 @@
 }
 
 /* a hidden HTML comment: a quiet marker, the text on hover */
-.sf-raw-comment { color: var(--muted, #888); opacity: 0.6; font-size: 0.8em; cursor: help; user-select: none; }
+.sf-raw-comment { color: var(--muted); opacity: 0.6; font-size: 0.8em; cursor: help; user-select: none; }
 div.sf-raw-comment { margin: 0.25em 0; }

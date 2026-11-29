@@ -7,45 +7,45 @@ export const THEME_TOKENS = ['--bg', '--surface', '--surface-2', '--divider', '-
 
 /** The reference dark theme: the values of theme/tokens.css (a test compares them). */
 export const DARK = Object.freeze({
-  '--bg': '#0E0E10',
-  '--surface': '#16161A',
-  '--surface-2': '#1C1C21',
-  '--divider': '#26262C',
-  '--border': '#2A2A31',
-  '--text': '#ECECEF',
-  '--text-2': '#D4D4D8',
-  '--text-3': '#A1A1AA',
-  '--muted': '#8B8B95',
+  '--bg': '#161718',
+  '--surface': '#1E1F20',
+  '--surface-2': '#28292A',
+  '--divider': '#2E2E2C',
+  '--border': '#3B3A38',
+  '--text': '#EEEAE2',
+  '--text-2': '#D9D4CA',
+  '--text-3': '#B5B0A7',
+  '--muted': '#A8A39A',
   '--accent': '#E0A64B',
   '--accent-ink': '#141414',
-  '--danger': '#E8575C',
+  '--danger': '#F06B6F',
   '--warning': '#F0C27A',
   '--ok': '#6FCF8E',
 });
 
 export const LIGHT = Object.freeze({
-  '--bg': '#F6F5F1',
-  '--surface': '#FFFFFF',
-  '--surface-2': '#ECEAE4',
-  '--divider': '#DDDAD2',
-  '--border': '#D9D5CB',
-  '--text': '#17171A',
-  '--text-2': '#2B2B31',
-  '--text-3': '#46464F',
-  '--muted': '#5A5A64',
-  '--accent': '#805200',
+  '--bg': '#E7E1D7',
+  '--surface': '#F5F0E7',
+  '--surface-2': '#EAE3D9',
+  '--divider': '#D6CEC1',
+  '--border': '#C9BEB0',
+  '--text': '#302B25',
+  '--text-2': '#3D372F',
+  '--text-3': '#574F46',
+  '--muted': '#655C52',
+  '--accent': '#583511',
   '--accent-ink': '#FFFFFF',
-  '--danger': '#7A1212',
-  '--warning': '#6B4E00',
-  '--ok': '#1B6E3A',
+  '--danger': '#A12B2B',
+  '--warning': '#6B4700',
+  '--ok': '#17592F',
 });
 
 export const HIGH_CONTRAST = Object.freeze({
   '--bg': '#000000',
   '--surface': '#0A0A0A',
   '--surface-2': '#161616',
-  '--divider': '#7A7A7A',
-  '--border': '#5C5C5C',
+  '--divider': '#8C8C8C',
+  '--border': '#8C8C8C',
   '--text': '#FFFFFF',
   '--text-2': '#F5F5F5',
   '--text-3': '#E0E0E0',
@@ -57,11 +57,82 @@ export const HIGH_CONTRAST = Object.freeze({
   '--ok': '#6EE7A0',
 });
 
-/** The built-in themes by name, with their label and the `color-scheme` the browser should assume. */
+/**
+ * The v3 tokens that differ per theme besides THEME_TOKENS (a custom theme does not edit these: it keeps the dark values). Every other v3 token (type, space, radius, density,
+ * layout, the soft status tints) is the same in all themes and lives in theme/tokens.css only. Values are CSS, not always #RRGGBB (scrim, shadows, the focus ring).
+ */
+export const EXTRA_TOKENS = [
+  '--surface-sunken', '--surface-overlay', '--scrim', '--border-strong', '--selection-text', '--selection-bg',
+  '--paper-bg', '--paper-text', '--paper-muted', '--paper-selection', '--paper-focus',
+  '--accent-hover', '--info', '--focus-ring', '--shadow-1', '--shadow-2', '--shadow-3',
+];
+
+/** The dark values of the extra tokens: the values of theme/tokens.css (a test compares them). */
+export const DARK_EXTRA = Object.freeze({
+  '--surface-sunken': '#101112',
+  '--surface-overlay': '#2C2E2F',
+  '--scrim': 'rgb(0 0 0 / 0.6)',
+  '--border-strong': '#8A857D',
+  '--selection-text': '#EEEAE2',
+  '--selection-bg': '#5A4326',
+  '--paper-bg': '#F3EBDD',
+  '--paper-text': '#2A2118',
+  '--paper-muted': '#6B5A44',
+  '--paper-selection': '#E6CF9F',
+  '--paper-focus': '#8A5A00',
+  '--accent-hover': '#EDB963',
+  '--info': '#7FB2E5',
+  '--focus-ring': 'var(--accent)',
+  '--shadow-1': '0 1px 2px rgb(0 0 0 / 0.25)',
+  '--shadow-2': '0 6px 24px rgb(0 0 0 / 0.35)',
+  '--shadow-3': '0 8px 24px rgb(0 0 0 / 0.5)',
+});
+
+export const LIGHT_EXTRA = Object.freeze({
+  '--surface-sunken': '#DDD6CA',
+  '--surface-overlay': '#FBF8F2',
+  '--scrim': 'rgb(32 28 24 / 0.45)',
+  '--border-strong': '#7A7165',
+  '--selection-text': '#302B25',
+  '--selection-bg': '#E9D4B9',
+  '--paper-bg': '#FFFAF0',
+  '--paper-text': '#272017',
+  '--paper-muted': '#6B5A44',
+  '--paper-selection': '#EBD3A3',
+  '--paper-focus': '#8A5A00',
+  '--accent-hover': '#44290C',
+  '--info': '#174E85',
+  '--focus-ring': '#583511',
+  '--shadow-1': '0 1px 2px rgb(48 43 37 / 0.12)',
+  '--shadow-2': '0 6px 24px rgb(48 43 37 / 0.16)',
+  '--shadow-3': '0 8px 24px rgb(48 43 37 / 0.22)',
+});
+
+export const HIGH_CONTRAST_EXTRA = Object.freeze({
+  '--surface-sunken': '#000000',
+  '--surface-overlay': '#1A1A1A',
+  '--scrim': 'rgb(0 0 0 / 0.85)',
+  '--border-strong': '#BDBDBD',
+  '--selection-text': '#000000',
+  '--selection-bg': '#FFD400',
+  '--paper-bg': '#FFFFFF',
+  '--paper-text': '#000000',
+  '--paper-muted': '#3A3A3A',
+  '--paper-selection': '#FFD400',
+  '--paper-focus': '#0033B3',
+  '--accent-hover': '#FFE45C',
+  '--info': '#7DC4FF',
+  '--focus-ring': '#FFD400',
+  '--shadow-1': '0 0 0 1px var(--border-strong)',
+  '--shadow-2': '0 0 0 2px var(--border-strong)',
+  '--shadow-3': '0 0 0 2px var(--text)',
+});
+
+/** The built-in themes by name, with their label and the `color-scheme` the browser should assume. `extra` is the per-theme v3 tokens beyond `tokens`. */
 export const BUILTIN_THEMES = [
-  { name: 'dark', label: 'Dark (reference)', scheme: 'dark', tokens: DARK },
-  { name: 'light', label: 'Light', scheme: 'light', tokens: LIGHT },
-  { name: 'high-contrast', label: 'High contrast', scheme: 'dark', tokens: HIGH_CONTRAST },
+  { name: 'dark', label: 'Dark (reference)', scheme: 'dark', tokens: DARK, extra: DARK_EXTRA },
+  { name: 'light', label: 'Light', scheme: 'light', tokens: LIGHT, extra: LIGHT_EXTRA },
+  { name: 'high-contrast', label: 'High contrast', scheme: 'dark', tokens: HIGH_CONTRAST, extra: HIGH_CONTRAST_EXTRA },
 ];
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -125,24 +196,56 @@ export function checkTheme(tokens) {
 }
 
 /**
+ * The v3 pairs of a built-in theme (token map section 5): the manuscript paper (text and muted text 4.5:1 on the paper, text on the paper selection 4.5:1, the paper focus ring 3:1)
+ * and every status colour on its own 14% soft background over --bg and --surface (text 4.5:1, mark 3:1; --info is checked on the surfaces too).
+ * @param {Record<string, string>} tokens a full token map @param {Record<string, string>} extra the theme's extra tokens (EXTRA_TOKENS)
+ * @returns {{ pair: string, ratio: number, min: number }[]} the pairs that fail (empty = the theme passes)
+ */
+export function checkThemeExtras(tokens, extra) {
+  /** @type {{ pair: string, ratio: number, min: number }[]} */
+  const fails = [];
+  const need = (pair, fg, bg, min) => {
+    const ratio = contrastRatio(fg, bg);
+    if (ratio < min) fails.push({ pair, ratio: Math.round(ratio * 100) / 100, min });
+  };
+  need('--paper-text on --paper-bg', extra['--paper-text'], extra['--paper-bg'], 4.5);
+  need('--paper-muted on --paper-bg', extra['--paper-muted'], extra['--paper-bg'], 4.5);
+  need('--paper-text on --paper-selection', extra['--paper-text'], extra['--paper-selection'], 4.5);
+  need('--paper-focus on --paper-bg', extra['--paper-focus'], extra['--paper-bg'], 3);
+  const status = { '--danger': tokens['--danger'], '--warning': tokens['--warning'], '--ok': tokens['--ok'], '--info': extra['--info'] };
+  for (const [name, fg] of Object.entries(status)) {
+    for (const s of ['--bg', '--surface']) {
+      const soft = overHex(fg, 0.14, tokens[s]);
+      need(`${name} on its soft background over ${s}`, fg, soft, 4.5);
+      need(`${name} mark on its soft background over ${s}`, fg, soft, 3);
+      need(`--text on the ${name} soft background over ${s}`, tokens['--text'], soft, 4.5);
+    }
+    need(`${name} on --surface-overlay`, fg, extra['--surface-overlay'], 4.5);
+  }
+  need('--selection-text on --selection-bg', extra['--selection-text'], extra['--selection-bg'], 4.5);
+  for (const s of ['--bg', '--surface', '--surface-2', '--surface-overlay', '--surface-sunken']) need(`--border-strong on ${s}`, extra['--border-strong'], tokens[s] ?? extra[s], 3);
+  return fails;
+}
+
+/**
  * A full token map for a theme name: a built-in, or `custom:<name>` looked up in the profile's custom themes (laid over the dark reference, so a theme may set only some tokens).
  * An unknown name gives the dark reference.
  * @param {string} name @param {Record<string, Record<string, string>>} [custom]
- * @returns {{ name: string, scheme: 'dark' | 'light', tokens: Record<string, string> }}
+ * @returns {{ name: string, scheme: 'dark' | 'light', tokens: Record<string, string>, extra: Record<string, string> }}
  */
 export function resolveTheme(name, custom = {}) {
   const builtin = BUILTIN_THEMES.find((t) => t.name === name);
-  if (builtin) return { name: builtin.name, scheme: /** @type {'dark' | 'light'} */ (builtin.scheme), tokens: { ...builtin.tokens } };
+  if (builtin) return { name: builtin.name, scheme: /** @type {'dark' | 'light'} */ (builtin.scheme), tokens: { ...builtin.tokens }, extra: { ...builtin.extra } };
   if (typeof name === 'string' && name.startsWith('custom:')) {
     const own = custom[name.slice('custom:'.length)];
     if (own && typeof own === 'object') {
       const tokens = { ...DARK };
       for (const [k, v] of Object.entries(own)) if (THEME_TOKENS.includes(k) && HEX.test(v)) tokens[k] = v;
       // a custom theme draws as light when its page colour is
-      return { name, scheme: lightness(tokens['--bg']) > 50 ? 'light' : 'dark', tokens };
+      return { name, scheme: lightness(tokens['--bg']) > 50 ? 'light' : 'dark', tokens, extra: { ...DARK_EXTRA } };
     }
   }
-  return { name: 'dark', scheme: 'dark', tokens: { ...DARK } };
+  return { name: 'dark', scheme: 'dark', tokens: { ...DARK }, extra: { ...DARK_EXTRA } };
 }
 
 /**

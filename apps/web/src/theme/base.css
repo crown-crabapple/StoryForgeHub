@@ -34,6 +34,11 @@ a:hover {
   outline-offset: var(--focus-offset);
 }
 
+::selection {
+  background: var(--selection-bg);
+  color: var(--selection-text);
+}
+
 h1,
 h2,
 h3,
@@ -42,7 +47,7 @@ h4 {
   font-weight: 600;
 }
 h1 {
-  font-family: var(--font-prose);
+  font-family: var(--font-heading);
   font-size: var(--fs-h1);
 }
 

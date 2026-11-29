@@ -71,7 +71,7 @@ describe('two profiles, one project', () => {
     // the rendered CSS variables differ as configured
     const varsA = cssVariables(prefsA.effective, { customThemes: prefsA.profile.customThemes, layouts: prefsA.profile.layouts });
     const varsB = cssVariables(prefsB.effective, { customThemes: prefsB.profile.customThemes, layouts: prefsB.profile.layouts });
-    assert.equal(varsA['--bg'], '#F6F5F1');
+    assert.equal(varsA['--bg'], '#E7E1D7');
     assert.equal(varsB['--bg'], undefined, 'the dark reference is tokens.css itself');
     assert.match(varsA['--font-prose'], /^system-ui/);
     assert.match(varsB['--font-prose'], /Literata/);

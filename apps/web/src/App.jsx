@@ -21,6 +21,9 @@ import { RoutedPrefsProvider, usePrefs } from './prefs/PrefsContext.jsx';
 import { parseRoute, redirectFor, tabModule, tabVisible } from './routes.js';
 import { ShortcutsProvider } from './shortcuts/ShortcutsContext.jsx';
 import { AppShell } from './shell/AppShell.jsx';
+import { StudioShell } from './platform/StudioShell.jsx';
+import { WorkspaceProvider, useWorkspace } from './platform/WorkspaceContext.jsx';
+import { viewKeyForRoute } from './platform/mode-view.js';
 import { WritesProvider } from './shell/writes.jsx';
 import { SearchQueryProvider } from './searchQuery.jsx';
 import { StatusProvider, libraryVersion, useStatus } from './status.jsx';
@@ -76,14 +79,43 @@ function RecoverBanner() {
   );
 }
 
+/** The page of a module that is off (M07-J04): the address still works, it just says so. */
+function TurnedOffPage({ gate }) {
+  return (
+    <main id="main" tabIndex={-1} className="page">
+      <h1>This feature is turned off</h1>
+      <p>
+        {gate ? `The ${gate} module` : 'Every module of this mode'} is off for this profile or this project. Turn it on under Features in <Link to="/settings">Settings</Link> (a project that requires it off must be changed in library.md or book.md).
+      </p>
+    </main>
+  );
+}
+
+/** The route a view key stands for: a mode page shows the same page, with the same props, as the tab route of its first visible view. */
+function routeForView(bookId, key) {
+  if (key === 'manuscript') return { name: 'book', bookId, sceneId: null, file: null };
+  if (key === 'interior') return { name: 'interior', bookId };
+  return { name: 'tab', bookId, tab: key };
+}
+
+const BOOK_ROUTES = ['book', 'tab', 'mode', 'interior'];
+
 function Routes() {
-  const { pathname, search } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const { status } = useStatus();
   const prefs = usePrefs();
+  const { workspace, loaded } = useWorkspace();
   const { data: books } = useApi('/api/books', libraryVersion(status));
-  const route = parseRoute(pathname, search);
+  const parsed = parseRoute(pathname, search);
+  let route = parsed;
+  let modeOff = false;
+  if (parsed.name === 'mode') {
+    const key = viewKeyForRoute(parsed, prefs.moduleOn);
+    if (key === null) modeOff = true;
+    else route = routeForView(parsed.bookId, key);
+  }
   // an old address (/books/:id/canvas...) is replaced by the new one, so Back does not return to it
-  const redirect = redirectFor(pathname, search);
+  const redirect = redirectFor(pathname, search, hash);
   useEffect(() => {
     if (redirect === null) return;
     window.history.replaceState(null, '', redirect);
@@ -92,7 +124,10 @@ function Routes() {
   let view;
   let bookId = null;
   let tab = 'manuscript';
-  if (route.name === 'library') view = <LibraryView />;
+  if (modeOff) {
+    bookId = parsed.bookId;
+    view = <TurnedOffPage gate={null} />;
+  } else if (route.name === 'library') view = <LibraryView />;
   else if (route.name === 'settings') view = <SettingsView section={route.section} />;
   else if (route.name === 'members') view = <MembersView />;
   else if (route.name === 'bookSettings') {
@@ -113,14 +148,7 @@ function Routes() {
     const gate = tabModule(route.tab);
     if (gate !== null && !tabVisible(route.tab, prefs.moduleOn)) {
       // the page of a module that is off (M07-J04): the address still works, it just says so
-      view = (
-        <main id="main" tabIndex={-1} className="page">
-          <h1>This feature is turned off</h1>
-          <p>
-            The {gate} module is off for this profile or this project. Turn it on under Features in <Link to="/settings">Settings</Link> (a project that requires it off must be changed in library.md or book.md).
-          </p>
-        </main>
-      );
+      view = <TurnedOffPage gate={gate} />;
     } else if (route.tab === 'timeline') view = <TimelineView bookId={route.bookId} search={search} />;
     else if (route.tab === 'continuity') view = <ContinuityView bookId={route.bookId} search={search} />;
     else if (route.tab === 'notes') view = <NotesView bookId={route.bookId} search={search} />;
@@ -140,8 +168,19 @@ function Routes() {
       </main>
     );
   }
+  const banner = <RecoverBanner />;
+  if (BOOK_ROUTES.includes(parsed.name)) {
+    if (!loaded) return null; // the saved choice of shell is not known yet: showing one and then the other would remount the page
+    if (workspace.shell === 'studio') {
+      return (
+        <StudioShell books={books} bookId={bookId} tab={tab} banner={banner} location={{ pathname, search, hash }}>
+          {view}
+        </StudioShell>
+      );
+    }
+  }
   return (
-    <AppShell books={books} bookId={bookId} tab={tab} banner={<RecoverBanner />}>
+    <AppShell books={books} bookId={bookId} tab={tab} banner={banner}>
       {view}
     </AppShell>
   );
@@ -152,17 +191,19 @@ function Workspace() {
   return (
     <StatusProvider>
       <RoutedPrefsProvider>
-        <ShortcutsProvider>
-          <WritesProvider>
-            <FocusProvider>
-              <TimerProvider>
-                <SearchQueryProvider>
-                  <Routes />
-                </SearchQueryProvider>
-              </TimerProvider>
-            </FocusProvider>
-          </WritesProvider>
-        </ShortcutsProvider>
+        <WorkspaceProvider>
+          <ShortcutsProvider>
+            <WritesProvider>
+              <FocusProvider>
+                <TimerProvider>
+                  <SearchQueryProvider>
+                    <Routes />
+                  </SearchQueryProvider>
+                </TimerProvider>
+              </FocusProvider>
+            </WritesProvider>
+          </ShortcutsProvider>
+        </WorkspaceProvider>
       </RoutedPrefsProvider>
     </StatusProvider>
   );

@@ -42,13 +42,23 @@ const TAB_ALIASES = { canvas: 'plan' };
 
 /**
  * Where an old address should be replaced by: `/books/:id/canvas?canvas=x` -> `/books/:id/plan?canvas=x` (the search is kept as it is). Null when the address is current.
- * @param {string} pathname @param {string} [search] @returns {string | null}
+ * The hash is kept too, when it starts with '#'.
+ * @param {string} pathname @param {string} [search] @param {string} [hash] @returns {string | null}
  */
-export function redirectFor(pathname, search = '') {
+export function redirectFor(pathname, search = '', hash = '') {
   const m = /^\/books\/([^/]+)\/([^/]+)\/?$/.exec(pathname);
   if (!m || !Object.hasOwn(TAB_ALIASES, m[2])) return null;
   const t = PROJECT_TABS.find((x) => x.key === TAB_ALIASES[m[2]]);
-  return `/books/${m[1]}${t ? t.path : ''}${search}`;
+  return `/books/${m[1]}${t ? t.path : ''}${search}${typeof hash === 'string' && hash.startsWith('#') ? hash : ''}`;
+}
+
+/** The v3 mode pages, `/books/:id/<mode>`. 'plan' is deliberately absent: `/books/:id/plan` stays the existing tab route. */
+export const MODE_ROUTE_IDS = Object.freeze(['home', 'develop', 'world', 'write', 'revise', 'publish']);
+
+/** @param {string} bookId @param {string} mode a MODE_ROUTE_IDS id or 'plan' @returns {string | null} */
+export function modeHref(bookId, mode) {
+  if (mode !== 'plan' && !MODE_ROUTE_IDS.includes(mode)) return null;
+  return `/books/${encodeURIComponent(bookId)}/${mode}`;
 }
 
 /** The sections of Settings (the whole app: this profile, the AI providers, the integrations, the members). Each is a tab with its own address. */
@@ -85,7 +95,7 @@ export function tabHref(bookId, tab) {
 /**
  * @param {string} pathname
  * @param {string} [search]
- * @returns {{ name: 'library' } | { name: 'settings', section?: string } | { name: 'bookSettings', bookId: string, section: string } | { name: 'members' } | { name: 'book', bookId: string, sceneId: string | null, file: string | null } | { name: 'tab', bookId: string, tab: string } | { name: 'interior', bookId: string } | { name: 'notfound' }}
+ * @returns {{ name: 'library' } | { name: 'settings', section?: string } | { name: 'bookSettings', bookId: string, section: string } | { name: 'members' } | { name: 'book', bookId: string, sceneId: string | null, file: string | null } | { name: 'tab', bookId: string, tab: string } | { name: 'interior', bookId: string } | { name: 'mode', bookId: string, mode: string } | { name: 'notfound' }}
  */
 export function parseRoute(pathname, search = '') {
   if (pathname === '/' || pathname === '') return { name: 'library' };
@@ -115,6 +125,7 @@ export function parseRoute(pathname, search = '') {
     return { name: 'book', bookId, sceneId: params.get('scene'), file: params.get('file') };
   }
   if (m[2] === 'interior') return { name: 'interior', bookId }; // M13-J05: a full page (Export > Book interior), not a tab
+  if (MODE_ROUTE_IDS.includes(m[2])) return { name: 'mode', bookId, mode: m[2] };
   if (PLACEHOLDER_TABS.includes(m[2])) return { name: 'tab', bookId, tab: m[2] };
   if (Object.hasOwn(TAB_ALIASES, m[2])) return { name: 'tab', bookId, tab: TAB_ALIASES[m[2]] }; // the old address; App replaces the URL (redirectFor)
   return { name: 'notfound' };
