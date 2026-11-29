@@ -43,6 +43,8 @@ import { WorldGraph } from './world/WorldGraph.jsx';
 import { IdeasView } from './notes/IdeasView.jsx';
 import { PreflightView } from './publish/PreflightView.jsx';
 import { SeriesStudio } from './series/SeriesStudio.jsx';
+import { ExtensionsProvider } from './extensions/ExtensionsContext.jsx';
+import { SafeModeBanner } from './extensions/SafeModeBanner.jsx';
 
 /** The consent page an AI app sends the owner to when it signs in with OAuth (shown without the app shell). */
 const OAUTH_PATH = '/oauth/authorize';
@@ -180,7 +182,12 @@ function Routes() {
       </main>
     );
   }
-  const banner = <RecoverBanner />;
+  const banner = (
+    <>
+      <SafeModeBanner />
+      <RecoverBanner />
+    </>
+  );
   if (BOOK_ROUTES.includes(parsed.name)) {
     if (!loaded) return null; // the saved choice of shell is not known yet: showing one and then the other would remount the page
     if (workspace.shell === 'studio') {
@@ -202,21 +209,23 @@ function Routes() {
 function Workspace() {
   return (
     <StatusProvider>
-      <RoutedPrefsProvider>
-        <WorkspaceProvider>
-          <ShortcutsProvider>
-            <WritesProvider>
-              <FocusProvider>
-                <TimerProvider>
-                  <SearchQueryProvider>
-                    <Routes />
-                  </SearchQueryProvider>
-                </TimerProvider>
-              </FocusProvider>
-            </WritesProvider>
-          </ShortcutsProvider>
-        </WorkspaceProvider>
-      </RoutedPrefsProvider>
+      <ExtensionsProvider>
+        <RoutedPrefsProvider>
+          <WorkspaceProvider>
+            <ShortcutsProvider>
+              <WritesProvider>
+                <FocusProvider>
+                  <TimerProvider>
+                    <SearchQueryProvider>
+                      <Routes />
+                    </SearchQueryProvider>
+                  </TimerProvider>
+                </FocusProvider>
+              </WritesProvider>
+            </ShortcutsProvider>
+          </WorkspaceProvider>
+        </RoutedPrefsProvider>
+      </ExtensionsProvider>
     </StatusProvider>
   );
 }

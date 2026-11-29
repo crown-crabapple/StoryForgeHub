@@ -1,7 +1,7 @@
 // The per-user workspace document (shell, density, per-book mode/tabs, recent locations) the server stores opaquely.
 // Pure: no React, no DOM. Every updater returns a NEW state and never mutates its input.
 import { formatRef, parseRef } from '@storyforge/format/story-ref';
-import { modeById } from './mode-registry.js';
+import { BUILTIN_VIEW_KEYS, MODE_ICONS, modeById } from './mode-registry.js';
 
 /**
  * @typedef {{ url: string, label: string }} WorkspaceTab
@@ -12,6 +12,8 @@ import { modeById } from './mode-registry.js';
 
 export const WORKSPACE_VERSION = 1;
 export const LIMITS = Object.freeze({ tabsPerBook: 12, recent: 50, books: 200, url: 2000, label: 120, pins: 20, basket: 50 });
+/** The limits of the custom modes (Phase 7): how many, the label length, the views in one. */
+export const MODE_LIMITS = Object.freeze({ modes: 6, label: 40, views: 8 });
 export const MAX_BYTES = 64 * 1024;
 
 /** Widths (px) of the studio's explorer and inspector: the resize range, the key step and the default. */
@@ -26,6 +28,14 @@ export function clampWidth(which, w) {
   if (typeof w !== 'number' || !Number.isFinite(w)) return r.def;
   return Math.min(r.max, Math.max(r.min, Math.round(w)));
 }
+
+/** A custom mode's id, and the id of an extension's mode (checked by shape only: whether it is loaded is the shell's business). */
+export const CUSTOM_MODE_ID = /^my-[a-z0-9-]{1,30}$/;
+const EXT_MODE_ID = /^ext:[A-Za-z0-9_.:-]{1,120}$/;
+/** @param {unknown} id */
+export const isExtraModeId = (id) => typeof id === 'string' && (CUSTOM_MODE_ID.test(id) || EXT_MODE_ID.test(id));
+/** A mode id a book may remember: a built-in mode, or a custom or extension id (kept even when that mode is not loaded). @param {unknown} id */
+const isRememberable = (id) => typeof id === 'string' && (modeById(id) !== null || isExtraModeId(id));
 
 const SHELLS = ['studio', 'classic'];
 const DENSITIES = ['standard', 'advanced'];
@@ -107,7 +117,7 @@ export function normalizeWorkspace(raw) {
       return { value: emptyWorkspace(), problems };
     }
     const value = emptyWorkspace();
-    const known = ['v', 'shell', 'density', 'explorer', 'inspector', 'books', 'recent'];
+    const known = ['v', 'shell', 'density', 'explorer', 'inspector', 'books', 'recent', 'customModes'];
     for (const k of Object.keys(raw)) {
       if (known.includes(k) || FORBIDDEN_KEYS.includes(k)) continue;
       const c = plainCopy(raw[k]);
@@ -132,6 +142,11 @@ export function normalizeWorkspace(raw) {
       if (isRecord(raw.inspector) && typeof raw.inspector.shown === 'boolean') {
         value.inspector = { shown: raw.inspector.shown, width: clampWidth('inspector', raw.inspector.width) };
       } else problems.push('invalid inspector');
+    }
+
+    if (raw.customModes !== undefined) {
+      if (!Array.isArray(raw.customModes)) problems.push('customModes is not an array');
+      else value.customModes = normalizeCustomModes(raw.customModes, problems);
     }
 
     if (raw.books !== undefined) {
@@ -177,6 +192,38 @@ export function normalizeWorkspace(raw) {
   }
 }
 
+/**
+ * The valid custom modes of a stored list: at most MODE_LIMITS.modes, unique ids (my-...), a label of 1 to 40 characters, an icon from MODE_ICONS, and 1 to 8 unique built-in view keys.
+ * An entry with a bad id, label or icon is dropped; unknown view keys are dropped, and an entry left with no view is dropped.
+ * @param {unknown[]} list @param {string[]} [problems] @returns {{ id: string, label: string, icon: string, views: string[] }[]}
+ */
+export function normalizeCustomModes(list, problems = []) {
+  const out = [];
+  for (const e of list) {
+    if (out.length >= MODE_LIMITS.modes) {
+      problems.push('too many custom modes; extra dropped');
+      break;
+    }
+    if (!isRecord(e) || typeof e.id !== 'string' || !CUSTOM_MODE_ID.test(e.id) || out.some((x) => x.id === e.id)) {
+      problems.push('dropped invalid custom mode');
+      continue;
+    }
+    const label = typeof e.label === 'string' ? e.label.trim() : '';
+    // eslint-disable-next-line no-control-regex
+    if (label.length < 1 || label.length > MODE_LIMITS.label || /[ --]/.test(label) || typeof e.icon !== 'string' || !MODE_ICONS.includes(e.icon)) {
+      problems.push(`dropped custom mode ${e.id}: bad label or icon`);
+      continue;
+    }
+    const views = Array.isArray(e.views) ? [...new Set(e.views.filter((k) => typeof k === 'string' && BUILTIN_VIEW_KEYS.includes(k)))].slice(0, MODE_LIMITS.views) : [];
+    if (views.length === 0) {
+      problems.push(`dropped custom mode ${e.id}: no known views`);
+      continue;
+    }
+    out.push({ id: e.id, label, icon: e.icon, views });
+  }
+  return out;
+}
+
 /** @returns {BookWorkspace | null} */
 function normalizeBook(raw, key, problems) {
   if (!isRecord(raw)) {
@@ -191,14 +238,14 @@ function normalizeBook(raw, key, problems) {
     if (c !== undefined) book[k] = c;
   }
   if (raw.mode !== null && raw.mode !== undefined) {
-    if (typeof raw.mode === 'string' && modeById(raw.mode)) book.mode = raw.mode;
+    if (isRememberable(raw.mode)) book.mode = raw.mode;
     else problems.push(`book ${key}: unknown mode dropped`);
   }
   if (raw.lastByMode !== undefined) {
     if (!isRecord(raw.lastByMode)) problems.push(`book ${key}: lastByMode is not an object`);
     else {
       for (const m of Object.keys(raw.lastByMode)) {
-        if (modeById(m) && isSafeUrl(raw.lastByMode[m])) book.lastByMode[m] = raw.lastByMode[m];
+        if (isRememberable(m) && isSafeUrl(raw.lastByMode[m])) book.lastByMode[m] = raw.lastByMode[m];
         else problems.push(`book ${key}: dropped lastByMode entry`);
       }
     }
@@ -268,12 +315,36 @@ function withBook(s, bookId) {
 
 const validTab = (t) => isRecord(t) && isSafeUrl(t.url) && typeof t.label === 'string';
 
-/** @param {Workspace} s @param {string} bookId @param {string} modeId @param {string} url @returns {Workspace} */
-export function rememberLocation(s, bookId, modeId, url) {
-  if (!isBookKey(bookId) || !modeById(modeId) || !isSafeUrl(url)) return s;
+/**
+ * @param {Workspace} s @param {string} bookId @param {string} modeId @param {string} url
+ * @param {{ keepMode?: boolean }} [opts] `keepMode`: remember the place but leave the book's saved mode as it is (a saved mode that is not loaded must not be lost)
+ * @returns {Workspace}
+ */
+export function rememberLocation(s, bookId, modeId, url, opts = {}) {
+  if (!isBookKey(bookId) || !isRememberable(modeId) || !isSafeUrl(url)) return s;
+  const { next, book } = withBook(s, bookId);
+  if (opts.keepMode !== true) book.mode = modeId;
+  book.lastByMode[modeId] = url;
+  return next;
+}
+
+/** Make `modeId` the book's mode (the author chose it from the mode bar or the palette). Unchanged when it already is or the id is not a mode id. @param {Workspace} s @param {string} bookId @param {string} modeId @returns {Workspace} */
+export function setBookMode(s, bookId, modeId) {
+  if (!isBookKey(bookId) || !isRememberable(modeId)) return s;
+  if (Object.hasOwn(s.books, bookId) && s.books[bookId].mode === modeId) return s;
   const { next, book } = withBook(s, bookId);
   book.mode = modeId;
-  book.lastByMode[modeId] = url;
+  return next;
+}
+
+/** The author's saved custom modes (none when the document has none). @param {Workspace} s @returns {{ id: string, label: string, icon: string, views: string[] }[]} */
+export const customModesOf = (s) => (Array.isArray(s?.customModes) ? s.customModes : []);
+
+/** Replace the custom modes with the valid part of `list` (see normalizeCustomModes). @param {Workspace} s @param {unknown[]} list @returns {Workspace} */
+export function setCustomModes(s, list) {
+  if (!Array.isArray(list)) return s;
+  const next = clone(s);
+  next.customModes = normalizeCustomModes(list);
   return next;
 }
 

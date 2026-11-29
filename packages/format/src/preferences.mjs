@@ -170,7 +170,9 @@ export const isGrammarWord = (w) => typeof w === 'string' && w.length >= 1 && w.
 
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const inRange = (v, [lo, hi]) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
-export const THEME_RE = /^(dark|light|high-contrast|custom:[A-Za-z0-9][A-Za-z0-9 _-]{0,39})$/;
+export const THEME_RE = /^(dark|light|high-contrast|custom:[A-Za-z0-9][A-Za-z0-9 _-]{0,39}|ext:[a-z0-9]+(?:-[a-z0-9]+)*:[A-Za-z0-9][A-Za-z0-9 _-]{0,39})$/; // v3 Phase 7: ext:<extension>:<theme>
+/** v3 Phase 7: an extension layout's key, ext:<extension>:<layout> (the extension slug can be longer than a plain layout name's 40 characters). */
+const EXT_LAYOUT_RE = /^ext:[a-z0-9]+(?:-[a-z0-9]+)*:[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$/;
 export const COMMAND_ID_RE = /^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/;
 
 /**
@@ -279,7 +281,7 @@ export function preferenceProblems(key, value) {
     case 'export':
       return isMap(value) ? [] : [{ location: key, message: `${key} must be a mapping` }];
     case 'theme':
-      return typeof value === 'string' && THEME_RE.test(value) ? [] : [{ location: key, message: 'theme must be dark, light, high-contrast or custom:<name>' }];
+      return typeof value === 'string' && THEME_RE.test(value) ? [] : [{ location: key, message: 'theme must be dark, light, high-contrast, custom:<name> or ext:<extension>:<name>' }];
     case 'typography': {
       if (!isMap(value)) return [{ location: key, message: 'typography must be a mapping' }];
       for (const [k, v] of Object.entries(value)) {
@@ -297,7 +299,7 @@ export function preferenceProblems(key, value) {
       if (!isMap(value)) return [{ location: key, message: 'layout must be a mapping' }];
       for (const [k, v] of Object.entries(value)) {
         if (k === 'name') {
-          if (typeof v !== 'string' || v.trim() === '' || v.length > 40) bad(`${key}.${k}`, 'layout name must be a short non-empty string');
+          if (typeof v !== 'string' || v.trim() === '' || (v.length > 40 && !(v.length <= 160 && EXT_LAYOUT_RE.test(v)))) bad(`${key}.${k}`, 'layout name must be a short non-empty string');
         } else if (k === 'rail' || k === 'inspector') {
           if (!isMap(v)) bad(`${key}.${k}`, `${k} must be a mapping with shown and width`);
           else {
@@ -489,6 +491,36 @@ export const MAX_CUSTOM_THEMES = 20;
 export const MAX_CUSTOM_LAYOUTS = 20;
 
 /**
+ * Problems of one custom theme (name and colours); also the rule set of an extension manifest's themes. `at` is the location prefix (`customThemes`).
+ * @param {string} name @param {any} tokens @param {string} at @returns {{ location: string, message: string }[]}
+ */
+export function customThemeProblems(name, tokens, at) {
+  /** @type {{ location: string, message: string }[]} */
+  const out = [];
+  if (!CUSTOM_NAME_RE.test(name)) out.push({ location: `${at}.${name}`, message: 'a theme name is 1 to 40 letters, digits, spaces, hyphens or underscores' });
+  else if (!isMap(tokens)) out.push({ location: `${at}.${name}`, message: 'a theme is an object of token name to #RRGGBB colour' });
+  else {
+    for (const [token, colour] of Object.entries(tokens)) {
+      if (!THEME_TOKENS.includes(token)) out.push({ location: `${at}.${name}.${token}`, message: `unknown token (${THEME_TOKENS.join(', ')})` });
+      else if (typeof colour !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(colour)) out.push({ location: `${at}.${name}.${token}`, message: 'a colour like #1A2B3C' });
+    }
+  }
+  return out;
+}
+
+/**
+ * Problems of one custom layout (name and shape); also the rule set of an extension manifest's layouts. `at` is the location prefix (`layouts`).
+ * @param {string} name @param {any} layout @param {string} at @returns {{ location: string, message: string }[]}
+ */
+export function customLayoutProblems(name, layout, at) {
+  /** @type {{ location: string, message: string }[]} */
+  const out = [];
+  if (!CUSTOM_NAME_RE.test(name)) out.push({ location: `${at}.${name}`, message: 'a layout name is 1 to 40 letters, digits, spaces, hyphens or underscores' });
+  else for (const p of preferenceProblems('layout', layout)) out.push({ location: p.location.replace(/^layout/, `${at}.${name}`), message: p.message });
+  return out;
+}
+
+/**
  * Problems in the extra profile-only keys (`customThemes`, `layouts`) and in every preference key of a profile.
  * @param {any} profile @returns {{ location: string, message: string }[]}
  */
@@ -502,25 +534,13 @@ export function profileProblems(profile) {
       if (!isMap(value)) out.push({ location: key, message: 'customThemes must be an object of theme name to colours' });
       else {
         if (Object.keys(value).length > MAX_CUSTOM_THEMES) out.push({ location: key, message: `at most ${MAX_CUSTOM_THEMES} custom themes` });
-        for (const [name, tokens] of Object.entries(value)) {
-          if (!CUSTOM_NAME_RE.test(name)) out.push({ location: `${key}.${name}`, message: 'a theme name is 1 to 40 letters, digits, spaces, hyphens or underscores' });
-          else if (!isMap(tokens)) out.push({ location: `${key}.${name}`, message: 'a theme is an object of token name to #RRGGBB colour' });
-          else {
-            for (const [token, colour] of Object.entries(tokens)) {
-              if (!THEME_TOKENS.includes(token)) out.push({ location: `${key}.${name}.${token}`, message: `unknown token (${THEME_TOKENS.join(', ')})` });
-              else if (typeof colour !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(colour)) out.push({ location: `${key}.${name}.${token}`, message: 'a colour like #1A2B3C' });
-            }
-          }
-        }
+        for (const [name, tokens] of Object.entries(value)) out.push(...customThemeProblems(name, tokens, key));
       }
     } else if (key === 'layouts') {
       if (!isMap(value)) out.push({ location: key, message: 'layouts must be an object of layout name to layout' });
       else {
         if (Object.keys(value).length > MAX_CUSTOM_LAYOUTS) out.push({ location: key, message: `at most ${MAX_CUSTOM_LAYOUTS} custom layouts` });
-        for (const [name, layout] of Object.entries(value)) {
-          if (!CUSTOM_NAME_RE.test(name)) out.push({ location: `${key}.${name}`, message: 'a layout name is 1 to 40 letters, digits, spaces, hyphens or underscores' });
-          else for (const p of preferenceProblems('layout', layout)) out.push({ location: p.location.replace(/^layout/, `${key}.${name}`), message: p.message });
-        }
+        for (const [name, layout] of Object.entries(value)) out.push(...customLayoutProblems(name, layout, key));
       }
     } else if (PREFERENCE_KEYS.includes(key)) {
       for (const p of preferenceProblems(key, value)) out.push(p);

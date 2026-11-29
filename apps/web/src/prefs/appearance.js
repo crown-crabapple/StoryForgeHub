@@ -142,8 +142,9 @@ export function cssVariables(effective, extra = {}) {
   const theme = resolveTheme(effective?.theme ?? 'dark', extra.customThemes ?? {});
   /** @type {Record<string, string>} */
   const vars = {};
-  if (theme.name !== 'dark') for (const [k, v] of Object.entries(theme.tokens)) if (DARK[k] !== v || theme.name.startsWith('custom:')) vars[k] = v;
-  if (theme.name !== 'dark' && !theme.name.startsWith('custom:')) for (const [k, v] of Object.entries(theme.extra)) if (DARK_EXTRA[k] !== v) vars[k] = v;
+  const own = theme.name.startsWith('custom:') || theme.name.startsWith('ext:');
+  if (theme.name !== 'dark') for (const [k, v] of Object.entries(theme.tokens)) if (DARK[k] !== v || own) vars[k] = v;
+  if (theme.name !== 'dark' && !own) for (const [k, v] of Object.entries(theme.extra)) if (DARK_EXTRA[k] !== v) vars[k] = v;
   Object.assign(vars, typographyVars(effective?.typography));
   Object.assign(vars, layoutVars(extra.layoutOverride ?? effectiveLayout(effective?.layout, extra.layouts)));
   return vars;

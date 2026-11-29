@@ -131,6 +131,20 @@ Contract: [V3-P6-series-studio.md](../../contracts/V3-P6-series-studio.md).
 
 Known limits are listed in the contract.
 
+## Phase 7: declarative extensions
+
+Contract: [V3-P7-extensions.md](../../contracts/V3-P7-extensions.md). Decision: [ADR 0011](../../decisions/0011-declarative-extensions-no-executable-code.md).
+
+| Deliverable | Status |
+| --- | --- |
+| Per-user custom modes (`customModes` in the workspace document) | built |
+| Extension manifest (`storyforge.extension/v1`) validated by the format package | built |
+| Owner approval pinned to the manifest hash; changed manifests go inactive | built |
+| Settings → Extensions | built |
+| Safe mode (`--safe-mode`, `STORYFORGE_SAFE_MODE=1`) | built |
+| API and MCP unchanged (golden tests) | built |
+| Executable extensions | not built (ADR 0011) |
+
 ## Owner decisions (2026-11-28)
 
 1. **Canonical storage.** The database is the master copy. Markdown is an export and import format. This confirms [ADR 0004](../../decisions/0004-hosted-database-canonical.md) and overrides the "Markdown-canonical, local-first" constraint in the v3 spec.

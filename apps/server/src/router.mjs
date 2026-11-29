@@ -9,6 +9,7 @@ import { ExportError, ExportVerificationError, FORMATS, INCLUDE_MODES, RestoreEr
 import pkg from '../package.json' with { type: 'json' };
 import { handleAiRead, handleAiWrite } from './ai-routes.mjs';
 import { handleIntegrationsRead, handleIntegrationsWrite } from './plugin-admin.mjs';
+import { handleExtensionsRead, handleExtensionsWrite } from './extension-admin.mjs';
 import { checkModule, handlePreferencesRead, handleProfileWrite, styleChecksOf } from './preferences.mjs';
 import { handleEpubChecksWrite, handleToolsRead, handleToolsWrite, handleValidationCancel, handleValidationRead, handleValidationStart } from './epub-routes.mjs';
 import { handleInteriorFingerprint, handleInteriorLayout, handleInteriorPreview, handleInteriorSnapshot } from './interior-routes.mjs';
@@ -75,6 +76,7 @@ export async function handleApi(repository, pathname, state, params = new URLSea
         watch: status.watch,
         books: status.books,
         recover: { needsAttention: last?.needsAttention ?? [], rolledBack: last?.rolledBack ?? [] },
+        safeMode: state?.safeMode === true, // V3-P7: started with --safe-mode / STORYFORGE_SAFE_MODE=1: no extension contributes anything
         ...(state?.database ? { database: await state.database() } : {}), // database mode only: { kind, library_id, files }; never the URL
       },
     };
@@ -87,6 +89,9 @@ export async function handleApi(repository, pathname, state, params = new URLSea
   if (a === 'search' && b === undefined) return handleSearch(repository, params);
   // M08-J02: the plugins found in the library and the access granted to them; the webhook subscriptions (never a token or a secret)
   if ((a === 'plugins' || a === 'webhooks') && b === undefined) return handleIntegrationsRead(repository, state, a);
+  // V3-P7: declarative extensions found in the library with their status, and what the approved ones contribute
+  if (a === 'extensions' && b === undefined) return handleExtensionsRead(repository, state, 'list');
+  if (a === 'extensions' && b === 'active' && c === undefined) return handleExtensionsRead(repository, state, 'active');
   if (a === 'index' && b === 'status' && c === undefined) {
     return { status: 200, body: await repository.indexStatus() };
   }
@@ -739,7 +744,7 @@ export function parseContextQuery(params) {
  * Which write route (if any) a method + path is. Anything else non-GET stays 405.
  * @param {string} method
  * @param {string} pathname
- * @returns {{ route: string, profileId?: string, bookId?: string, commentId?: string, sceneId?: string, entryId?: string, threadId?: string, eventId?: string, noteId?: string, n?: string, opId?: string, file?: string, goalId?: string, taskId?: string, tokenId?: string, webhookId?: string, scanId?: string, validationId?: string } | null}
+ * @returns {{ route: string, profileId?: string, bookId?: string, commentId?: string, sceneId?: string, entryId?: string, threadId?: string, eventId?: string, noteId?: string, n?: string, opId?: string, file?: string, goalId?: string, taskId?: string, tokenId?: string, webhookId?: string, slug?: string, scanId?: string, validationId?: string } | null}
  */
 export function matchWriteRoute(method, pathname) {
   const parts = pathname.split('/').filter(Boolean).map(decode);
@@ -782,6 +787,12 @@ export function matchWriteRoute(method, pathname) {
   if (a === 'plugins' && b === 'grants') {
     if (method === 'POST' && c === undefined) return { route: 'plugin-grant' };
     if (method === 'DELETE' && c !== undefined && d === undefined) return { route: 'plugin-revoke', tokenId: c };
+    return null;
+  }
+  // V3-P7 declarative extensions: the owner's approval (owner only in shared mode)
+  if (a === 'extensions' && b !== undefined && method === 'POST') {
+    if (c === 'approve' && d === undefined) return { route: 'extension-approve', slug: b };
+    if (c === 'revoke' && d === undefined) return { route: 'extension-revoke', slug: b };
     return null;
   }
   if (a === 'webhooks') {
@@ -1196,6 +1207,7 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
   if (!isObject(body)) return badRequest('body must be a JSON object');
   if (match.route.startsWith('profile-')) return handleProfileWrite(match, body, state); // M07-J04: a file in the user config folder, no library file
   if (match.route.startsWith('plugin-') || match.route.startsWith('webhook-')) return handleIntegrationsWrite(repository, match, body, state); // M08-J02: files in the user config (or shared-data) folder, no library file
+  if (match.route.startsWith('extension-')) return handleExtensionsWrite(repository, match, body, state, ctx); // V3-P7: extensions.json in the user config (or shared-data) folder, no library file
   if (match.route === 'tools-save') return handleToolsWrite(state, body); // M13-J04: tools.json in the user config folder, no library file
   const off = await checkModule(repository, state, match); // M07-J04: a write of a module that is off is refused (403 MODULE_OFF) before anything runs
   if (off) return off;

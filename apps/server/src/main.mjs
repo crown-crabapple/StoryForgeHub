@@ -364,7 +364,10 @@ async function runServer() {
   } catch (e) {
     fail(e instanceof Error ? e.message : String(e), 2);
   }
-  const server = createServer({ host, webRoot, recoverReport, instance, shared: sharedState, profile, database: dbState?.status });
+  // V3-P7 safe mode: read once, here. --safe-mode or STORYFORGE_SAFE_MODE=1 starts the server with no extension contributions at all.
+  const safeMode = argv.includes('--safe-mode') || process.env.STORYFORGE_SAFE_MODE === '1';
+  if (safeMode) process.stdout.write('Safe mode: extensions are turned off.\n');
+  const server = createServer({ host, webRoot, recoverReport, instance, shared: sharedState, profile, database: dbState?.status, safeMode });
   const shownHost = bindHost.includes(':') ? `[${bindHost}]` : bindHost;
   server.on('error', (e) => fail(`cannot listen on ${bindHost}:${config.port}: ${e.message}`, 1));
 

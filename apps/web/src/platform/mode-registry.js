@@ -21,8 +21,60 @@ export const MODES = Object.freeze([
   mode('publish', 'Publish', 6, 'upload', [['preflight', 'Preflight'], ['interior', 'Book interior']]),
 ]);
 
-/** @param {string} id @returns {Mode | null} */
-export const modeById = (id) => MODES.find((m) => m.id === id) ?? null;
+/** The icons a mode can use: the ones the built-in modes and tools already draw. */
+export const MODE_ICONS = Object.freeze(['home', 'bulb', 'globe', 'layers', 'pen', 'check', 'upload', 'notes', 'search', 'tasks', 'timeline', 'spark']);
+
+/** Every built-in view key (what a custom or extension mode may be made of). Kept equal to @storyforge/format BUILTIN_VIEW_KEYS by a test. */
+export const BUILTIN_VIEW_KEYS = Object.freeze(MODES.flatMap((m) => m.views.map((v) => v.key)));
+
+/** The label of a built-in view, or the key itself. @param {string} key */
+export const viewLabel = (key) => {
+  for (const m of MODES) for (const v of m.views) if (v.key === key) return v.label;
+  return key;
+};
+
+/**
+ * A mode made from built-in views (a custom mode of the author's, or one an approved extension contributes), shaped like a built-in one.
+ * Invalid input (an unknown icon, no known view) gives null. Labels are display text only.
+ * @param {{ id?: unknown, label?: unknown, icon?: unknown, views?: unknown }} entry @param {number} order @returns {Mode | null}
+ */
+export function extraMode(entry, order) {
+  if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string' || typeof entry.label !== 'string' || entry.label === '') return null;
+  const views = Array.isArray(entry.views) ? [...new Set(entry.views.filter((k) => typeof k === 'string' && BUILTIN_VIEW_KEYS.includes(k)))] : [];
+  if (views.length === 0) return null;
+  const icon = typeof entry.icon === 'string' && MODE_ICONS.includes(entry.icon) ? entry.icon : 'spark';
+  return Object.freeze({ id: entry.id, label: entry.label, order, icon, views: Object.freeze(views.map((key) => Object.freeze({ key, label: viewLabel(key) }))) });
+}
+
+/** The author's custom modes, then the extension modes, as modes (custom first, in order). @param {unknown} [custom] @param {unknown} [extension] @returns {Mode[]} */
+export function extraModes(custom = [], extension = []) {
+  const out = [];
+  for (const [list, base] of [[custom, 100], [extension, 200]]) {
+    if (!Array.isArray(list)) continue;
+    list.forEach((e, i) => {
+      const m = extraMode(e, base + i);
+      if (m && !out.some((x) => x.id === m.id)) out.push(m);
+    });
+  }
+  return out;
+}
+
+/** The built-in modes followed by extra modes. @param {ReadonlyArray<Mode>} [extra] @returns {Mode[]} */
+export const allModes = (extra = []) => [...MODES, ...extra];
+
+/** @param {string} id @param {ReadonlyArray<Mode>} [extra] custom or extension modes, looked up after the built-in ones @returns {Mode | null} */
+export const modeById = (id, extra = []) => MODES.find((m) => m.id === id) ?? extra.find((m) => m.id === id) ?? null;
+
+/**
+ * The mode to show: the one the address belongs to, unless the book's saved mode is a loaded custom or extension mode that also owns the current view.
+ * A saved mode that is not loaded is ignored (the default shows) and is never rewritten here.
+ * @param {string | null} routeMode @param {unknown} saved @param {string | null} viewKey @param {ReadonlyArray<Mode>} [extra] @returns {string | null}
+ */
+export function resolveActiveMode(routeMode, saved, viewKey, extra = []) {
+  if (typeof saved !== 'string' || viewKey === null) return routeMode;
+  const own = extra.find((m) => m.id === saved);
+  return own && own.views.some((v) => v.key === viewKey) ? own.id : routeMode;
+}
 
 /** @param {string} key a tab/view key @returns {string | null} the id of the mode that owns it */
 export const modeForView = (key) => MODES.find((m) => m.views.some((v) => v.key === key))?.id ?? null;
@@ -62,11 +114,17 @@ export function viewVisible(key, moduleOn, ctx = {}) {
   return tabVisible(key, moduleOn);
 }
 
-/** @param {string} modeId @param {(id: string) => boolean} moduleOn @param {{ inSeries?: boolean }} [ctx] @returns {ModeView[]} */
-export const visibleViews = (modeId, moduleOn, ctx = {}) => (modeById(modeId)?.views ?? []).filter((v) => viewVisible(v.key, moduleOn, ctx));
+/** @param {string} modeId @param {(id: string) => boolean} moduleOn @param {{ inSeries?: boolean }} [ctx] @param {ReadonlyArray<Mode>} [extra] @returns {ModeView[]} */
+export const visibleViews = (modeId, moduleOn, ctx = {}, extra = []) => (modeById(modeId, extra)?.views ?? []).filter((v) => viewVisible(v.key, moduleOn, ctx));
 
-/** Modes with at least one visible view (Project Home always), in order. @param {(id: string) => boolean} moduleOn @returns {Mode[]} */
-export const visibleModes = (moduleOn) => MODES.filter((m) => m.home === true || visibleViews(m.id, moduleOn).length > 0);
+/**
+ * Modes with at least one visible view (Project Home always), in order; then the extra modes (custom, extension) that have a visible view.
+ * @param {(id: string) => boolean} moduleOn @param {ReadonlyArray<Mode>} [extra] @param {{ inSeries?: boolean }} [ctx] used for the extra modes @returns {Mode[]}
+ */
+export const visibleModes = (moduleOn, extra = [], ctx = {}) => [
+  ...MODES.filter((m) => m.home === true || visibleViews(m.id, moduleOn).length > 0),
+  ...extra.filter((m) => m.views.some((v) => viewVisible(v.key, moduleOn, ctx))),
+];
 
 /** @param {string} bookId @param {string} key */
 export function viewHref(bookId, key) {
@@ -74,6 +132,12 @@ export function viewHref(bookId, key) {
   if (key === 'interior') return `/books/${encodeURIComponent(bookId)}/interior`;
   if (PLANNING_VIEWS.includes(key)) return planningViewHref(bookId, key);
   return tabHref(bookId, key);
+}
+
+/** Where an extra (custom or extension) mode opens: the first of its views that is visible, or null when none is. @param {string} bookId @param {Mode} mode @param {(id: string) => boolean} moduleOn @param {{ inSeries?: boolean }} [ctx] @returns {string | null} */
+export function extraModeHref(bookId, mode, moduleOn, ctx = {}) {
+  const v = mode.views.find((x) => viewVisible(x.key, moduleOn, ctx));
+  return v ? viewHref(bookId, v.key) : null;
 }
 
 /** @param {string} bookId @param {string} modeId */

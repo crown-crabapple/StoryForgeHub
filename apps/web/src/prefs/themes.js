@@ -236,8 +236,9 @@ export function checkThemeExtras(tokens, extra) {
 export function resolveTheme(name, custom = {}) {
   const builtin = BUILTIN_THEMES.find((t) => t.name === name);
   if (builtin) return { name: builtin.name, scheme: /** @type {'dark' | 'light'} */ (builtin.scheme), tokens: { ...builtin.tokens }, extra: { ...builtin.extra } };
-  if (typeof name === 'string' && name.startsWith('custom:')) {
-    const own = custom[name.slice('custom:'.length)];
+  // `custom:<name>` is the profile's own theme; `ext:<extension>:<name>` is one an approved extension contributes (the caller adds it to `custom` under that whole key)
+  if (typeof name === 'string' && (name.startsWith('custom:') || name.startsWith('ext:'))) {
+    const own = custom[name.startsWith('ext:') ? name : name.slice('custom:'.length)];
     if (own && typeof own === 'object') {
       const tokens = { ...DARK };
       for (const [k, v] of Object.entries(own)) if (THEME_TOKENS.includes(k) && HEX.test(v)) tokens[k] = v;

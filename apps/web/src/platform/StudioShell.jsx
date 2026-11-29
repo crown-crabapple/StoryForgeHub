@@ -1,6 +1,6 @@
 import { refKey } from '@storyforge/format/story-ref';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PANEL_RANGES, setExplorerShown, setExplorerWidth, setInspectorShown, setInspectorWidth } from './workspace-state.js';
+import { PANEL_RANGES, isExtraModeId, setExplorerShown, setExplorerWidth, setInspectorShown, setInspectorWidth } from './workspace-state.js';
 import { usePrefs } from '../prefs/PrefsContext.jsx';
 import { useNavigate } from '../router.jsx';
 import { parseRoute, redirectFor } from '../routes.js';
@@ -18,7 +18,8 @@ import { coreCommands } from './core-commands.js';
 import { DocumentTabs } from './DocumentTabs.jsx';
 import { Explorer } from './Explorer.jsx';
 import { INSPECTOR_ID } from './ids.js';
-import { modeOfRoute } from './mode-registry.js';
+import { modeOfRoute, resolveActiveMode } from './mode-registry.js';
+import { useExtraModes } from './use-extra-modes.js';
 import { viewKeyForRoute } from './mode-view.js';
 import { ModeBar } from './ModeBar.jsx';
 import { sharedRefStore } from './use-refs.js';
@@ -53,17 +54,24 @@ function useNarrow() {
 }
 
 /** Remember the author's place in the book whenever the address changes (never navigates and never touches history). */
-function useTrackLocation(bookId, { pathname, search, hash }) {
+function useTrackLocation(bookId, { pathname, search, hash }, extra, moduleOn) {
   const { loaded, update } = useWorkspace();
   useEffect(() => {
     if (!loaded || !bookId || redirectFor(pathname, search, hash) !== null) return;
     const route = parseRoute(pathname, search);
-    const mode = modeOfRoute(route, search);
+    const routeMode = modeOfRoute(route, search);
     const label = routeLabel(route, search);
-    if (!mode || !label || route.bookId !== bookId) return;
+    if (!routeMode || !label || route.bookId !== bookId) return;
     const url = `${pathname}${search}${hash}`;
-    update((s) => trackLocation(s, { bookId, mode, url, label }, Date.now()));
-  }, [loaded, bookId, pathname, search, hash, update]);
+    const key = viewKeyForRoute(route, moduleOn, search);
+    update((s) => {
+      // the book's saved mode may be a custom or extension mode: it stays the mode while the page is one of its views, and a saved mode that is not loaded is left as it is
+      const saved = Object.hasOwn(s.books, bookId) ? s.books[bookId].mode : null;
+      const mode = resolveActiveMode(routeMode, saved, key, extra) ?? routeMode;
+      const keepMode = isExtraModeId(saved) && !extra.some((m) => m.id === saved);
+      return trackLocation(s, { bookId, mode, url, label, keepMode }, Date.now());
+    });
+  }, [loaded, bookId, pathname, search, hash, update, extra, moduleOn]);
 }
 
 /**
@@ -97,7 +105,8 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
       setPeek((p) => !p);
     } else update((s) => setExplorerShown(s, !s.explorer.shown));
   }, [narrow, workspace.explorer.shown, update]);
-  useTrackLocation(known ? bookId : null, location);
+  const extraModes = useExtraModes();
+  useTrackLocation(known ? bookId : null, location, extraModes, prefs.moduleOn);
 
   // the stable slots pages portal into; the inspector region opens when a page has registered an inspector (ShellInspector)
   const [explorerEl, setExplorerEl] = useState(/** @type {HTMLElement | null} */ (null));
@@ -143,8 +152,9 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
   };
 
   const route = parseRoute(pathname, search);
-  const activeMode = modeOfRoute(route, search);
   const activeKey = viewKeyForRoute(route, prefs.moduleOn, search);
+  const savedMode = known && Object.hasOwn(workspace.books, bookId) ? workspace.books[bookId].mode : null;
+  const activeMode = resolveActiveMode(modeOfRoute(route, search), savedMode, activeKey, extraModes);
   const current = known && books ? (books.find((b) => b.id === bookId) ?? null) : null;
   const currentUrl = `${pathname}${search}${hash}`;
   // the object the address selects (derived from the URL each render; never stored, never written)
@@ -159,8 +169,8 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
   const focusActive = focus.active;
 
   const env = useMemo(
-    () => ({ navigate, bookId: known ? bookId : null, inSeries: current?.series != null, moduleOn, focus: { active: focusActive, toggle: toggleFocus }, workspace, update, showCheatSheet, currentUrl, selection, refTitle: titleFromCache }),
-    [navigate, known, bookId, current?.series, moduleOn, focusActive, toggleFocus, workspace, update, showCheatSheet, currentUrl, selection],
+    () => ({ navigate, bookId: known ? bookId : null, inSeries: current?.series != null, moduleOn, focus: { active: focusActive, toggle: toggleFocus }, workspace, update, showCheatSheet, currentUrl, selection, refTitle: titleFromCache, extraModes }),
+    [navigate, known, bookId, current?.series, moduleOn, focusActive, toggleFocus, workspace, update, showCheatSheet, currentUrl, selection, extraModes],
   );
   const registry = useMemo(() => {
     const r = createCommandRegistry();
@@ -179,7 +189,7 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
       <div className="studio-body">
         {show.toolRail && <ToolRail bookId={bookId} activeKey={activeKey} onOpenPalette={openPalette} />}
         {known && (
-          <Explorer bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} selection={selection} slotRef={setExplorerEl} hidden={!show.explorer} inSeries={current?.series != null} />
+          <Explorer bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} selection={selection} slotRef={setExplorerEl} hidden={!show.explorer} inSeries={current?.series != null} extraModes={extraModes} />
         )}
         {show.explorer && !narrow && (
           <ResizeHandle label="Resize the explorer" value={explorerWidth} min={PANEL_RANGES.explorer.min} max={PANEL_RANGES.explorer.max} step={PANEL_RANGES.explorer.step} side="left" onChange={resize('explorer')} />

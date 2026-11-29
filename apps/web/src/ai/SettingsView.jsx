@@ -3,6 +3,7 @@
 // The only AI entry in the app is the AI tab's "Set up AI (optional)". StoryForge works completely without it; with no provider profile nothing is ever sent anywhere.
 import { useState } from 'react';
 import { useApi } from '../api.js';
+import { ExtensionsSettings } from '../extensions/ExtensionsSettings.jsx';
 import { ClaudeSettings } from '../integrations/ClaudePanel.jsx';
 import { PluginsSettings } from '../integrations/PluginsPanel.jsx';
 import { WebhooksSettings } from '../integrations/WebhooksPanel.jsx';
@@ -10,6 +11,7 @@ import { AiLevelSettings } from '../prefs/AiLevelSettings.jsx';
 import { EpubSettings } from '../prefs/EpubSettings.jsx';
 import { PreferencesSettings } from '../prefs/PreferencesSettings.jsx';
 import { SettingsTabs } from '../prefs/SettingsTabs.jsx';
+import { CustomModesSettings } from '../platform/CustomModesSettings.jsx';
 import { Link } from '../router.jsx';
 import { SETTINGS_SECTIONS, bookSettingsHref, settingsHref } from '../routes.js';
 import { useSession } from '../shared/session.jsx';
@@ -505,6 +507,8 @@ export function SettingsView({ section = 'general' } = {}) {
   let body;
   if (!shown) body = <p>Only the owner of this library can change these settings.</p>;
   else if (section === 'appearance') body = <PreferencesSettings part="appearance" />;
+  else if (section === 'workspace') body = <CustomModesSettings />;
+  else if (section === 'extensions') body = <ExtensionsSettings />;
   else if (section === 'ai')
     body = (
       <>

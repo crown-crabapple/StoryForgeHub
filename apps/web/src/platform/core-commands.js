@@ -3,15 +3,16 @@
 import { formatRef, parseRef } from '@storyforge/format/story-ref';
 import { settingsHref } from '../routes.js';
 import { basketMarkdown, copyText } from './connections-model.js';
-import { modeHref, viewHref, visibleModes, visibleViews } from './mode-registry.js';
+import { extraModeHref, modeHref, viewHref, visibleModes, visibleViews } from './mode-registry.js';
 import { kindLabel } from './ref-preview-model.js';
-import { addToBasket, basketOf, clearBasket, closeTab, LIMITS, pinRef, pinsOf, setDensity, setExplorerShown, setShell, unpinRef } from './workspace-state.js';
+import { addToBasket, basketOf, clearBasket, closeTab, LIMITS, pinRef, pinsOf, setBookMode, setDensity, setExplorerShown, setShell, unpinRef } from './workspace-state.js';
 
 /**
  * @typedef {{
  *   navigate: (to: string, opts?: { replace?: boolean }) => void,
  *   bookId: string | null,
  *   inSeries?: boolean,
+ *   extraModes?: import('./mode-registry.js').Mode[],
  *   moduleOn: (id: string) => boolean,
  *   focus: { active: boolean, toggle: () => void },
  *   workspace: import('./workspace-state.js').Workspace,
@@ -35,16 +36,33 @@ export function coreCommands(env) {
   /** @type {import('./command-registry.js').Command[]} */
   const out = [{ id: 'core.library', label: 'Go to Library', group: 'Navigate', order: 0, run: () => navigate('/') }];
 
-  for (const mode of visibleModes(moduleOn)) {
+  const extra = env.extraModes ?? [];
+  const ctx = { inSeries: env.inSeries === true };
+  const taken = new Set();
+  for (const mode of visibleModes(moduleOn, extra, ctx)) {
+    const own = extra.some((x) => x.id === mode.id);
+    // a custom or extension id may hold characters a command id cannot (ext:slug:id): keep letters, digits and hyphens
+    const slug = mode.id.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+    if (taken.has(slug)) continue;
+    taken.add(slug);
     out.push({
-      id: `core.mode.${mode.id}`,
-      label: `Go to ${mode.label}`,
+      id: `core.mode.${slug}`,
+      label: own ? `Open ${mode.label}` : `Go to ${mode.label}`,
       group: 'Navigate',
       order: 10 + mode.order,
       isEnabled: () => (hasBook ? true : NEEDS_BOOK),
       run: () => {
         if (!hasBook) return;
         const last = book?.lastByMode?.[mode.id];
+        if (own) {
+          const to = extraModeHref(bookId, mode, moduleOn, ctx);
+          if (to !== null) {
+            update((s) => setBookMode(s, bookId, mode.id));
+            navigate(to);
+          }
+          return;
+        }
+        update((s) => setBookMode(s, bookId, mode.id));
         navigate(typeof last === 'string' ? last : modeHref(bookId, mode.id));
       },
     });

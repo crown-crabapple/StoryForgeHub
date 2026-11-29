@@ -11,6 +11,7 @@ import { makeNamespace, resolveLinks } from './links.mjs';
 import { checkTemplates, labelNames, loadShared } from './world.mjs';
 import { checkPrompts } from './prompts.mjs';
 import { checkPlugins } from './plugins.mjs';
+import { checkExtensions } from './extensions.mjs';
 
 /**
  * Validate a book root, series root or library root. Read-only; never follows `.storyforge/`.
@@ -147,6 +148,7 @@ export async function validate(rootDir) {
   if (!isBookRoot && !isSeriesRoot) await checkTemplates(root, add);
   if (!isBookRoot && !isSeriesRoot) await checkPrompts(root, add); // M07-J04
   if (!isBookRoot && !isSeriesRoot) await checkPlugins(root, add); // M08-J02
+  if (!isBookRoot && !isSeriesRoot) await checkExtensions(root, add); // V3-P7
   if (libraryDoc) checkPenNames(libraryDoc, bookEntries, add);
 
   books.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -215,6 +217,9 @@ export { PROMPT_INPUTS, PROMPT_TASKS, INPUT_FIELDS, PROMPT_SCHEMA, WORKFLOW_SCHE
 
 // M08-J02: plugin manifests (_plugins/<id>/plugin.md). Additive within v1.
 export { PLUGIN_SCHEMA, PLUGIN_PERMISSIONS, PLUGIN_API_MAJOR, parsePluginManifest, loadPlugins } from './plugins.mjs';
+
+// V3-P7: declarative extension manifests (_extensions/<slug>/extension.md). Additive within v1.
+export { EXTENSION_SCHEMA, EXTENSION_API_MAJOR, EXTENSION_MODE_ICONS, BUILTIN_VIEW_KEYS, parseExtensionManifest, loadExtensions } from './extensions.mjs';
 
 // M09-J01: canvases (JSON Canvas files under planning/canvases/). Additive within v1: validate() does not read them.
 export { CANVAS_SCHEMA, CANVAS_DIR, CANVAS_EXT, CANVAS_NODE_TYPES, CANVAS_KINDS, CANVAS_SIDES, CANVAS_ENDS, CANVAS_LIMITS, isCanvasFilePath, parseCanvas, serializeCanvas, emptyCanvas, canvasTitle } from './canvas.mjs';

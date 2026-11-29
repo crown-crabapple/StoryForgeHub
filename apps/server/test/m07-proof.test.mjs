@@ -210,6 +210,9 @@ const SAMPLES = {
   // M08-J02: plugin access tokens and webhook subscriptions (owner only)
   'plugin-grant': ['POST', '/api/plugins/grants'],
   'plugin-revoke': ['DELETE', '/api/plugins/grants/tok_X'],
+  // V3-P7: approving or revoking a declarative extension (owner only)
+  'extension-approve': ['POST', '/api/extensions/revision-pack/approve'],
+  'extension-revoke': ['POST', '/api/extensions/revision-pack/revoke'],
   // OAuth for MCP: the consent page's answer (owner only)
   'oauth-approve': ['POST', '/api/oauth/approve'],
   'oauth-deny': ['POST', '/api/oauth/deny'],
@@ -254,7 +257,7 @@ const bodyFor = (route) => (route === 'body' || route === 'scene-raw' || route =
 /** GET paths per class (the class is what classifyRead says; the sample lists are what the sweep covers). */
 const GET_SAMPLES = {
   read: [
-    '/api/health', '/api/status', '/api/library', '/api/books', '/api/search?q=ferry', '/api/templates', '/api/preferences', '/api/prompts', '/api/index/status',
+    '/api/health', '/api/status', '/api/library', '/api/books', '/api/search?q=ferry', '/api/templates', '/api/preferences', '/api/prompts', '/api/index/status', '/api/extensions', '/api/extensions/active',
     b, `${b}/cover`, `${S}`, `${b}/diagnostics`, `${b}/continuity`, `${b}/threads`, `${b}/timeline`, `${b}/graph`, `${b}/codex/entries`, `${b}/mentions`,
     // private project data: members only, never a share (DECISIONS 12)
     `${b}/receipts`, `${b}/receipts/verify`, `${b}/suggestions`, `${b}/comments`, `${b}/notes`, `${b}/scene-notes`, `${S}/revisions`, `${b}/activity`,

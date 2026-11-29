@@ -12,7 +12,9 @@ export function landingHref(workspace, bookId) {
   const books = workspace?.books;
   if (books === null || typeof books !== 'object' || !Object.hasOwn(books, bookId)) return base;
   const mode = books[bookId]?.mode;
-  const last = typeof mode === 'string' && modeById(mode) ? books[bookId]?.lastByMode?.[mode] : null;
+  // a built-in mode, or one of the author's own custom modes (an extension's mode cannot be known here: that book opens at its own page)
+  const custom = Array.isArray(workspace?.customModes) ? workspace.customModes : [];
+  const last = typeof mode === 'string' && (modeById(mode) || custom.some((m) => m?.id === mode)) ? books[bookId]?.lastByMode?.[mode] : null;
   if (!isSafeUrl(last)) return base;
   // only this book's own pages: the book address followed by the end, a sub-path, a query or a fragment
   const rest = last.startsWith(base) ? last.slice(base.length) : null;

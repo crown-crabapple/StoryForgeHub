@@ -55,14 +55,16 @@ function ProfileSection() {
 }
 
 function ThemeSection() {
-  const { effective, profile, save, layers } = usePrefs();
+  const { effective, profile, save, layers, extensionThemes } = usePrefs();
   const customs = profile.customThemes;
   const [draftName, setDraftName] = useState('');
   const [tokens, setTokens] = useState(() => ({ ...resolveTheme(effective.theme, customs).tokens }));
   const [checked, setChecked] = useState(/** @type {ReturnType<typeof checkCustomTheme> | null} */ (null));
   const [confirmed, setConfirmed] = useState(false);
   const [status, setStatus] = useState(/** @type {string | null} */ (null));
-  const own = layers.profile?.theme ?? '';
+  const stored = layers.profile?.theme ?? '';
+  // a chosen extension theme that is no longer offered (extension revoked, changed or in safe mode) shows as the default
+  const own = stored.startsWith('ext:') && !extensionThemes.some((t) => t.key === stored) ? '' : stored;
   const nameOk = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$/.test(draftName);
 
   async function choose(value) {
@@ -119,6 +121,15 @@ function ThemeSection() {
               Custom: {n}
             </option>
           ))}
+          {extensionThemes.length > 0 && (
+            <optgroup label="From extensions (read-only)">
+              {extensionThemes.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {t.label}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </div>
       <details>
@@ -254,7 +265,7 @@ function TypographySection() {
 }
 
 function LayoutSection() {
-  const { layout, profile, layers, save, setLayout, setPanelShown, saveLayoutAs } = usePrefs();
+  const { layout, profile, layers, save, setLayout, setPanelShown, saveLayoutAs, extensionLayouts } = usePrefs();
   const [name, setName] = useState('');
   const [status, setStatus] = useState(/** @type {string | null} */ (null));
   const names = [...LAYOUT_NAMES, ...Object.keys(profile.layouts).filter((n) => !LAYOUT_NAMES.includes(n))];
@@ -277,12 +288,21 @@ function LayoutSection() {
       <p className="muted">Switching layout changes the panels only: the page is not reloaded and nothing you typed is lost.</p>
       <div className="field">
         <label htmlFor="pref-layout">Layout</label>
-        <select id="pref-layout" value={layout.name} onChange={async (e) => setStatus(said(await setLayout(e.target.value), `Layout: ${e.target.value}.`))}>
+        <select id="pref-layout" value={names.includes(layout.name) || extensionLayouts.some((l) => l.key === layout.name) ? layout.name : 'Writing'} onChange={async (e) => setStatus(said(await setLayout(e.target.value), `Layout: ${e.target.value}.`))}>
           {names.map((n) => (
             <option key={n} value={n}>
               {n}
             </option>
           ))}
+          {extensionLayouts.length > 0 && (
+            <optgroup label="From extensions (read-only)">
+              {extensionLayouts.map((l) => (
+                <option key={l.key} value={l.key}>
+                  {l.label}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </div>
       <label className="ai-check">

@@ -123,3 +123,25 @@ export const CloseIcon = (props) => (
     <path d="M6 6l12 12M18 6 6 18" />
   </svg>
 );
+
+/** The icon of each name in MODE_ICONS (platform/mode-registry.js), drawn with the icons above. */
+export const MODE_ICON_COMPONENTS = Object.freeze({
+  home: HomeIcon,
+  bulb: SparkIcon,
+  globe: GlobeIcon,
+  layers: PanelIcon,
+  pen: NotesIcon,
+  check: CheckIcon,
+  upload: ExportIcon,
+  notes: NotesIcon,
+  search: SearchIcon,
+  tasks: TasksIcon,
+  timeline: TimelineIcon,
+  spark: SparkIcon,
+});
+
+/** The icon of a mode icon name (a spark for a name it does not know). @param {{ name: string } & Record<string, any>} props */
+export function ModeIcon({ name, ...props }) {
+  const Icon = Object.hasOwn(MODE_ICON_COMPONENTS, name) ? MODE_ICON_COMPONENTS[name] : SparkIcon;
+  return <Icon {...props} />;
+}

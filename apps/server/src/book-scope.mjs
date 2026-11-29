@@ -36,6 +36,9 @@ const NARROW = {
   '/api/prompts': null,
   '/api/templates': null,
   '/api/health': null,
+  // V3-P7: extensions and their contributions carry no book content
+  '/api/extensions': null,
+  '/api/extensions/active': null,
 };
 
 /**

@@ -14,20 +14,21 @@ export function routeLabel(route, search = '') {
 
 /**
  * The workspace after the author arrived at `url`. Returns the same object when the workspace already says so (so a reload does not cause a save).
- * @param {import('./workspace-state.js').Workspace} ws @param {{ bookId: string, mode: string, url: string, label: string }} where @param {number} at
+ * `keepMode`: leave the book's saved mode alone (it is a custom or extension mode that is not loaded right now).
+ * @param {import('./workspace-state.js').Workspace} ws @param {{ bookId: string, mode: string, url: string, label: string, keepMode?: boolean }} where @param {number} at
  */
-export function trackLocation(ws, { bookId, mode, url, label }, at) {
+export function trackLocation(ws, { bookId, mode, url, label, keepMode = false }, at) {
   const book = Object.hasOwn(ws.books, bookId) ? ws.books[bookId] : null;
   const same =
     book !== null &&
-    book.mode === mode &&
+    (keepMode || book.mode === mode) &&
     book.lastByMode[mode] === url &&
     book.active === url &&
     ws.recent[0]?.url === url &&
     ws.recent[0]?.label === label &&
     book.tabs.some((t) => t.url === url && t.label === label);
   if (same) return ws;
-  let next = rememberLocation(ws, bookId, mode, url);
+  let next = rememberLocation(ws, bookId, mode, url, { keepMode });
   // a url that is already an open tab is switched to; any other place replaces the active tab
   next = book !== null && book.tabs.some((t) => t.url === url) ? activateTab(next, bookId, url) : updateActiveTab(next, bookId, { url, label });
   next = pushRecent(next, { url, label, bookId }, at);

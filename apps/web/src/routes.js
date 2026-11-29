@@ -75,10 +75,12 @@ export function modeHref(bookId, mode) {
 export const SETTINGS_SECTIONS = [
   { key: 'general', label: 'General' },
   { key: 'appearance', label: 'Appearance' },
+  { key: 'workspace', label: 'Workspace' },
   { key: 'ai', label: 'AI' },
   { key: 'integrations', label: 'Integrations' },
   { key: 'export', label: 'Export tools' },
   { key: 'books', label: 'Books' },
+  { key: 'extensions', label: 'Extensions' },
   { key: 'members', label: 'Members' },
 ];
 

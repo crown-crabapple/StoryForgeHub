@@ -9,7 +9,7 @@ const fsPaths = FS_MODULES.map((name) => ({
     'Filesystem access is restricted: writes only in packages/store/src; reads in packages/format, packages/templates/src (its own template folder), packages/core/src/fs-repository.mjs, apps/server/src/static.mjs, and packages/db/src/{import,export,materialize,migrate}.mjs (the database importer, exporter and on-disk copy).',
 }));
 
-// M05-J04 / M08-J02: outbound network I/O exists in TWO places, packages/ai/src/transport.mjs (the AI provider) and packages/integrations/src/webhook-transport.mjs (webhooks). Everywhere else in packages/** and apps/server/** these are errors:
+// M05-J04 / M08-J02: outbound network I/O exists in THREE places, packages/ai/src/transport.mjs (the AI provider), packages/integrations/src/webhook-transport.mjs (webhooks) and packages/mcp/src/bridge-transport.mjs (the stdio MCP bridge, 127.0.0.1 only). Everywhere else in packages/** and apps/server/** these are errors:
 // the globals fetch / WebSocket (also as globalThis.x), node:https, node:net, node:tls, node:dgram, node:http2, undici, and node:http except
 // http.createServer in apps/server/src/server.mjs. Tests are exempt (they start mock servers and call the API under test).
 const NET_MESSAGE = 'Outbound network I/O is only allowed in packages/ai/src/transport.mjs (use postJson from @storyforge/ai), packages/integrations/src/webhook-transport.mjs (use the webhook dispatcher from @storyforge/integrations) and packages/mcp/src/bridge-transport.mjs (the stdio MCP bridge, 127.0.0.1 only).';

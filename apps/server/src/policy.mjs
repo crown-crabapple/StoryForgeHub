@@ -63,6 +63,8 @@ export const WRITE_CLASSES = Object.freeze({
   'shared-share-create': 'admin', 'shared-share-revoke': 'admin', 'shared-settings': 'admin',
   // M08-J02 plugin access tokens and webhook subscriptions: a token or a webhook reaches the author's book, so in shared mode only the owner grants them
   'plugin-grant': 'admin', 'plugin-revoke': 'admin', 'webhook-create': 'admin', 'webhook-revoke': 'admin',
+  // V3-P7: approving an extension lets its contributions (modes, themes, layouts) show for everyone, so in shared mode only the owner approves or revokes
+  'extension-approve': 'admin', 'extension-revoke': 'admin',
   // OAuth for MCP (oauth-routes.mjs): approving a client makes an AI connection, so it is the owner's, like plugin-grant
   'oauth-approve': 'admin', 'oauth-deny': 'admin',
   // M12: how much AI a book allows (it caps every token), so in shared mode only the owner sets it
@@ -105,6 +107,7 @@ export function classifyRead(pathname) {
   if ((a === 'plugins' || a === 'webhooks') && parts.length === 2) return { cls: 'admin' }; // M08-J02: the manifests, grants and subscriptions (never a token or a secret)
   if (a === 'recover' || (a === 'ai' && b === 'profiles') || (a === 'library' && b === 'recent')) return { cls: 'admin' };
   if (a === 'library' && parts.length === 2) return { cls: 'read' };
+  if (a === 'extensions' && (parts.length === 2 || (b === 'active' && parts.length === 3))) return { cls: 'read' }; // V3-P7: the extensions and what the approved ones contribute (no book content)
   if ((a === 'search' || a === 'templates') && parts.length === 2) return { cls: 'read' };
   // M07-J04: the effective preferences (layers, modules) and the library's prompt components
   if ((a === 'preferences' || a === 'prompts') && parts.length === 2) return { cls: 'read' };

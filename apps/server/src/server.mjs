@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { createKeystore } from '@storyforge/ai';
 import { createLibraryHost, runAs } from '@storyforge/core';
-import { isAccessToken, openAiRuns, openWorkspaces } from '@storyforge/shared';
+import { isAccessToken, openAiRuns, openExtensionApprovals, openWorkspaces } from '@storyforge/shared';
 import { userConfigDir } from '@storyforge/store';
 import { handlePluginRequest } from './api-v1.mjs';
 import { createAiService } from './ai-routes.mjs';
@@ -157,10 +157,11 @@ function publicOrigin(req) {
  *   `profile` is the name of the profile this run uses (M07-J04; the CLI takes it from --profile or STORYFORGE_PROFILE); the switcher in Settings changes it for the run.
  *   `shared.dir` (M08-J02) is the shared-data folder: shared mode keeps plugin tokens and webhook subscriptions there (personal mode keeps them in the user config folder).
  *   `database` (Phase 1, `serve --database`) is an async function returning `{ kind, library_id, files }` for GET /api/status; absent in file mode.
+ *   `safeMode` (V3-P7) is read once at start (the CLI takes it from --safe-mode or STORYFORGE_SAFE_MODE=1): no extension contributes anything; GET /api/status says so.
  *   `integrations` (M08-J02) is a test seam for webhook delivery ({ deliver, backoffMs, timeoutMs, now, sleep }); production never sets it.
  * @returns {import('node:http').Server} not yet listening; callers bind it to 127.0.0.1 (personal mode) or the shared-mode host
  */
-export function createServer({ repository, host, webRoot, recoverReport, instance, maxRestoreBytes = MAX_RESTORE_BYTES, shared = null, profile = 'default', integrations, database }) {
+export function createServer({ repository, host, webRoot, recoverReport, instance, maxRestoreBytes = MAX_RESTORE_BYTES, shared = null, profile = 'default', integrations, database, safeMode = false }) {
   const gate = shared ? shared.gate : null;
   /** Classes whose calls are audited (contract M07-J03 section 4). */
   const AUDITED = new Set(['write', 'suggest', 'comment', 'admin', 'ai']);
@@ -193,12 +194,21 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
     aiRunsP = null;
     throw e;
   }));
+  // V3-P7: the owner's approvals of declarative extensions (extensions.json), kept beside the workspaces and opened on first use the same way
+  /** @type {ReturnType<typeof openExtensionApprovals> | null} */
+  let extensionsP = null;
+  const extensions = () => (extensionsP ??= openExtensionApprovals(shared?.dir ?? userConfigDir()).catch((e) => {
+    extensionsP = null;
+    throw e;
+  }));
   const state = {
     lastRecover: recoverReport ?? { completed: [], rolledBack: [], needsAttention: [] },
     instance: instance ?? { pid: process.pid, started_at: new Date().toISOString(), lock: 'none' },
     host: libraryHost,
     ai: createAiService({ settings: { keystore } }), // optional AI workshop (M05-J04): profiles, session keys and stored previews live in this process only
     aiRuns,
+    extensions,
+    safeMode: safeMode === true,
     runOwner: workspaceOwner,
     presence: createPresence(), // advisory "also in this scene" (M07-J03b): in memory only, expires after 60 s, never blocks a save
     profile,
