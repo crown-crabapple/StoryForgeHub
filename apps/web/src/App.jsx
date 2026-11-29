@@ -43,6 +43,7 @@ import { WorldGraph } from './world/WorldGraph.jsx';
 import { IdeasView } from './notes/IdeasView.jsx';
 import { PreflightView } from './publish/PreflightView.jsx';
 import { SeriesStudio } from './series/SeriesStudio.jsx';
+import { StructureView } from './planning/structure/StructureView.jsx';
 import { ExtensionsProvider } from './extensions/ExtensionsContext.jsx';
 import { SafeModeBanner } from './extensions/SafeModeBanner.jsx';
 
@@ -171,6 +172,7 @@ function Routes() {
     else if (route.tab === 'ideas') view = <IdeasView bookId={route.bookId} search={search} />;
     else if (route.tab === 'preflight') view = <PreflightView bookId={route.bookId} search={search} />;
     else if (route.tab === 'series') view = <SeriesStudio bookId={route.bookId} search={search} />;
+    else if (route.tab === 'structure') view = <StructureView bookId={route.bookId} search={search} />;
     else view = <CodexView bookId={route.bookId} search={search} places={route.tab === 'places'} />;
   } else {
     view = (

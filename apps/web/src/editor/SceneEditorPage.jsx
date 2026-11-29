@@ -26,6 +26,11 @@ import { bookRelative } from '../ai/model.js';
 import { useFocus } from '../writing/FocusContext.jsx';
 import { registryKeymap } from '../shortcuts/editor-keymap.js';
 import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
+import { ReferenceAside, ReferenceLayout } from '../writing/reference/ReferencePanel.jsx';
+import { SceneHeader } from '../writing/reference/SceneHeader.jsx';
+import { sceneLocation, sceneWhere, totalsText, wordTotals } from '../writing/reference/model.js';
+import { sceneNoteList } from '../writing/scene-context.js';
+import { WritingStrip } from '../writing/WritingStrip.jsx';
 import { useWriting } from '../writing/WritingContext.jsx';
 import { useEditorBridge } from './bridge.jsx';
 import { caretLine, detectLineEnding, loadBuffer, normaliseLineEndings, normalisePreview, serialise } from './buffer.js';
@@ -859,12 +864,33 @@ export function SceneEditorPage({ book, scene, chapterLabel = null, objects = nu
     flash(`Line endings normalised to ${target === '\r\n' ? 'CRLF' : 'LF'}.`);
   };
 
+  /** The header's POV and Status chips: flush the open text, then the same one-field write the inspector makes (POST /scenes/:id/fields). */
+  const changeField = async (field, value) => {
+    const { saved } = await ctlRef.current.flush();
+    if (!saved) {
+      flash('Not changed: the scene has text that could not be saved yet.', { sticky: true });
+      return false;
+    }
+    const { status: code } = await send(bookUrl(book.id, `/scenes/${encodeURIComponent(scene.id)}/fields`), { [field]: value });
+    if (code !== 200) {
+      flash(field === 'pov' ? 'POV not changed. Try again.' : 'Status not changed. Try again.', { sticky: true });
+      return false;
+    }
+    onStructureChanged?.();
+    return true;
+  };
+
   const state = snap?.state ?? 'clean';
   const showQueuedNotice = restoredFromQueue && state !== 'saved' && state !== 'clean' && state !== 'conflict';
   const mixed = lineKind === 'mixed';
   const pov = scene.pov ? names.nameOf(scene.pov) : null;
   const meta = resource ? [...resource.meta, `${words} ${words === 1 ? 'word' : 'words'}`] : [chapterLabel, scene.status ?? 'no status', pov ? `POV ${pov}` : null, `${words} ${words === 1 ? 'word' : 'words'}`].filter(Boolean);
   const preview = mixed ? normalisePreview(snap?.text ?? scene.body ?? '') : null;
+  const where = sceneWhere(book, scene.id, chapterLabel);
+  const totals = wordTotals(book, scene.id, words);
+  const characters = (objects ?? []).filter((o) => o.kind === 'entry' && o.type === 'character' && typeof o.slug === 'string');
+  const povValue = scene.pov ?? scene.front_matter?.pov ?? '';
+  const noteItems = isEntry ? [] : sceneNoteList(snap?.text ?? scene.body ?? '').map((n) => ({ key: n.offset, label: `Line ${n.line}`, text: n.text, onPick: () => bridge.current()?.jumpToLine?.(n.line) }));
 
   return (
     <div className="editor-column" data-focus={focus.active ? 'on' : 'off'} data-typewriter={focus.active && focus.options.typewriter ? 'on' : 'off'}>
@@ -883,168 +909,189 @@ export function SceneEditorPage({ book, scene, chapterLabel = null, objects = nu
           </button>
         </div>
       )}
-      {!focus.active && (
-        <EditorToolbar
-          onBold={() => runCmd(bold)}
-          onItalic={() => runCmd(italic)}
-          onLink={() => pickerRef.current()}
-          onNote={() => runCmd(authorNote)}
-          onSceneBreak={() => runCmd(sceneBreak)}
-          showMarks={showMarks}
-          onToggleMarks={toggleMarks}
-          onFocus={focus.toggle}
-          onCheck={!isEntry && !readOnlyRole ? checkScene : undefined}
-          onRewrite={ai.available && !isEntry && !readOnlyRole ? rewriteSelection : undefined}
-          onWorkshop={ai.available && !isEntry && !readOnlyRole ? ai.toggle : undefined}
-          onPrompts={ai.available && !isEntry && !readOnlyRole ? runPrompt : undefined}
-          disabled={mixed || readOnlyRole}
-        />
-      )}
-      {readOnlyRole && (
-        <section className="editor-notice" role="region" aria-label="Read-only">
-          <p>
-            <strong>{can.suggest ? 'You are reviewing this scene.' : 'You can read this scene, but not change it.'}</strong>{' '}
-            {can.suggest ? 'Select some text, then use Comment on selection or Suggest change in the side panel. The author decides what to accept.' : 'Ask the owner for a reviewer or editor role to comment or edit.'}
-          </p>
-        </section>
-      )}
-      <PresenceNote users={others} />
-      {mixed && (
-        <section className="editor-notice" role="region" aria-label="Mixed line endings">
-          <p>
-            <strong>This scene mixes line endings, so it is read-only.</strong> Some lines end one way and some another; editing it could change lines you did not touch.
-          </p>
-          <button type="button" className="btn" onClick={() => setDialog('normalise')}>
-            Normalise line endings…
-          </button>
-        </section>
-      )}
-      {showQueuedNotice && (
-        <p className="editor-offline editor-queued" role="status" data-testid="queued-notice">
-          {RESTORED_NOTICE}
-        </p>
-      )}
-      {offer && state !== 'conflict' && (
-        <section className="editor-notice" role="region" aria-label="Unsaved changes found">
-          <p>You have unsaved changes from {formatTime(offer.at)}.</p>
-          <div className="editor-notice-actions">
-            <button type="button" className="btn btn-primary" onClick={restoreDraftNow}>
-              Restore
+      <ReferenceLayout aside={isEntry ? null : <ReferenceAside bookId={book.id} notes={noteItems} />}>
+        {!isEntry && !focus.active && (
+          <SceneHeader
+            line={where.line ?? chapterLabel}
+            title={scene.title}
+            status={scene.status ?? ''}
+            pov={povValue}
+            povName={povValue ? names.nameOf(povValue) : undefined}
+            povOptions={characters.map((o) => ({ value: o.slug, label: o.title ?? o.slug }))}
+            location={sceneLocation(scene.front_matter, names.nameOf)}
+            words={totals.scene ?? words}
+            canEdit={!readOnlyRole && !mixed}
+            onChange={changeField}
+          />
+        )}
+        {!focus.active && (
+          <EditorToolbar
+            onBold={() => runCmd(bold)}
+            onItalic={() => runCmd(italic)}
+            onLink={() => pickerRef.current()}
+            onNote={() => runCmd(authorNote)}
+            onSceneBreak={() => runCmd(sceneBreak)}
+            showMarks={showMarks}
+            onToggleMarks={toggleMarks}
+            onFocus={focus.toggle}
+            onCheck={!isEntry && !readOnlyRole ? checkScene : undefined}
+            onRewrite={ai.available && !isEntry && !readOnlyRole ? rewriteSelection : undefined}
+            onWorkshop={ai.available && !isEntry && !readOnlyRole ? ai.toggle : undefined}
+            onPrompts={ai.available && !isEntry && !readOnlyRole ? runPrompt : undefined}
+            disabled={mixed || readOnlyRole}
+          />
+        )}
+        {readOnlyRole && (
+          <section className="editor-notice" role="region" aria-label="Read-only">
+            <p>
+              <strong>{can.suggest ? 'You are reviewing this scene.' : 'You can read this scene, but not change it.'}</strong>{' '}
+              {can.suggest ? 'Select some text, then use Comment on selection or Suggest change in the side panel. The author decides what to accept.' : 'Ask the owner for a reviewer or editor role to comment or edit.'}
+            </p>
+          </section>
+        )}
+        <PresenceNote users={others} />
+        {mixed && (
+          <section className="editor-notice" role="region" aria-label="Mixed line endings">
+            <p>
+              <strong>This scene mixes line endings, so it is read-only.</strong> Some lines end one way and some another; editing it could change lines you did not touch.
+            </p>
+            <button type="button" className="btn" onClick={() => setDialog('normalise')}>
+              Normalise line endings…
             </button>
-            <button type="button" className="btn" onClick={discardDraftNow}>
-              Discard
-            </button>
-          </div>
-        </section>
-      )}
-      {state === 'conflict' && snap && snap.conflict?.stale && (
-        <StalePanel
-          snapshot={snap}
-          title={scene.title}
-          canReview={can.decide && Boolean(snap.conflict.suggestionId)}
-          onReview={() => setReviewId(snap.conflict?.suggestionId ?? null)}
-          onUseCurrent={useTheirs}
-        />
-      )}
-      {state === 'conflict' && snap && !snap.conflict?.stale && (
-        <ConflictPanel
-          snapshot={snap}
-          title={scene.title}
-          onCheckDisk={() => ctlRef.current?.checkDisk()}
-          onKeepMine={() => setDialog('keep-mine')}
-          onUseFile={useFile}
-          onSaveCopy={resource ? undefined : saveCopy}
-        />
-      )}
-      {state === 'error' && snap?.error && (
-        <section className="editor-notice editor-notice-danger" role="alert">
-          <p>
-            <strong>This scene could not be saved</strong> (the server answered {snap.error.status}). Your text is kept here and in this browser.
+          </section>
+        )}
+        {showQueuedNotice && (
+          <p className="editor-offline editor-queued" role="status" data-testid="queued-notice">
+            {RESTORED_NOTICE}
           </p>
-          <button type="button" className="btn" onClick={() => ctlRef.current?.saveNow()}>
-            Try again
-          </button>
-        </section>
-      )}
-      {state === 'offline' && (
-        <p className="editor-offline" role="status">
-          Can't reach StoryForge — retrying. Keep writing; your text is kept in this browser.{' '}
-          <button type="button" className="btn row-button" onClick={() => ctlRef.current?.saveNow()}>
-            Retry now
-          </button>
-        </p>
-      )}
-      {note && (
-        <p className="editor-flash" role="status">
-          {note}
-          {copied && (
-            <>
-              {' '}
-              <Link to={`/books/${encodeURIComponent(book.id)}?scene=${encodeURIComponent(copied.id)}`}>Open it</Link>
-            </>
-          )}
-        </p>
-      )}
-      {suggestionActions.error && !reviewId && (
-        <p className="editor-flash" role="alert">
-          {suggestionActions.error}{' '}
-          <button type="button" className="btn row-button" onClick={suggestionActions.clearError}>
-            Dismiss
-          </button>
-        </p>
-      )}
-      {suggestionsOn && inlineCount > 0 && (
-        <div className="sg-inline-bar" role="region" aria-label="Suggestions in the text">
-          <button type="button" className="btn btn-small" aria-pressed={showInline} onClick={toggleInline}>
-            Suggestions: {inlineCount}
-          </button>
-          {hiddenCount > 0 && (
-            <>
-              <span className="muted">{`${hiddenCount} suggested ${hiddenCount === 1 ? 'change' : 'changes'} can't be shown in the text`}</span>
-              <button type="button" className="btn btn-small" onClick={() => setReviewId(inline.firstId)}>
-                Review
+        )}
+        {offer && state !== 'conflict' && (
+          <section className="editor-notice" role="region" aria-label="Unsaved changes found">
+            <p>You have unsaved changes from {formatTime(offer.at)}.</p>
+            <div className="editor-notice-actions">
+              <button type="button" className="btn btn-primary" onClick={restoreDraftNow}>
+                Restore
               </button>
-            </>
-          )}
-        </div>
-      )}
-      <article className="paper editor-paper">
-        <h1>{scene.title}</h1>
-        <p className="paper-meta">{meta.join(' · ')}</p>
-        <div className="editor-surface" ref={hostRef} />
-        <footer className="paper-footer">
-          <span className="muted" aria-live="polite">
-            {describeCount(words, selected)}
-          </span>
-          <span className="editor-footer-actions">
-            {resource?.attach && (
+              <button type="button" className="btn" onClick={discardDraftNow}>
+                Discard
+              </button>
+            </div>
+          </section>
+        )}
+        {state === 'conflict' && snap && snap.conflict?.stale && (
+          <StalePanel
+            snapshot={snap}
+            title={scene.title}
+            canReview={can.decide && Boolean(snap.conflict.suggestionId)}
+            onReview={() => setReviewId(snap.conflict?.suggestionId ?? null)}
+            onUseCurrent={useTheirs}
+          />
+        )}
+        {state === 'conflict' && snap && !snap.conflict?.stale && (
+          <ConflictPanel
+            snapshot={snap}
+            title={scene.title}
+            onCheckDisk={() => ctlRef.current?.checkDisk()}
+            onKeepMine={() => setDialog('keep-mine')}
+            onUseFile={useFile}
+            onSaveCopy={resource ? undefined : saveCopy}
+          />
+        )}
+        {state === 'error' && snap?.error && (
+          <section className="editor-notice editor-notice-danger" role="alert">
+            <p>
+              <strong>This scene could not be saved</strong> (the server answered {snap.error.status}). Your text is kept here and in this browser.
+            </p>
+            <button type="button" className="btn" onClick={() => ctlRef.current?.saveNow()}>
+              Try again
+            </button>
+          </section>
+        )}
+        {state === 'offline' && (
+          <p className="editor-offline" role="status">
+            Can't reach StoryForge — retrying. Keep writing; your text is kept in this browser.{' '}
+            <button type="button" className="btn row-button" onClick={() => ctlRef.current?.saveNow()}>
+              Retry now
+            </button>
+          </p>
+        )}
+        {note && (
+          <p className="editor-flash" role="status">
+            {note}
+            {copied && (
               <>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={ACCEPT}
-                  hidden
-                  aria-label="Choose a file to attach"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (file) void attachFile(file);
-                  }}
-                />
-                <button type="button" className="btn row-button" disabled={attaching} onClick={() => fileInputRef.current?.click()}>
-                  {attaching ? 'Attaching…' : 'Attach file…'}
+                {' '}
+                <Link to={`/books/${encodeURIComponent(book.id)}?scene=${encodeURIComponent(copied.id)}`}>Open it</Link>
+              </>
+            )}
+          </p>
+        )}
+        {suggestionActions.error && !reviewId && (
+          <p className="editor-flash" role="alert">
+            {suggestionActions.error}{' '}
+            <button type="button" className="btn row-button" onClick={suggestionActions.clearError}>
+              Dismiss
+            </button>
+          </p>
+        )}
+        {suggestionsOn && inlineCount > 0 && (
+          <div className="sg-inline-bar" role="region" aria-label="Suggestions in the text">
+            <button type="button" className="btn btn-small" aria-pressed={showInline} onClick={toggleInline}>
+              Suggestions: {inlineCount}
+            </button>
+            {hiddenCount > 0 && (
+              <>
+                <span className="muted">{`${hiddenCount} suggested ${hiddenCount === 1 ? 'change' : 'changes'} can't be shown in the text`}</span>
+                <button type="button" className="btn btn-small" onClick={() => setReviewId(inline.firstId)}>
+                  Review
                 </button>
               </>
             )}
-            {discarded.length > 0 && (
-              <button type="button" className="btn row-button" onClick={() => setDialog('discarded')}>
-                Discarded drafts ({discarded.length})
-              </button>
-            )}
-            {footerExtra}
-          </span>
-        </footer>
-      </article>
+          </div>
+        )}
+        <article className="paper editor-paper">
+          {isEntry && (
+            <>
+              <h1>{scene.title}</h1>
+              <p className="paper-meta">{meta.join(' · ')}</p>
+            </>
+          )}
+          <div className="editor-surface" ref={hostRef} />
+          <footer className="paper-footer">
+            <span className="muted" aria-live="polite">
+              {describeCount(words, selected)}
+            </span>
+            <span className="editor-footer-actions">
+              {resource?.attach && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept={ACCEPT}
+                    hidden
+                    aria-label="Choose a file to attach"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) void attachFile(file);
+                    }}
+                  />
+                  <button type="button" className="btn row-button" disabled={attaching} onClick={() => fileInputRef.current?.click()}>
+                    {attaching ? 'Attaching…' : 'Attach file…'}
+                  </button>
+                </>
+              )}
+              {discarded.length > 0 && (
+                <button type="button" className="btn row-button" onClick={() => setDialog('discarded')}>
+                  Discarded drafts ({discarded.length})
+                </button>
+              )}
+              {footerExtra}
+            </span>
+          </footer>
+        </article>
+        {!isEntry && <WritingStrip bookId={book.id} totals={totalsText(where.index ? `Scene ${where.index}` : scene.title, totals)} />}
+      </ReferenceLayout>
 
       {reviewId && <SuggestionDialog key={reviewId} bookId={book.id} suggestionId={reviewId} version={String(snap?.baseSha256 ?? '')} actions={suggestionActions} canDecide={can.decide} onClose={() => setReviewId(null)} />}
       {suggestionActions.ui}

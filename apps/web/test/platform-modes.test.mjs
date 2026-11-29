@@ -94,11 +94,11 @@ test('viewHref and modeHref', () => {
   assert.equal(viewHref('b1', 'codex'), '/books/b1/codex');
   assert.equal(viewHref('a b', 'manuscript'), '/books/a%20b');
   assert.equal(modeHref('b1', 'write'), '/books/b1/write');
-  assert.equal(modeHref('a/b', 'plan'), '/books/a%2Fb/plan');
+  assert.equal(modeHref('a/b', 'plan'), '/books/a%2Fb/structure'); // the Plan button lands on Structure; /plan is still the canvas page
 });
 
-test('Plan mode owns Plan, Board, Outline, Threads and Timeline, in that order', () => {
-  assert.deepEqual(modeById('plan').views.map((v) => [v.key, v.label]), [['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline'], ['series', 'Series']]);
+test('Plan mode owns Structure, Plan, Board, Outline, Threads, Timeline and Series, in that order', () => {
+  assert.deepEqual(modeById('plan').views.map((v) => [v.key, v.label]), [['structure', 'Structure'], ['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline'], ['series', 'Series']]);
   for (const k of ['board', 'outline', 'threads']) assert.equal(modeForView(k), 'plan');
   assert.deepEqual(modeById('write').views.map((v) => v.key), ['manuscript']);
 });
@@ -130,6 +130,6 @@ test('planning views: addresses are the Manuscript page with ?view=, visibility 
   assert.equal(viewVisible('threads', (id) => id === 'threads'), true);
   assert.equal(viewVisible('board', allOff), false);
   assert.equal(viewVisible('outline', allOff), false);
-  assert.deepEqual(visibleViews('plan', (id) => id === 'board').map((v) => v.key), ['plan', 'board', 'outline']);
-  assert.deepEqual(visibleViews('plan', allOn).map((v) => v.key), ['plan', 'board', 'outline', 'threads', 'timeline']);
+  assert.deepEqual(visibleViews('plan', (id) => id === 'board').map((v) => v.key), ['structure', 'plan', 'board', 'outline']);
+  assert.deepEqual(visibleViews('plan', allOn).map((v) => v.key), ['structure', 'plan', 'board', 'outline', 'threads', 'timeline']);
 });

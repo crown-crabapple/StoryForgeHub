@@ -12,10 +12,11 @@ const fmt = (n) => Number(n).toLocaleString('en-US');
  * The writing state, in one quiet line just above the text: is it saved, how long is this scene, what this session added, and today's goal
  * (a small bar; it turns to the "done" colour once the goal is met). Colour is never the only signal: every part has words.
  * The save part is not a live region (the top bar's indicator already announces saves), so nothing is read out twice.
- * @param {{ bookId: string, sceneWords?: number | null, sceneTitle?: string | null }} props
+ * @param {{ bookId: string, sceneWords?: number | null, sceneTitle?: string | null, totals?: string | null }} props
  *   `sceneWords`: the open scene's saved count; the live text of the scene under the cursor replaces it as you type.
+ *   `totals`: a ready line ("Scene 2 · 40 words · 120 (chapter) · 4,000 (manuscript)") drawn instead of the Scene item.
  */
-export function WritingStrip({ bookId, sceneWords = null, sceneTitle = null }) {
+export function WritingStrip({ bookId, sceneWords = null, sceneTitle = null, totals = null }) {
   const { writes, editor } = useWrites();
   const { status } = useStatus();
   const { activity, session, liveBody } = useWriting();
@@ -28,11 +29,13 @@ export function WritingStrip({ bookId, sceneWords = null, sceneTitle = null }) {
   return (
     <div className="writing-strip" role="group" aria-label="Writing status">
       <SaveStatusView view={save} live={false} />
-      {words !== null && (
+      {totals ? (
+        <span className="writing-strip-item sf-totals">{totals}</span>
+      ) : words !== null ? (
         <span className="writing-strip-item" title={sceneTitle ? `Words in "${sceneTitle}"` : 'Words in this scene'}>
           <span className="writing-strip-label">Scene</span> {fmt(words)} {words === 1 ? 'word' : 'words'}
         </span>
-      )}
+      ) : null}
       <span className="writing-strip-item">
         <span className="writing-strip-label">Session</span> {signed(session.net)}
       </span>

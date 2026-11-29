@@ -17,7 +17,7 @@ export const BUILTIN_VIEW_KEYS = Object.freeze([
   'overview', 'insights',
   'notes', 'ideas', 'workspace',
   'codex', 'places', 'graph',
-  'plan', 'board', 'outline', 'threads', 'timeline', 'series',
+  'structure', 'plan', 'board', 'outline', 'threads', 'timeline', 'series',
   'manuscript',
   'queue', 'continuity', 'style', 'tasks',
   'preflight', 'interior',

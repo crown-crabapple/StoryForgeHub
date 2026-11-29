@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
 import { DEFAULT_FOCUS_OPTIONS, focusKeyAction, readFocusOptions, writeFocusOptions } from './focus.js';
 
-const FocusContext = createContext(null);
+export const FocusContext = createContext(null);
 const OFF = { active: false, options: DEFAULT_FOCUS_OPTIONS, toggle: () => {}, exit: () => {}, setOption: () => {}, register: () => () => {} };
 
 const storage = () => {

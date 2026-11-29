@@ -209,7 +209,7 @@ test('save status: every state shows an icon and words', () => {
 
 test('inspector: scene sections, slugs, notes from comments, and problems split scene vs book', () => {
   const html = text(render(h(m.SceneInspector, { book: BOOK, scene: SCENE, diagnostics: { items: DIAGS, error: null, loading: false } })));
-  for (const title of ['In this scene', 'Scene notes', 'Problems', 'Book problems']) assert.match(html, new RegExp(`<h2>${title}</h2>`));
+  for (const title of ['Characters', 'Places and things', 'Scene notes', 'Problems', 'Book problems']) assert.match(html, new RegExp(`<h2>${title}</h2>`));
   for (const slug of ['maren-hollis', 'pell', 'salt-orchard', 'brass-key']) assert.ok(html.includes(`>${slug}<`), slug);
   assert.ok(html.includes('check the tide times'), 'note text');
   assert.ok(!html.includes('opaque: keep') || html.includes('check the tide times'), 'only note: comments are listed as notes');

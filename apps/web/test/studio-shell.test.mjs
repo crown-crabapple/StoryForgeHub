@@ -79,7 +79,7 @@ describe('modes and tools', () => {
     const links = linksIn(navNamed(render(), 'Modes')[0]);
     assert.deepEqual(links.map(text), ['Project Home', 'Develop', 'World', 'Plan', 'Write', 'Revise', 'Publish']);
     assert.equal(links[0].attrs.href, `/books/${BOOK}/home`);
-    assert.equal(links[3].attrs.href, `/books/${BOOK}/plan`);
+    assert.equal(links[3].attrs.href, `/books/${BOOK}/structure`);
     assert.equal(links[5].attrs.href, `/books/${BOOK}/revise`);
   });
   test('a mode link goes to the remembered place of that mode', () => {

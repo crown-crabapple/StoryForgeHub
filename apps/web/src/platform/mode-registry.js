@@ -15,7 +15,7 @@ export const MODES = Object.freeze([
   mode('home', 'Project Home', 0, 'home', [['overview', 'Overview'], ['insights', 'Insights']], { home: true }),
   mode('develop', 'Develop', 1, 'bulb', [['notes', 'Notes'], ['ideas', 'Ideas'], ['workspace', 'AI Workspace']]),
   mode('world', 'World', 2, 'globe', [['codex', 'Codex'], ['places', 'Places'], ['graph', 'Graph']]),
-  mode('plan', 'Plan', 3, 'layers', [['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline'], ['series', 'Series']]),
+  mode('plan', 'Plan', 3, 'layers', [['structure', 'Structure'], ['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline'], ['series', 'Series']]),
   mode('write', 'Write', 4, 'pen', [['manuscript', 'Manuscript']]),
   mode('revise', 'Revise', 5, 'check', [['queue', 'Review queue'], ['continuity', 'Continuity'], ['style', 'Style checks'], ['tasks', 'Tasks']]),
   mode('publish', 'Publish', 6, 'upload', [['preflight', 'Preflight'], ['interior', 'Book interior']]),
@@ -140,5 +140,5 @@ export function extraModeHref(bookId, mode, moduleOn, ctx = {}) {
   return v ? viewHref(bookId, v.key) : null;
 }
 
-/** @param {string} bookId @param {string} modeId */
-export const modeHref = (bookId, modeId) => `/books/${encodeURIComponent(bookId)}/${modeId}`;
+/** Where a mode opens by default. Plan opens its first view, Structure (`/books/:id/plan` stays the canvas page). @param {string} bookId @param {string} modeId */
+export const modeHref = (bookId, modeId) => `/books/${encodeURIComponent(bookId)}/${modeId === 'plan' ? 'structure' : modeId}`;

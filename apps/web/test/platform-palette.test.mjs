@@ -74,7 +74,7 @@ describe('coreCommands', () => {
     assert.equal(byId(cmds, 'core.view.timeline'), undefined);
   });
 
-  test('a mode goes to lastByMode when stored, else the mode route; plan goes to /plan', () => {
+  test('a mode goes to lastByMode when stored, else the mode route; plan goes to /structure', () => {
     const workspace = m.emptyWorkspace();
     workspace.books[BOOK] = { mode: null, lastByMode: { write: `/books/${BOOK}?scene=s1` }, tabs: [], active: null };
     const { env, calls } = makeEnv({ workspace });
@@ -82,7 +82,7 @@ describe('coreCommands', () => {
     byId(cmds, 'core.mode.write').run({});
     byId(cmds, 'core.mode.develop').run({});
     byId(cmds, 'core.mode.plan').run({});
-    assert.deepEqual(calls.navigate, [`/books/${BOOK}?scene=s1`, `/books/${BOOK}/develop`, `/books/${BOOK}/plan`]);
+    assert.deepEqual(calls.navigate, [`/books/${BOOK}?scene=s1`, `/books/${BOOK}/develop`, `/books/${BOOK}/structure`]);
   });
 
   test('without a book the mode commands are disabled with a reason and views are absent', () => {

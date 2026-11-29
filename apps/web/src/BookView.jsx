@@ -288,6 +288,7 @@ export function BookView({ bookId, sceneId, file }) {
         act={chapterAct.act}
         activeId={activeId}
         chapterLabel={chapterLabel}
+        objects={objects}
         onStructureChanged={() => setBump((n) => n + 1)}
         onCursorScene={onCursorScene}
       />
