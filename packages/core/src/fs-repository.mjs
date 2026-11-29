@@ -12,6 +12,7 @@ import { onWrite } from '@storyforge/store';
 import { listTemplates } from '@storyforge/templates';
 import { createBookMethod } from './create-book.mjs';
 import { moveBookToSeriesMethod } from './move-book.mjs';
+import { detachBookFromSeriesMethod } from './detach-book.mjs';
 import { createSeriesMethod } from './create-series.mjs';
 import { createActivity } from './activity.mjs';
 import { createIndexManager } from './index-manager.mjs';
@@ -31,6 +32,7 @@ import { createCanvasMethods } from './fs-canvas.mjs';
 import { createRefMethods } from './resolve-ref.mjs';
 import { createWorkspaceMethods } from './fs-workspace.mjs';
 import { createPlannerMethods } from './fs-planner.mjs';
+import { createSeriesMethods } from './fs-series.mjs';
 import { countWords } from './word-count.mjs';
 
 /** @typedef {import('./repository.mjs').FileRepository} FileRepository */
@@ -971,6 +973,29 @@ export function createFsRepository(libraryRoot, options = {}) {
       },
     }),
 
+    /**
+     * v3 Phase 6: take a book out of its series, back to the library root (detach-book.mjs). { dryRun: true } previews and changes nothing.
+     */
+    detachBookFromSeries: detachBookFromSeriesMethod({
+      root,
+      probe: createProbe,
+      readValidate: () => validate(root),
+      bookById: (id) => bookById(id, true),
+      copyEntry: (id, entryId) => repository.copyEntryIntoBook(id, entryId),
+      async beforeMove() {
+        await watcher.release();
+        await manager.drain();
+      },
+      async afterMove(oldPath, newPath, bookId, moved) {
+        if (moved) {
+          await manager.forget(oldPath);
+          manager.learn(newPath, bookId);
+          await manager.reconcile(newPath, 'create');
+        }
+        await watcher.rescan({ force: true });
+      },
+    }),
+
     /** Absolute folder of a book (for export and backup, which read the files directly), or null for an unknown book. @param {string} bookId */
     async bookRoot(bookId) {
       const book = await bookById(bookId);
@@ -1468,6 +1493,24 @@ export function createFsRepository(libraryRoot, options = {}) {
           return null;
         }
       },
+    }),
+  );
+  // V3 Phase 6: the series timeline, shared entry usage and canon snapshots (series-wide reads; snapshot writes go through the series store)
+  Object.assign(
+    repository,
+    createSeriesMethods({
+      root,
+      readValidate,
+      repository,
+      now: options.clock,
+      async listDir(libRel) {
+        try {
+          return (await readdir(abs(libRel), { withFileTypes: true })).filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => e.name).sort();
+        } catch {
+          return [];
+        }
+      },
+      readFileAt: readFileInRoot,
     }),
   );
   return repository;

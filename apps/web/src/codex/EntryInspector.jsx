@@ -7,6 +7,7 @@ import { LabelChips } from '../world/LabelChip.jsx';
 import { SHARED_NOTICE, sharedBadge } from '../world/model.js';
 import { PresenceBars } from './PresenceBars.jsx';
 import { EntryStory } from '../world/EntryStory.jsx';
+import { SeriesUsage } from '../series/SeriesUsage.jsx';
 import { ResearchList } from '../notes/RailResearch.jsx';
 import { codexHref, factsOf, nextTabIndex, roleLabel, sceneHref, sceneRows } from './model.js';
 
@@ -57,9 +58,10 @@ const TAB_KEYS = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
  *   "Move to series…" of a book's own entry, `onCopyIntoBook` "Copy into this book…" of a shared one.
  *   `initialTab`: the tab selected at first, one of 'details' (default), 'mentions', 'research', 'relations', 'needs-review'.
  *   `suggestions`: a node drawn below the tab panels (the page gives the "Suggestions" section for the entry when the suggestions module is on).
+ *   `seriesUsage` (tests only): replaces the read of GET /entries/:id/series-usage behind the "Used across the series" section a shared entry shows.
  *   `research` (M04-J04): the research notes whose `links` name the entry; when given (even empty) the inspector shows a "Research" tab.
  */
-export function EntryInspector({ bookId, entry, chapters = [], types = [], resolve, onSelect, onEdit, onEditText, onChangeSlug, onArchive, onRestore, research = null, onMoveToSeries, onCopyIntoBook, labelDefs = null, initialTab, linkOf, suggestions = null }) {
+export function EntryInspector({ bookId, entry, chapters = [], types = [], resolve, onSelect, onEdit, onEditText, onChangeSlug, onArchive, onRestore, research = null, onMoveToSeries, onCopyIntoBook, labelDefs = null, initialTab, linkOf, suggestions = null, seriesUsage = undefined }) {
   const [tab, setTab] = useState(initialTab ?? 'details');
   const tablistRef = useRef(null);
   if (!entry) return <p className="muted">Select an entry to see its details.</p>;
@@ -262,6 +264,7 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
         </div>
       ))}
       <EntryStory bookId={bookId} entry={entry} chapters={chapters} />
+      <SeriesUsage bookId={bookId} entry={entry} usage={seriesUsage} />
       {suggestions}
     </div>
   );

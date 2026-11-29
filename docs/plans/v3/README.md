@@ -115,6 +115,22 @@ Contract: [V3-P5-ai-collaboration.md](../../contracts/V3-P5-ai-collaboration.md)
 
 Known limits are listed in the contract.
 
+## Phase 6: connected series studio
+
+Contract: [V3-P6-series-studio.md](../../contracts/V3-P6-series-studio.md).
+
+| Deliverable | Status |
+| --- | --- |
+| Graph names of other books hidden from limited members | built |
+| Series page in Plan mode (books, characters across books, timeline, snapshots) | built |
+| Series timeline (`GET /series-timeline`) | built |
+| Shared entry usage and impact confirm | built |
+| Canon snapshots with drift and per-entry diff | built |
+| Leave the series (detach with preview, optional copy of shared entries) and reconnect via move-to-series | built |
+| Universe root above series | not built (owner decision) |
+
+Known limits are listed in the contract.
+
 ## Owner decisions (2026-11-28)
 
 1. **Canonical storage.** The database is the master copy. Markdown is an export and import format. This confirms [ADR 0004](../../decisions/0004-hosted-database-canonical.md) and overrides the "Markdown-canonical, local-first" constraint in the v3 spec.

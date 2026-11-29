@@ -98,7 +98,7 @@ test('viewHref and modeHref', () => {
 });
 
 test('Plan mode owns Plan, Board, Outline, Threads and Timeline, in that order', () => {
-  assert.deepEqual(modeById('plan').views.map((v) => [v.key, v.label]), [['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline']]);
+  assert.deepEqual(modeById('plan').views.map((v) => [v.key, v.label]), [['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline'], ['series', 'Series']]);
   for (const k of ['board', 'outline', 'threads']) assert.equal(modeForView(k), 'plan');
   assert.deepEqual(modeById('write').views.map((v) => v.key), ['manuscript']);
 });

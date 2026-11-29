@@ -80,7 +80,9 @@ export const WRITE_CLASSES = Object.freeze({
   // v3 Phase 4: the book details (subtitle, pen name, genre, language, edition, ISBN) are an ordinary edit of book.md: an editor may set them, no layout changes
   'book-metadata': 'write',
   // renaming a book, creating a series and moving a book into one change the library's layout: owner only in shared mode
-  'book-title': 'admin', 'series-create': 'admin', 'book-move-to-series': 'admin',
+  'book-title': 'admin', 'series-create': 'admin', 'book-move-to-series': 'admin', 'book-detach-from-series': 'admin',
+  // V3-P6: a canon snapshot is a record of the series' shared codex kept in the series folder: taking or trashing one is the owner's
+  'canon-create': 'admin', 'canon-delete': 'admin',
 });
 
 /**

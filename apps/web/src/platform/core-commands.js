@@ -11,6 +11,7 @@ import { addToBasket, basketOf, clearBasket, closeTab, LIMITS, pinRef, pinsOf, s
  * @typedef {{
  *   navigate: (to: string, opts?: { replace?: boolean }) => void,
  *   bookId: string | null,
+ *   inSeries?: boolean,
  *   moduleOn: (id: string) => boolean,
  *   focus: { active: boolean, toggle: () => void },
  *   workspace: import('./workspace-state.js').Workspace,
@@ -51,7 +52,7 @@ export function coreCommands(env) {
 
   if (hasBook) {
     for (const mode of visibleModes(moduleOn)) {
-      for (const view of visibleViews(mode.id, moduleOn)) {
+      for (const view of visibleViews(mode.id, moduleOn, { inSeries: env.inSeries === true })) {
         out.push({
           id: `core.view.${view.key}`,
           label: `Open ${view.label}`,

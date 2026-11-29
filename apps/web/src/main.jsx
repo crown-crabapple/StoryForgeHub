@@ -16,6 +16,7 @@ import './workspace/workspace.css';
 import './platform/platform.css';
 import './platform/palette-search.css';
 import './home/home.css';
+import './series/series.css';
 import './revise/review-queue.css';
 import './world/world-graph.css';
 import './notes/ideas.css';

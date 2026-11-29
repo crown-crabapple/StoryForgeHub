@@ -15,7 +15,7 @@ export const MODES = Object.freeze([
   mode('home', 'Project Home', 0, 'home', [['overview', 'Overview'], ['insights', 'Insights']], { home: true }),
   mode('develop', 'Develop', 1, 'bulb', [['notes', 'Notes'], ['ideas', 'Ideas'], ['workspace', 'AI Workspace']]),
   mode('world', 'World', 2, 'globe', [['codex', 'Codex'], ['places', 'Places'], ['graph', 'Graph']]),
-  mode('plan', 'Plan', 3, 'layers', [['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline']]),
+  mode('plan', 'Plan', 3, 'layers', [['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline'], ['series', 'Series']]),
   mode('write', 'Write', 4, 'pen', [['manuscript', 'Manuscript']]),
   mode('revise', 'Revise', 5, 'check', [['queue', 'Review queue'], ['continuity', 'Continuity'], ['style', 'Style checks'], ['tasks', 'Tasks']]),
   mode('publish', 'Publish', 6, 'upload', [['preflight', 'Preflight'], ['interior', 'Book interior']]),
@@ -50,16 +50,20 @@ export function modeOfRoute(route, search = '') {
   return null;
 }
 
-/** @param {string} key @param {(id: string) => boolean} moduleOn */
-export function viewVisible(key, moduleOn) {
+/**
+ * @param {string} key @param {(id: string) => boolean} moduleOn
+ * @param {{ inSeries?: boolean }} [ctx] `inSeries`: the book is in a series; the Series view exists only then (v3 Phase 6)
+ */
+export function viewVisible(key, moduleOn, ctx = {}) {
+  if (key === 'series') return ctx.inSeries === true;
   if (key === 'interior' || key === 'manuscript') return true;
   if (key === 'board' || key === 'outline') return moduleOn('board'); // the Board module owns both, as in BookView
   if (key === 'threads') return moduleOn('threads');
   return tabVisible(key, moduleOn);
 }
 
-/** @param {string} modeId @param {(id: string) => boolean} moduleOn @returns {ModeView[]} */
-export const visibleViews = (modeId, moduleOn) => (modeById(modeId)?.views ?? []).filter((v) => viewVisible(v.key, moduleOn));
+/** @param {string} modeId @param {(id: string) => boolean} moduleOn @param {{ inSeries?: boolean }} [ctx] @returns {ModeView[]} */
+export const visibleViews = (modeId, moduleOn, ctx = {}) => (modeById(modeId)?.views ?? []).filter((v) => viewVisible(v.key, moduleOn, ctx));
 
 /** Modes with at least one visible view (Project Home always), in order. @param {(id: string) => boolean} moduleOn @returns {Mode[]} */
 export const visibleModes = (moduleOn) => MODES.filter((m) => m.home === true || visibleViews(m.id, moduleOn).length > 0);

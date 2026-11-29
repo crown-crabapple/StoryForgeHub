@@ -19,10 +19,10 @@ export function recentFor(workspace, bookId) {
  * The project explorer: the book, the views of the current mode, recent places, and panels other features contribute.
  * `slotRef` (the studio shell): a ref callback for the stable element after the explorer's own sections where pages put their explorer content (regions.jsx).
  * `hidden`: keep the explorer in the page (so that content portalled into the slot stays mounted) but not shown.
- * @param {{ bookId: string, title: string | null, modeId: string | null, activeKey: string | null, workspace: any, moduleOn: (id: string) => boolean, selection?: any, registry?: { contributionsFor: Function }, slotRef?: (el: HTMLElement | null) => void, hidden?: boolean }} props
+ * @param {{ bookId: string, title: string | null, modeId: string | null, activeKey: string | null, workspace: any, moduleOn: (id: string) => boolean, selection?: any, registry?: { contributionsFor: Function }, slotRef?: (el: HTMLElement | null) => void, hidden?: boolean, inSeries?: boolean }} props
  */
-export function Explorer({ bookId, title, modeId, activeKey, workspace, moduleOn, selection = null, registry = panelRegistry, slotRef = undefined, hidden = false }) {
-  const views = modeId ? visibleViews(modeId, moduleOn) : [];
+export function Explorer({ bookId, title, modeId, activeKey, workspace, moduleOn, selection = null, registry = panelRegistry, slotRef = undefined, hidden = false, inSeries = false }) {
+  const views = modeId ? visibleViews(modeId, moduleOn, { inSeries }) : [];
   const recent = recentFor(workspace, bookId);
   const contributions = registry.contributionsFor('explorer', selection, { bookId, modeId });
   return (

@@ -218,4 +218,6 @@ export { PLUGIN_SCHEMA, PLUGIN_PERMISSIONS, PLUGIN_API_MAJOR, parsePluginManifes
 
 // M09-J01: canvases (JSON Canvas files under planning/canvases/). Additive within v1: validate() does not read them.
 export { CANVAS_SCHEMA, CANVAS_DIR, CANVAS_EXT, CANVAS_NODE_TYPES, CANVAS_KINDS, CANVAS_SIDES, CANVAS_ENDS, CANVAS_LIMITS, isCanvasFilePath, parseCanvas, serializeCanvas, emptyCanvas, canvasTitle } from './canvas.mjs';
+// V3-P6: canon snapshots (<series>/canon/<slug>.md). Additive within v1: validate() does not read them (they sit outside codex/ and archive/).
+export { CANON_SCHEMA, CANON_DIR, CANON_OBJECTS_DIR, canonObjectPath, isCanonSlug, parseCanonSnapshot, serializeCanonSnapshot } from './canon.mjs';
 export { RICH_SCHEMA_VERSION, RichSerializeError, markdownToDoc, docToMarkdown, normalizeDoc, parseInline as parseRichInline } from './rich.mjs';

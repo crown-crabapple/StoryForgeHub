@@ -159,8 +159,8 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
   const focusActive = focus.active;
 
   const env = useMemo(
-    () => ({ navigate, bookId: known ? bookId : null, moduleOn, focus: { active: focusActive, toggle: toggleFocus }, workspace, update, showCheatSheet, currentUrl, selection, refTitle: titleFromCache }),
-    [navigate, known, bookId, moduleOn, focusActive, toggleFocus, workspace, update, showCheatSheet, currentUrl, selection],
+    () => ({ navigate, bookId: known ? bookId : null, inSeries: current?.series != null, moduleOn, focus: { active: focusActive, toggle: toggleFocus }, workspace, update, showCheatSheet, currentUrl, selection, refTitle: titleFromCache }),
+    [navigate, known, bookId, current?.series, moduleOn, focusActive, toggleFocus, workspace, update, showCheatSheet, currentUrl, selection],
   );
   const registry = useMemo(() => {
     const r = createCommandRegistry();
@@ -179,7 +179,7 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
       <div className="studio-body">
         {show.toolRail && <ToolRail bookId={bookId} activeKey={activeKey} onOpenPalette={openPalette} />}
         {known && (
-          <Explorer bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} selection={selection} slotRef={setExplorerEl} hidden={!show.explorer} />
+          <Explorer bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} selection={selection} slotRef={setExplorerEl} hidden={!show.explorer} inSeries={current?.series != null} />
         )}
         {show.explorer && !narrow && (
           <ResizeHandle label="Resize the explorer" value={explorerWidth} min={PANEL_RANGES.explorer.min} max={PANEL_RANGES.explorer.max} step={PANEL_RANGES.explorer.step} side="left" onChange={resize('explorer')} />

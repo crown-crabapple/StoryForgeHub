@@ -56,7 +56,7 @@ export async function handleApi(repository, pathname, state, params = new URLSea
   const [api, a, b, c, d, e, f, ...rest] = /** @type {string[]} */ (parts);
   if (api !== 'api' || rest.length > 0) return NOT_FOUND;
   // only the revisions routes (scenes/:s/revisions[/:file]), an entry image and a synopsis extract (synopses/:slug/extract) are longer than five segments
-  if (e !== undefined && !(a === 'books' && ((c === 'scenes' && d !== undefined && e === 'revisions') || (c === 'entries' && d !== undefined && e === 'image') || (c === 'synopses' && d !== undefined && e === 'extract' && f === undefined) || (c === 'export' && d === 'planning' && e === undefined) || (c === 'export' && d === 'validations' && e !== undefined && (f === undefined || f === 'file' || f === 'report')) || (c === 'interior' && d === 'snapshots' && e !== undefined && f === 'preview.html') || (c === 'checks' && d === 'style' && ((e === 'dismissals' && f === undefined) || (e === 'scans' && f !== undefined)))))) return NOT_FOUND;
+  if (e !== undefined && !(a === 'books' && ((c === 'scenes' && d !== undefined && e === 'revisions') || (c === 'entries' && d !== undefined && (e === 'image' || (e === 'series-usage' && f === undefined))) || (c === 'canon' && d !== undefined && (e === undefined || (e === 'diff' && f !== undefined))) || (c === 'synopses' && d !== undefined && e === 'extract' && f === undefined) || (c === 'export' && d === 'planning' && e === undefined) || (c === 'export' && d === 'validations' && e !== undefined && (f === undefined || f === 'file' || f === 'report')) || (c === 'interior' && d === 'snapshots' && e !== undefined && f === 'preview.html') || (c === 'checks' && d === 'style' && ((e === 'dismissals' && f === undefined) || (e === 'scans' && f !== undefined)))))) return NOT_FOUND;
 
   if (a === 'health' && b === undefined) {
     const info = await repository.libraryInfo();
@@ -429,6 +429,29 @@ export async function handleApi(repository, pathname, state, params = new URLSea
     if (c === 'series-plan' && d === undefined) {
       const plan = await repository.seriesPlan(b);
       return plan ? { status: 200, body: { hidden: 0, ...plan } } : NOT_FOUND;
+    }
+    // V3-P6 connected series studio: the series timeline, where a shared entry is used, canon snapshots (book-scope.mjs narrows the first two to the member's books; hidden counts the rest)
+    if (c === 'series-timeline' && d === undefined) {
+      const timeline = await repository.seriesTimeline(b);
+      return timeline ? { status: 200, body: { hidden: 0, ...timeline } } : NOT_FOUND;
+    }
+    if (c === 'entries' && d !== undefined && e === 'series-usage' && f === undefined) {
+      return fromIndex(async () => {
+        const usage = await repository.seriesUsage(b, d);
+        return usage ? { hidden: 0, ...usage } : null;
+      });
+    }
+    if (c === 'canon' && d === undefined) {
+      const list = await repository.listCanon(b);
+      return list ? { status: 200, body: list } : NOT_FOUND;
+    }
+    if (c === 'canon' && d !== undefined && e === undefined) {
+      const snap = await repository.getCanon(b, d);
+      return snap ? { status: 200, body: snap } : NOT_FOUND;
+    }
+    if (c === 'canon' && d !== undefined && e === 'diff' && f !== undefined) {
+      const diff = await repository.canonDiff(b, d, f);
+      return diff ? { status: 200, body: diff } : NOT_FOUND;
     }
     if (c === 'plan-badges' && d === undefined) {
       const badges = await repository.planBadges(b);
@@ -812,6 +835,10 @@ export function matchWriteRoute(method, pathname) {
   // rename a book's title; put a standalone book into a series (owner only in shared mode)
   if (method === 'POST' && c === 'title' && d === undefined) return { route: 'book-title', bookId: b };
   if (method === 'POST' && c === 'move-to-series' && d === undefined) return { route: 'book-move-to-series', bookId: b };
+  if (method === 'POST' && c === 'detach-from-series' && d === undefined) return { route: 'book-detach-from-series', bookId: b }; // V3-P6
+  // V3-P6: canon snapshots of the series' shared codex: take one, trash one (owner only in shared mode)
+  if (method === 'POST' && c === 'canon' && d === undefined) return { route: 'canon-create', bookId: b };
+  if (method === 'POST' && c === 'canon' && d !== undefined && e === 'delete') return { route: 'canon-delete', bookId: b, slug: d };
   // v3 Phase 4 (Preflight): the book details in book.md (subtitle, pen name, genre, language, edition, ISBN): an ordinary edit, no layout change
   if (method === 'PUT' && c === 'metadata' && d === undefined) return { route: 'book-metadata', bookId: b };
   // M07-J02: goals file, revision tasks
@@ -1242,6 +1269,13 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
         status: r.code === 'NOT_FOUND' ? 404 : r.code === 'FOLDER_EXISTS' ? 409 : mine ? 400 : 500,
         body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' },
       };
+    }
+    // ---- V3-P6: leave the series (preview with dryRun; see packages/core/src/detach-book.mjs)
+    case 'book-detach-from-series': {
+      const r = await repository.detachBookFromSeries(bookId, { expectSeries: body.expectSeries, ...(body.dryRun === undefined ? {} : { dryRun: body.dryRun }), ...(body.copyShared === undefined ? {} : { copyShared: body.copyShared }) });
+      if (r.ok) return { status: 200, body: r };
+      const status = r.code === 'NOT_FOUND' ? 404 : r.code === 'BAD_ARGS' || r.code === 'OUTSIDE_ROOT' ? 400 : ['NOT_IN_SERIES', 'SERIES_CHANGED', 'FOLDER_TAKEN', 'COPY_FAILED'].includes(r.code) ? 409 : 500;
+      return { status, body: r };
     }
     case 'library-open': {
       if (!state?.host) return NOT_SUPPORTED;
@@ -1733,6 +1767,17 @@ async function handleStructure(repository, match, body, ctx = {}) {
     case 'entry-copy-to-book': {
       const r = await repository.copyEntryIntoBook(bookId, /** @type {string} */ (match.entryId), { dryRun });
       return respond(r, created, structureBody);
+    }
+    // ---- V3-P6 canon snapshots: one journaled batch in the series store. NOT_IN_SERIES (a standalone book) and SLUG_TAKEN are 409.
+    case 'canon-create': {
+      const r = await repository.createCanon(bookId, { title: body.title, slug: body.slug, book: body.book, note: body.note });
+      if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, 201, (x) => ({ snapshot: x.snapshot, opId: x.opId }));
+    }
+    case 'canon-delete': {
+      const r = await repository.deleteCanon(bookId, /** @type {string} */ (match.slug));
+      if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, 200, (x) => ({ opId: x.opId }));
     }
     case 'labels-set': {
       if (body.scope !== undefined && body.scope !== 'book' && body.scope !== 'series') return badRequest("scope must be 'book' or 'series'");

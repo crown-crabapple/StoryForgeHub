@@ -31,6 +31,44 @@ my-library/                  any folder; holds one or more books
 
 A book can also sit one level down, inside a series folder that holds a `series.md`. A library is found by looking, not by a list: every folder with a `book.md` is a book.
 
+### Canon snapshots (series)
+
+A canon snapshot (v3 Phase 6, additive within v1) is a dated record of a series' shared codex. It lives in the series folder, beside `series.md`, `codex/` and `archive/`:
+
+```text
+my-series/
+  series.md
+  codex/
+  canon/
+    book-one-published.md                 the snapshot
+    objects/
+      9f/
+        9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+```
+
+```yaml
+---
+schema: storyforge.canon-snapshot/v1
+id: note_01S50000000000000000000021
+slug: book-one-published
+title: "Book One published"
+taken: "2026-11-29T14:00:00Z"
+book: book_01S50000000000000000000001
+entries:
+  - { id: entry_01S5000000000000000000000G, slug: maren-hollis, sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 }
+---
+Optional note.
+```
+
+- One snapshot per file, at `<series>/canon/<slug>.md`. The body is an optional note.
+- Required: `schema`, `id` (`note_` and a 26-character ULID), `slug`, `title`, `taken` and `entries`. Optional: `book` (a book id: the book the snapshot marks).
+- `slug` is lower-case words joined by single hyphens, at most 80 characters, and must equal the file name without `.md`.
+- `title` is a non-empty string. `taken` is a date and time.
+- `entries` is a list with one mapping per live shared entry at the time: its `id`, its `slug` and the `sha256` (64 lower-case hex digits) of the entry file's bytes. The same `id` twice is a problem.
+- `canon/objects/<first two hex digits>/<sha256>` holds the exact bytes of each of those entry files as they were at snapshot time. An object is named by its hash, so snapshots that share an unchanged entry share the object.
+- `canon/` is outside `codex/` and `archive/`, so the shared-world walk does not see it and the validator ignores it. A snapshot file is read by its own reader: a file that fails the rules above is listed as a problem and does not stop anything else.
+- StoryForge never edits a snapshot file. Deleting a snapshot moves its `.md` to the series trash and leaves the objects in place.
+
 ## Files
 
 - Every file is UTF-8 text, Markdown with a block of settings (front matter) at the top between two `---` lines.

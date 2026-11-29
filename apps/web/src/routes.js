@@ -26,6 +26,7 @@ export const STUDIO_TABS = [
   { key: 'graph', label: 'Graph', path: '/graph' },
   { key: 'ideas', label: 'Ideas', path: '/ideas' },
   { key: 'preflight', label: 'Preflight', path: '/preflight' },
+  { key: 'series', label: 'Series', path: '/series' },
 ];
 
 /** The module a project tab belongs to (M07-J04): with the module off the tab disappears. `insights` and `tasks` are J02's pages, gated by id so they follow once they exist. */
