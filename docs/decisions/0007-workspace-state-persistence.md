@@ -4,6 +4,8 @@
 
 **Amendment (2026-11-28, owner decision "per account"):** in shared and hosted modes workspace state is stored per signed-in account, not in the run-wide profile file. In personal single-user mode the profile stays acceptable. The per-account store is specified in the Phase 1 contract.
 
+**Amendment (2026-11-28, Phase 3):** the per-book entry in the workspace document gained two additive fields, `books[b].pins` (at most 20) and `books[b].basket` (at most 50). Each is a list of `{ ref, label }` where `ref` is a StoryRef text form ([ADR 0008](0008-story-ref.md)). The version stays `v: 1`. Invalid entries are dropped on read. See [V3-P3](../contracts/V3-P3-connected-story.md).
+
 ## Context
 
 - Layout is already a profile setting. `PrefsContext.jsx` saves `layout`, `layouts` and panel widths with `PUT /api/profile` (`save`, `resizePanel`, `setPanelShown`, `saveLayoutAs`). The server keeps these in the profile file only (`apps/server/src/preferences.mjs`, `handleProfileWrite`).

@@ -1,5 +1,6 @@
 // The per-user workspace document (shell, density, per-book mode/tabs, recent locations) the server stores opaquely.
 // Pure: no React, no DOM. Every updater returns a NEW state and never mutates its input.
+import { formatRef, parseRef } from '@storyforge/format/story-ref';
 import { modeById } from './mode-registry.js';
 
 /**
@@ -10,7 +11,7 @@ import { modeById } from './mode-registry.js';
  */
 
 export const WORKSPACE_VERSION = 1;
-export const LIMITS = Object.freeze({ tabsPerBook: 12, recent: 50, books: 200, url: 2000, label: 120 });
+export const LIMITS = Object.freeze({ tabsPerBook: 12, recent: 50, books: 200, url: 2000, label: 120, pins: 20, basket: 50 });
 export const MAX_BYTES = 64 * 1024;
 
 /** Widths (px) of the studio's explorer and inspector: the resize range, the key step and the default. */
@@ -185,7 +186,7 @@ function normalizeBook(raw, key, problems) {
   /** @type {BookWorkspace} */
   const book = { mode: null, lastByMode: {}, tabs: [], active: null };
   for (const k of Object.keys(raw)) {
-    if (['mode', 'lastByMode', 'tabs', 'active'].includes(k) || FORBIDDEN_KEYS.includes(k)) continue;
+    if (['mode', 'lastByMode', 'tabs', 'active', 'pins', 'basket'].includes(k) || FORBIDDEN_KEYS.includes(k)) continue;
     const c = plainCopy(raw[k]);
     if (c !== undefined) book[k] = c;
   }
@@ -218,6 +219,29 @@ function normalizeBook(raw, key, problems) {
         book.tabs.push({ url: t.url, label: truncate(t.label) });
       }
     }
+  }
+  for (const [field, max] of [['pins', LIMITS.pins], ['basket', LIMITS.basket]]) {
+    if (raw[field] === undefined) continue;
+    if (!Array.isArray(raw[field])) {
+      problems.push(`book ${key}: ${field} is not an array`);
+      continue;
+    }
+    const list = [];
+    for (const item of raw[field]) {
+      const ref = isRecord(item) && typeof item.label === 'string' ? parseRef(item.ref, key) : null;
+      if (!ref) {
+        problems.push(`book ${key}: dropped invalid ${field} entry`);
+        continue;
+      }
+      const text = formatRef(ref);
+      if (list.some((x) => x.ref === text)) continue;
+      if (list.length >= max) {
+        problems.push(`book ${key}: too many ${field}; extra dropped`);
+        break;
+      }
+      list.push({ ref: text, label: truncate(item.label) });
+    }
+    if (list.length > 0) book[field] = list;
   }
   if (typeof raw.active === 'string' && book.tabs.some((t) => t.url === raw.active)) book.active = raw.active;
   else if (raw.active !== null && raw.active !== undefined) problems.push(`book ${key}: active tab not open`);
@@ -311,6 +335,58 @@ export function pushRecent(s, entry, at) {
   if (!isRecord(entry) || !isSafeUrl(entry.url) || typeof entry.label !== 'string' || !isBookKey(entry.bookId) || typeof at !== 'number' || !Number.isFinite(at)) return s;
   const next = clone(s);
   next.recent = [{ url: entry.url, label: truncate(entry.label), bookId: entry.bookId, at }, ...next.recent.filter((r) => r.url !== entry.url)].slice(0, LIMITS.recent);
+  return next;
+}
+
+// ------------------------------------------------------------------ pins and basket (per book, per user)
+
+/** @param {Workspace} s @param {string} bookId @returns {{ ref: string, label: string }[]} */
+export const pinsOf = (s, bookId) => (Object.hasOwn(s?.books ?? {}, bookId) && Array.isArray(s.books[bookId].pins) ? s.books[bookId].pins : []);
+/** @param {Workspace} s @param {string} bookId @returns {{ ref: string, label: string }[]} */
+export const basketOf = (s, bookId) => (Object.hasOwn(s?.books ?? {}, bookId) && Array.isArray(s.books[bookId].basket) ? s.books[bookId].basket : []);
+
+/** The stored text of a StoryRef for this book, or null when it is not a valid ref of the book. */
+function refText(bookId, ref) {
+  if (!isBookKey(bookId) || !isRecord(ref) || (ref.bookId !== undefined && ref.bookId !== bookId)) return null;
+  try {
+    return formatRef(ref);
+  } catch {
+    return null;
+  }
+}
+
+/** Add { ref, label } to the end of a per-book list; unchanged when invalid, already there, or the list is full. */
+function addToList(s, bookId, field, max, ref, label) {
+  const text = refText(bookId, ref);
+  if (text === null || typeof label !== 'string') return s;
+  const cur = Object.hasOwn(s.books, bookId) ? (s.books[bookId][field] ?? []) : [];
+  if (cur.some((x) => x.ref === text) || cur.length >= max) return s;
+  const { next, book } = withBook(s, bookId);
+  book[field] = [...cur, { ref: text, label: truncate(label.trim() === '' ? text : label.trim()) }];
+  return next;
+}
+
+function removeFromList(s, bookId, field, ref) {
+  const text = refText(bookId, ref);
+  const cur = Object.hasOwn(s.books ?? {}, bookId) ? (s.books[bookId][field] ?? []) : [];
+  if (text === null || !cur.some((x) => x.ref === text)) return s;
+  const { next, book } = withBook(s, bookId);
+  book[field] = book[field].filter((x) => x.ref !== text);
+  return next;
+}
+
+/** Pin an object for this book (at most LIMITS.pins; a duplicate or an invalid ref changes nothing). @param {Workspace} s @param {string} bookId @param {{ kind: string, id: string, bookId?: string }} ref @param {string} label */
+export const pinRef = (s, bookId, ref, label) => addToList(s, bookId, 'pins', LIMITS.pins, ref, label);
+export const unpinRef = (s, bookId, ref) => removeFromList(s, bookId, 'pins', ref);
+/** Add an object to this book's context basket (at most LIMITS.basket). */
+export const addToBasket = (s, bookId, ref, label) => addToList(s, bookId, 'basket', LIMITS.basket, ref, label);
+export const removeFromBasket = (s, bookId, ref) => removeFromList(s, bookId, 'basket', ref);
+
+/** Empty the basket of this book. */
+export function clearBasket(s, bookId) {
+  if (basketOf(s, bookId).length === 0) return s;
+  const { next, book } = withBook(s, bookId);
+  book.basket = [];
   return next;
 }
 

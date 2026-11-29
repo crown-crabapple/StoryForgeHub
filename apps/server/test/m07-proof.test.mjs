@@ -254,7 +254,7 @@ const GET_SAMPLES = {
     // private project data: members only, never a share (DECISIONS 12)
     `${b}/receipts`, `${b}/receipts/verify`, `${b}/suggestions`, `${b}/comments`, `${b}/notes`, `${b}/scene-notes`, `${S}/revisions`, `${b}/activity`,
     `${b}/raw?path=book.md`, `${b}/ai/status`, `${b}/presence`, `${b}/objects`,
-    `${b}/links`, `${b}/links/key-therefore-ferry`, `${b}/flow`, `${b}/scene-plans/${SCENE}`, `${b}/story-plan`, `${b}/plan-overview`, `${b}/arcs`, `${b}/arcs/maren-hollis`, `${b}/structures`, `${b}/structures/main-three-act`, `${b}/structure-templates`, `${b}/relationships`, `${b}/relationships/maren-hollis-and-pell`, `${b}/plan-badges`, `${b}/synopses`, `${b}/synopses/one-page`, `${b}/synopses/one-page/extract`,
+    `${b}/outlinks/${SCENE}`, `${b}/refs?ids=scene:${SCENE},entry:entry_X`, `${b}/links`, `${b}/links/key-therefore-ferry`, `${b}/flow`, `${b}/scene-plans/${SCENE}`, `${b}/story-plan`, `${b}/plan-overview`, `${b}/arcs`, `${b}/arcs/maren-hollis`, `${b}/structures`, `${b}/structures/main-three-act`, `${b}/structure-templates`, `${b}/relationships`, `${b}/relationships/maren-hollis-and-pell`, `${b}/plan-badges`, `${b}/synopses`, `${b}/synopses/one-page`, `${b}/synopses/one-page/extract`,
     `${b}/clues`, `${b}/clues/sea-gate-key`, `${b}/series-plan`, `${b}/export/planning`, `${b}/ai-activity`, `${b}/context?chapter=1`, `${b}/checks/style/dismissals`, `${b}/checks/style/scans/scan_X`,
     `${b}/export/validations/val_X`, `${b}/export/validations/val_X/file`, `${b}/export/validations/val_X/report`,
     `${b}/interior/fingerprint`, `${b}/interior/snapshots/snap_X/preview.html`,
@@ -265,7 +265,7 @@ const GET_SAMPLES = {
   auth: ['/api/auth/me'],
   self: ['/api/me/workspace'],
 };
-const PRIVATE_READS = ['receipts', 'receipts/verify', 'suggestions', 'comments', 'notes', 'scene-notes', `scenes/${SCENE}/revisions`, 'activity', 'raw?path=book.md', 'presence', 'ai/status', 'links', 'flow', `scene-plans/${SCENE}`, 'story-plan', 'plan-overview', 'arcs', 'structures', 'relationships', 'plan-badges', 'synopses', 'synopses/one-page/extract', 'clues', 'series-plan', 'export/planning', 'ai-activity', 'context?chapter=1', 'checks/style/dismissals', 'checks/style/scans/scan_X', 'export/validations/val_X', 'export/validations/val_X/file', 'export/validations/val_X/report', 'interior/fingerprint', 'interior/snapshots/snap_X/preview.html'].map((x) => `${b}/${x}`);
+const PRIVATE_READS = ['receipts', 'receipts/verify', `outlinks/${SCENE}`, `refs?ids=scene:${SCENE}`, 'suggestions', 'comments', 'notes', 'scene-notes', `scenes/${SCENE}/revisions`, 'activity', 'raw?path=book.md', 'presence', 'ai/status', 'links', 'flow', `scene-plans/${SCENE}`, 'story-plan', 'plan-overview', 'arcs', 'structures', 'relationships', 'plan-badges', 'synopses', 'synopses/one-page/extract', 'clues', 'series-plan', 'export/planning', 'ai-activity', 'context?chapter=1', 'checks/style/dismissals', 'checks/style/scans/scan_X', 'export/validations/val_X', 'export/validations/val_X/file', 'export/validations/val_X/report', 'interior/fingerprint', 'interior/snapshots/snap_X/preview.html'].map((x) => `${b}/${x}`);
 
 const PRINCIPALS = ['owner', 'editor', 'reviewer', 'viewer', 'share', 'exportShare', 'anonymous'];
 /** The principal object allowed() takes for each caller kind of the sweep. */

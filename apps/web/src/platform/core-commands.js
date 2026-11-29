@@ -1,8 +1,11 @@
 // The built-in commands of the command palette. Pure: no React, no DOM. `coreCommands(env)` returns command objects for the
 // command registry (it does not register them); they close over `env`, which the caller rebuilds when the state changes.
+import { formatRef, parseRef } from '@storyforge/format/story-ref';
 import { settingsHref } from '../routes.js';
+import { basketMarkdown, copyText } from './connections-model.js';
 import { modeHref, viewHref, visibleModes, visibleViews } from './mode-registry.js';
-import { closeTab, setDensity, setExplorerShown, setShell } from './workspace-state.js';
+import { kindLabel } from './ref-preview-model.js';
+import { addToBasket, basketOf, clearBasket, closeTab, LIMITS, pinRef, pinsOf, setDensity, setExplorerShown, setShell, unpinRef } from './workspace-state.js';
 
 /**
  * @typedef {{
@@ -14,6 +17,8 @@ import { closeTab, setDensity, setExplorerShown, setShell } from './workspace-st
  *   update: (updater: (s: import('./workspace-state.js').Workspace) => import('./workspace-state.js').Workspace) => void,
  *   showCheatSheet: () => void,
  *   currentUrl: string,
+ *   selection?: { kind: string, bookId: string, id: string } | null,
+ *   refTitle?: (ref: { kind: string, bookId: string, id: string }) => string | undefined,
  * }} CoreEnv
  */
 
@@ -94,6 +99,62 @@ export function coreCommands(env) {
     group: 'View',
     keywords: ['density', 'explorer'],
     run: () => update((s) => setExplorerShown(setDensity(s, 'standard'), true)),
+  });
+
+  // pins and the context basket (per book, per user; they live in the workspace document)
+  const selection = hasBook && env.selection && env.selection.bookId === bookId ? env.selection : null;
+  const selectionText = selection ? formatRef(selection) : null;
+  const pins = hasBook ? pinsOf(workspace, bookId) : [];
+  const basket = hasBook ? basketOf(workspace, bookId) : [];
+  const NO_SELECTION = { ok: false, reason: 'Select an item first' };
+  const labelOf = () => (selection ? (env.refTitle?.(selection) ?? kindLabel(selection.kind)) : '');
+  const pinned = selectionText !== null && pins.some((p) => p.ref === selectionText);
+  const inBasket = selectionText !== null && basket.some((p) => p.ref === selectionText);
+  const NO_BASKET = { ok: false, reason: 'The basket is empty' };
+
+  out.push({
+    id: 'core.ref.pin',
+    label: 'Pin this item',
+    group: 'Item',
+    isEnabled: () => (!selection ? NO_SELECTION : pinned ? { ok: false, reason: 'Already pinned' } : pins.length >= LIMITS.pins ? { ok: false, reason: `You can pin up to ${LIMITS.pins} items` } : true),
+    run: () => selection && update((s) => pinRef(s, bookId, selection, labelOf())),
+  });
+  out.push({
+    id: 'core.ref.unpin',
+    label: 'Unpin this item',
+    group: 'Item',
+    isEnabled: () => (!selection ? NO_SELECTION : pinned ? true : { ok: false, reason: 'Not pinned' }),
+    run: () => selection && update((s) => unpinRef(s, bookId, selection)),
+  });
+  out.push({
+    id: 'core.basket.add',
+    label: 'Add this item to the basket',
+    group: 'Item',
+    isEnabled: () => (!selection ? NO_SELECTION : inBasket ? { ok: false, reason: 'Already in the basket' } : basket.length >= LIMITS.basket ? { ok: false, reason: `The basket holds up to ${LIMITS.basket} items` } : true),
+    run: () => selection && update((s) => addToBasket(s, bookId, selection, labelOf())),
+  });
+  out.push({
+    id: 'core.basket.copy',
+    label: 'Copy the basket as a list',
+    group: 'Item',
+    isEnabled: () => (!hasBook ? NEEDS_BOOK : basket.length === 0 ? NO_BASKET : true),
+    run: () => {
+      const titles = new Map();
+      for (const item of basket) {
+        const ref = parseRef(item.ref, bookId ?? '');
+        const title = ref ? env.refTitle?.(ref) : undefined;
+        if (title) titles.set(item.ref, title);
+      }
+      const text = basketMarkdown(basket, bookId ?? '', globalThis.location?.origin ?? '', titles);
+      void copyText(text, basket.length, globalThis.navigator);
+    },
+  });
+  out.push({
+    id: 'core.basket.clear',
+    label: 'Clear the basket',
+    group: 'Item',
+    isEnabled: () => (!hasBook ? NEEDS_BOOK : basket.length === 0 ? NO_BASKET : true),
+    run: () => update((s) => clearBasket(s, bookId)),
   });
 
   return out;

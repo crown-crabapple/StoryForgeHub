@@ -1,7 +1,7 @@
 // The pure logic of the command palette: the rows to show and the arrow-key movement. No React, no DOM.
 
 /**
- * @typedef {{ optionId: string, id: string, label: string, group: string, enabled: boolean, reason?: string, shortcut?: string }} PaletteRow
+ * @typedef {{ optionId: string, id: string, label: string, group: string, enabled: boolean, reason?: string, shortcut?: string, detail?: string, href?: string }} PaletteRow
  */
 
 export const LISTBOX_ID = 'cmdk-listbox';
@@ -13,9 +13,10 @@ export const optionIdFor = (commandId) => `cmdk-opt-${String(commandId).replace(
 /**
  * The rows for a query, in display order: results grouped by `group` (groups in order of first appearance, so the best match's group is first).
  * @param {{ search: (q: string, ctx: any, limit?: number) => Array<{ cmd: any, enabled: boolean, reason?: string }> }} registry
- * @param {string} query @param {any} ctx @returns {PaletteRow[]}
+ * Object rows (search hits, group "In this book") go after the command groups when the query matches commands, and first when it matches none.
+ * @param {string} query @param {any} ctx @param {PaletteRow[]} [objects] @returns {PaletteRow[]}
  */
-export function paletteRows(registry, query, ctx) {
+export function paletteRows(registry, query, ctx, objects = []) {
   const entries = registry.search(query, ctx);
   /** @type {Map<string, PaletteRow[]>} */
   const groups = new Map();
@@ -32,7 +33,9 @@ export function paletteRows(registry, query, ctx) {
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(row);
   }
-  return [...groups.values()].flat();
+  const commandRows = [...groups.values()].flat();
+  const extra = objects.filter((o) => !seen.has(o.optionId));
+  return commandRows.length === 0 ? extra : [...commandRows, ...extra];
 }
 
 /** Split display-ordered rows into consecutive groups. @param {PaletteRow[]} rows @returns {Array<{ group: string, rows: PaletteRow[] }>} */

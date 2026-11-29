@@ -1,0 +1,10 @@
+/* Command palette object search (CommandPalette.jsx): the secondary line of a book-object result. Tokens only; loaded right after platform.css. */
+.cmdk-option .cmdk-detail {
+  flex: 2;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

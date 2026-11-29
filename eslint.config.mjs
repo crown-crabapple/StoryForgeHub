@@ -86,7 +86,7 @@ export default [
           paths: ['fs', 'fs/promises', 'path'].map((name) => ({ name, message: 'The web app cannot use Node modules.' })),
           patterns: [
             { group: ['node:*'], message: 'The web app cannot use Node modules.' },
-            { regex: '^@storyforge/(?!format/rich$)', message: 'The web app talks to the server over /api only. (@storyforge/format/rich is the one exception: the pure Markdown <-> rich-document converter, no I/O.)' },
+            { regex: '^@storyforge/(?!format/(?:rich|story-ref)$)', message: 'The web app talks to the server over /api only. (@storyforge/format/rich and @storyforge/format/story-ref are the only exceptions: pure modules, no I/O.)' },
           ],
         },
       ],
@@ -97,7 +97,7 @@ export default [
   {
     files: ['apps/web/test/**/*.mjs'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [{ regex: '^@storyforge/(?!format/rich$)', message: 'The web app talks to the server over /api only. (@storyforge/format/rich is the one exception: the pure Markdown <-> rich-document converter, no I/O.)' }] }],
+      'no-restricted-imports': ['error', { patterns: [{ regex: '^@storyforge/(?!format/(?:rich|story-ref)$)', message: 'The web app talks to the server over /api only. (@storyforge/format/rich and @storyforge/format/story-ref are the only exceptions: pure modules, no I/O.)' }] }],
     },
   },
 

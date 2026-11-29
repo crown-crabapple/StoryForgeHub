@@ -1,3 +1,4 @@
+import { refKey } from '@storyforge/format/story-ref';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PANEL_RANGES, setExplorerShown, setExplorerWidth, setInspectorShown, setInspectorWidth } from './workspace-state.js';
 import { usePrefs } from '../prefs/PrefsContext.jsx';
@@ -20,7 +21,9 @@ import { INSPECTOR_ID } from './ids.js';
 import { modeOfRoute } from './mode-registry.js';
 import { viewKeyForRoute } from './mode-view.js';
 import { ModeBar } from './ModeBar.jsx';
+import { sharedRefStore } from './use-refs.js';
 import { ShellRegionsContext } from './regions.jsx';
+import { SelectionContext, selectionForLocation } from './selection.js';
 import { ResizeHandle } from './ResizeHandle.jsx';
 import { shellRegions } from './shell-regions.js';
 import { ToolRail } from './ToolRail.jsx';
@@ -28,6 +31,12 @@ import { routeLabel, trackLocation } from './track-location.js';
 import { useWorkspace } from './WorkspaceContext.jsx';
 
 const NARROW = '(max-width: 1199px)';
+
+/** The title of a ref when its summary is already cached (the Connections panel loads the selected object's), else undefined. @param {{ kind: string, bookId: string, id: string }} ref */
+const titleFromCache = (ref) => {
+  const v = sharedRefStore.get(ref)?.value;
+  return v && v.state !== 'missing' && typeof v.title === 'string' && v.title !== '' ? v.title : undefined;
+};
 
 /** True while the window is narrower than 1200 px (false when there is no window). */
 function useNarrow() {
@@ -138,14 +147,20 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
   const activeKey = viewKeyForRoute(route, prefs.moduleOn, search);
   const current = known && books ? (books.find((b) => b.id === bookId) ?? null) : null;
   const currentUrl = `${pathname}${search}${hash}`;
+  // the object the address selects (derived from the URL each render; never stored, never written)
+  const rawSelection = known ? selectionForLocation(route, activeKey, search) : null;
+  const selectionKey = rawSelection ? refKey(rawSelection) : '';
+  // the same object until the selection really changes (the command registry is rebuilt when it does)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const selection = useMemo(() => rawSelection, [selectionKey]);
   const { moduleOn } = prefs;
   const showCheatSheet = keys.showCheatSheet;
   const toggleFocus = focus.toggle;
   const focusActive = focus.active;
 
   const env = useMemo(
-    () => ({ navigate, bookId: known ? bookId : null, moduleOn, focus: { active: focusActive, toggle: toggleFocus }, workspace, update, showCheatSheet, currentUrl }),
-    [navigate, known, bookId, moduleOn, focusActive, toggleFocus, workspace, update, showCheatSheet, currentUrl],
+    () => ({ navigate, bookId: known ? bookId : null, moduleOn, focus: { active: focusActive, toggle: toggleFocus }, workspace, update, showCheatSheet, currentUrl, selection, refTitle: titleFromCache }),
+    [navigate, known, bookId, moduleOn, focusActive, toggleFocus, workspace, update, showCheatSheet, currentUrl, selection],
   );
   const registry = useMemo(() => {
     const r = createCommandRegistry();
@@ -164,12 +179,13 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
       <div className="studio-body">
         {show.toolRail && <ToolRail bookId={bookId} activeKey={activeKey} onOpenPalette={openPalette} />}
         {known && (
-          <Explorer bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} slotRef={setExplorerEl} hidden={!show.explorer} />
+          <Explorer bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} selection={selection} slotRef={setExplorerEl} hidden={!show.explorer} />
         )}
         {show.explorer && !narrow && (
           <ResizeHandle label="Resize the explorer" value={explorerWidth} min={PANEL_RANGES.explorer.min} max={PANEL_RANGES.explorer.max} step={PANEL_RANGES.explorer.step} side="left" onChange={resize('explorer')} />
         )}
         {drawerOpen && <button type="button" className="drawer-scrim" aria-label="Close panel" tabIndex={-1} onClick={closeInspector} />}
+        <SelectionContext.Provider value={selection}>
         <ShellRegionsContext.Provider value={regions}>
           <div className="studio-main" inert={drawerOpen || undefined}>
             {show.tabs && (
@@ -202,6 +218,7 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
             </div>
           )}
         </ShellRegionsContext.Provider>
+        </SelectionContext.Provider>
       </div>
       {known && (
         <p className="sr-only drawer-live" role="status" aria-live="polite" aria-atomic="true">
@@ -209,7 +226,7 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
         </p>
       )}
       <ToastStack />
-      <CommandPalette open={paletteOpen} onClose={closePalette} registry={registry} ctx={env} displayShortcut={keys.display} />
+      <CommandPalette open={paletteOpen} onClose={closePalette} registry={registry} ctx={env} displayShortcut={keys.display} bookId={known ? bookId : null} />
     </div>
   );
 }

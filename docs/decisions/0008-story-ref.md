@@ -2,6 +2,8 @@
 
 **Status:** proposed 2026-11-28 (owner: v3 plan, Phase 0). Source: [plan §3.2](../plans/v3/phased-engineering-plan.md#32-object-references-and-selection). The code and tests are built in Phase 3. This ADR fixes the contract only.
 
+**Amendment (2026-11-28, Phase 3):** the module lives in `packages/format/src/story-ref.mjs`, exported as `@storyforge/format/story-ref`, because the web app may not import `@storyforge/core` (eslint.config.mjs layer rule); the rule gains this one exception next to `@storyforge/format/rich`. Phase 3 supports `scene`, `entry`, `thread`, `event`, `note`, `canvas`, `task` and `suggestion`. `chapter` and `receipt` are deferred: no read resolves a single chapter by id (chapter routes are keyed by number) and receipts are read per scene. A ref always carries its kind explicitly: tasks, suggestions and notes share the `note_` id prefix. A canvas is identified by its file slug.
+
 ## Context
 
 - Selection is ad hoc today. `parseRoute` reads `?scene=` and `?file=` on `/books/:id` (`apps/web/src/routes.js`, lines 113-116). Other pages keep their own query keys.
@@ -27,7 +29,7 @@ Shape:
 
 | Concern | Choice |
 | --- | --- |
-| Location | New file `packages/core/src/story-ref.mjs`: pure `parse`, `format` and `validate` functions, with tests. Built in Phase 3. |
+| Location | New file `packages/format/src/story-ref.mjs` (amended; was `packages/core`): pure `parse`, `format` and `validate` functions, with tests. Built in Phase 3. |
 | URL form | Selection goes in the query string: `?sel=<kind>:<id>`. `bookId` comes from the path. Ids are URL-encoded. |
 | Nature | Navigation and selection only. Never a new stored object. |
 | Forbidden content | No absolute filesystem paths. No HTML. |

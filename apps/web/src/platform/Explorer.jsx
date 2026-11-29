@@ -1,4 +1,5 @@
 import { Link } from '../router.jsx';
+import { BasketSection, PinnedSection, ProgressFooter } from './Collections.jsx';
 import { ContributionBoundary } from './ContributionBoundary.jsx';
 import { EXPLORER_ID } from './ids.js';
 import { viewHref, visibleViews } from './mode-registry.js';
@@ -52,12 +53,15 @@ export function Explorer({ bookId, title, modeId, activeKey, workspace, moduleOn
           </ul>
         </>
       )}
+      <PinnedSection bookId={bookId} workspace={workspace} />
       {contributions.map((c) => (
         <section key={c.id} aria-label={c.title} className="explorer-panel">
           <ContributionBoundary>{c.render({ bookId, modeId, selection })}</ContributionBoundary>
         </section>
       ))}
       {slotRef && <div ref={slotRef} className="explorer-slot" />}
+      <BasketSection bookId={bookId} workspace={workspace} />
+      <ProgressFooter bookId={bookId} />
     </aside>
   );
 }

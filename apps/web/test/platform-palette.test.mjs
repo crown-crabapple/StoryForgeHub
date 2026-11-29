@@ -283,7 +283,7 @@ describe('CommandPalette markup', () => {
 
   test('empty registry shows the empty message', () => {
     const html = render({ registry: m.createCommandRegistry() });
-    assert.match(html, /No matching commands/);
+    assert.match(html, /No matches/);
     assert.equal(find(html, (n) => n.attrs.role === 'option').length, 0);
     assert.equal(find(html, (n) => n.attrs.role === 'combobox')[0].attrs['aria-activedescendant'], undefined);
   });

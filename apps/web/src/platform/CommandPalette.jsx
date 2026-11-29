@@ -1,8 +1,10 @@
 // The command palette (Ctrl/Cmd+K): a modal dialog with a search field and a listbox of commands. The logic lives in palette-model.js.
 import { useEffect, useMemo, useState } from 'react';
 import { Dialog } from '../shell/Dialog.jsx';
+import { useNavigate } from '../router.jsx';
 import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
 import { INPUT_ID, LISTBOX_ID, groupRows, moveActive, paletteRows } from './palette-model.js';
+import { objectRows, statusText, useObjectSearch } from './use-object-search.js';
 
 /**
  * Open the palette on its shortcut ('palette.open', Mod+K by default). The global listener skips key presses an editor already handled
@@ -11,29 +13,39 @@ import { INPUT_ID, LISTBOX_ID, groupRows, moveActive, paletteRows } from './pale
  */
 export function usePaletteShortcut(onOpen) {
   const { register } = useShortcuts();
-  useEffect(() => register('palette.open', () => onOpen()), [register, onOpen]);
+  // like the shortcuts cheat sheet: not on top of another modal dialog (a form the author is filling in keeps the focus)
+  useEffect(() => register('palette.open', () => (anotherModalOpen() ? undefined : onOpen())), [register, onOpen]);
+}
+
+/** Is a modal dialog already open? @param {Document | undefined} [doc] */
+export function anotherModalOpen(doc = typeof document === 'undefined' ? undefined : document) {
+  return Boolean(doc?.querySelector('[role="dialog"][aria-modal="true"]'));
 }
 
 /**
  * @param {{
  *   open: boolean, onClose: () => void,
  *   registry: { search: Function, run: (id: string, ctx: any) => { ok: boolean, reason?: string } },
- *   ctx: any, displayShortcut?: (shortcutId: string) => string,
+ *   ctx: any, displayShortcut?: (shortcutId: string) => string, bookId?: string | null,
  * }} props
  */
-export function CommandPalette({ open, onClose, registry, ctx, displayShortcut }) {
+export function CommandPalette({ open, onClose, registry, ctx, displayShortcut, bookId = null }) {
   if (!open) return null;
   return (
     <Dialog label="Command palette" onClose={onClose} className="cmdk-dialog">
-      <PaletteBody onClose={onClose} registry={registry} ctx={ctx} displayShortcut={displayShortcut} />
+      <PaletteBody onClose={onClose} registry={registry} ctx={ctx} displayShortcut={displayShortcut} bookId={bookId} />
     </Dialog>
   );
 }
 
-function PaletteBody({ onClose, registry, ctx, displayShortcut }) {
+function PaletteBody({ onClose, registry, ctx, displayShortcut, bookId }) {
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const rows = useMemo(() => paletteRows(registry, query, ctx), [registry, query, ctx]);
+  const search = useObjectSearch(bookId, query);
+  const objects = useMemo(() => (bookId ? objectRows(search.hits, bookId) : []), [search.hits, bookId]);
+  const rows = useMemo(() => paletteRows(registry, query, ctx, objects), [registry, query, ctx, objects]);
+  const status = statusText(search.active && !search.error, search.loading, objects.length);
   const index = rows.length === 0 ? -1 : Math.min(Math.max(active, 0), rows.length - 1);
   const activeRow = index === -1 ? null : rows[index];
 
@@ -44,6 +56,11 @@ function PaletteBody({ onClose, registry, ctx, displayShortcut }) {
 
   const runRow = (row) => {
     if (!row || !row.enabled) return;
+    if (row.href) {
+      navigate(row.href);
+      onClose();
+      return;
+    }
     const result = registry.run(row.id, ctx);
     if (result.ok) onClose();
   };
@@ -85,9 +102,12 @@ function PaletteBody({ onClose, registry, ctx, displayShortcut }) {
         }}
         onKeyDown={onKeyDown}
       />
+      <div className="sr-only" role="status" aria-live="polite">
+        {status}
+      </div>
       <div id={LISTBOX_ID} className="cmdk-list" role="listbox" aria-label="Commands">
         {rows.length === 0 ? (
-          <p className="cmdk-empty">No matching commands</p>
+          <p className="cmdk-empty">{search.active && search.loading ? 'Searching…' : 'No matches'}</p>
         ) : (
           groupRows(rows).map((g) => (
             <div key={g.group} className="cmdk-group" role="group" aria-label={g.group}>
@@ -110,6 +130,7 @@ function PaletteBody({ onClose, registry, ctx, displayShortcut }) {
                     onClick={() => runRow(row)}
                   >
                     <span className="cmdk-option-label">{row.label}</span>
+                    {row.detail && <span className="cmdk-detail">{row.detail}</span>}
                     {!row.enabled && <span className="cmdk-reason">{row.reason}</span>}
                     {row.shortcut && displayShortcut && <kbd className="cmdk-kbd">{displayShortcut(row.shortcut)}</kbd>}
                   </button>

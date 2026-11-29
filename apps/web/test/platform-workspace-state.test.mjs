@@ -39,7 +39,7 @@ const urls = (s, b = 'b') => s.books[b].tabs.map((t) => t.url);
 
 test('constants and emptyWorkspace', () => {
   assert.equal(WORKSPACE_VERSION, 1);
-  assert.deepEqual({ ...LIMITS }, { tabsPerBook: 12, recent: 50, books: 200, url: 2000, label: 120 });
+  assert.deepEqual({ ...LIMITS }, { tabsPerBook: 12, recent: 50, books: 200, url: 2000, label: 120, pins: 20, basket: 50 });
   assert.equal(MAX_BYTES, 65536);
   assert.deepEqual(emptyWorkspace(), { v: 1, shell: 'studio', density: 'standard', explorer: { shown: true, width: 280 }, inspector: { shown: true, width: 340 }, books: {}, recent: [] });
   assert.notEqual(emptyWorkspace(), emptyWorkspace());

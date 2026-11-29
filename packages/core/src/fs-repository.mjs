@@ -28,6 +28,7 @@ import { registerReceiptEngine } from './provenance.mjs';
 import { createReceiptEngine } from './receipts.mjs';
 import { createTimelineReads } from './fs-timeline.mjs';
 import { createCanvasMethods } from './fs-canvas.mjs';
+import { createRefMethods } from './resolve-ref.mjs';
 import { createWorkspaceMethods } from './fs-workspace.mjs';
 import { createPlannerMethods } from './fs-planner.mjs';
 import { countWords } from './word-count.mjs';
@@ -817,6 +818,11 @@ export function createFsRepository(libraryRoot, options = {}) {
       return manager.query(bookId, (x, prefix) => x.backlinks(id).map((/** @type {any} */ b) => ({ ...b, src_path: prefix + b.src_path })));
     },
 
+    /** The link rows that start at `id` (its wiki-links and front-matter references): getBacklinks rows plus `target_title`. Null for an unknown book. */
+    getOutlinks(bookId, id) {
+      return manager.query(bookId, (x, prefix) => x.outlinks(id).map((/** @type {any} */ b) => ({ ...b, src_path: prefix + b.src_path })));
+    },
+
     getMentions(bookId, { entryId, sceneId } = {}) {
       return manager.query(bookId, (x) => x.mentions({ entryId, sceneId }));
     },
@@ -1392,6 +1398,18 @@ export function createFsRepository(libraryRoot, options = {}) {
   Object.assign(repository, createContextMethods({ repository })); // M12 W6: the chapter context pack (reads only; every repository method it uses is on `repository` by the time it runs)
   Object.assign(repository, createInsightReads({ root, manager, readValidate, activity, now: options.clock }));
   // M09-J01: canvases (planning/canvases/*.canvas). Read from the files on every call; this module lists and reads for them.
+  /** A file under the library root (its real path stays inside it, a regular file), or null. */
+  const readFileInRoot = async (libRel) => {
+    try {
+      const real = await realpath(abs(libRel));
+      const rel = path.relative(await realpath(root), real);
+      if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+      const [bytes, st] = await Promise.all([readFile(real), stat(real)]);
+      return st.isFile() ? { bytes, mtimeMs: st.mtimeMs } : null;
+    } catch {
+      return null;
+    }
+  };
   Object.assign(
     repository,
     createCanvasMethods({
@@ -1405,19 +1423,11 @@ export function createFsRepository(libraryRoot, options = {}) {
           return [];
         }
       },
-      async readFileAt(libRel) {
-        try {
-          const real = await realpath(abs(libRel));
-          const rel = path.relative(await realpath(root), real);
-          if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
-          const [bytes, st] = await Promise.all([readFile(real), stat(real)]);
-          return st.isFile() ? { bytes, mtimeMs: st.mtimeMs } : null;
-        } catch {
-          return null;
-        }
-      },
+      readFileAt: readFileInRoot,
     }),
   );
+  // v3 Phase 3: compact summaries for StoryRefs (GET /api/books/:b/refs). Reads only.
+  Object.assign(repository, createRefMethods({ readValidate, readFileAt: readFileInRoot }));
   // M12 W2: workspace docs (planning/workspace, planning/state, planning/development). Read from the validated documents and the files on every call.
   Object.assign(
     repository,

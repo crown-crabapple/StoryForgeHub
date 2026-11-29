@@ -71,6 +71,7 @@ export const WIDGET_KEYS = [
   { file: 'planning/OutlineView.jsx', keys: 'Enter, Escape', what: 'save or cancel the one-line summary you are editing in the Outline view' },
   { file: 'planner/ScenePlanSection.jsx', keys: 'Enter, Escape', what: 'save or revert the plan field you are editing in the scene rail' },
   { file: 'timeline/TimelinePage.jsx', keys: 'Enter, Space', what: 'select an event card' },
+  { file: 'platform/RefPreview.jsx', keys: 'Escape', what: 'hide the preview card of a linked item (it also shows on keyboard focus)' },
   { file: 'platform/ResizeHandle.jsx', keys: 'Arrow Left, Arrow Right, Home, End', what: 'resize the explorer or the inspector of the studio (role=separator)' },
   { file: 'prefs/PanelSeparator.jsx', keys: 'Arrow Left, Arrow Right, Home, End', what: 'resize a side panel (role=separator)' },
   { file: 'prefs/ShortcutSettings.jsx', keys: 'any chord', what: 'capture a key chord to rebind a command' },

@@ -707,3 +707,185 @@
   padding: var(--s4, 16px);
   color: var(--text-3);
 }
+
+/* ---------- connections, previews, pins and basket (Connections.jsx, RefPreview.jsx, Collections.jsx) ---------- */
+
+.conn-list {
+  margin-bottom: var(--s1);
+}
+.conn-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+.conn-row .ref-link {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.conn-text {
+  padding: var(--s1) var(--s2);
+  color: var(--text-3);
+  font-size: var(--fs-13);
+}
+.conn-note {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.conn-empty {
+  margin: 0 0 var(--s2);
+  padding: 0 var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.conn-fix,
+.conn-pin,
+.conn-more,
+.conn-disclosure {
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.conn-pin,
+.conn-fix {
+  flex: none;
+  min-height: var(--row-h, 36px);
+  padding: 0 var(--s2);
+}
+.conn-more {
+  margin-left: var(--s2);
+  min-height: var(--row-h, 36px);
+}
+.conn-disclosure {
+  padding: var(--s1) var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+.conn-pin:hover,
+.conn-fix:hover,
+.conn-more:hover,
+.conn-disclosure:hover {
+  color: var(--text);
+}
+.conn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s2) 0;
+}
+.conn-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--fs-13);
+  color: var(--text-3);
+}
+.explorer-progress {
+  margin: var(--s4) 0 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--divider);
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+/* the preview card: fixed so the explorer's own scrolling never clips it; RefPreview.jsx puts it beside the trigger, inside the viewport */
+.ref-link {
+  min-width: 0;
+}
+.ref-link-plain {
+  display: block;
+  padding: var(--s1) var(--s2);
+  color: var(--text-3);
+  font-size: var(--fs-13);
+}
+.ref-card {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 16px));
+  max-height: min(60vh, 360px);
+  padding: var(--s3);
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-13);
+  line-height: 1.45;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.ref-card[hidden] {
+  display: none;
+}
+.ref-card > span {
+  display: block;
+}
+.ref-card-kind {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ref-card-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ref-card-note,
+.ref-card-state {
+  color: var(--text-3);
+}
+.ref-card-facts {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s2) 0 0;
+}
+.ref-card-facts div {
+  display: flex;
+  gap: var(--s2);
+}
+.ref-card-facts dt {
+  flex: none;
+  color: var(--muted);
+}
+.ref-card-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ref-card-summary {
+  margin-top: var(--s2);
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ref-card:not([hidden]) {
+    animation: ref-card-in 120ms ease-out;
+  }
+}
+@keyframes ref-card-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.conn-pin:focus-visible,
+.conn-fix:focus-visible,
+.conn-more:focus-visible,
+.conn-disclosure:focus-visible,
+.ref-link-anchor:focus-visible {
+  outline: var(--focus);
+  outline-offset: calc(-1 * var(--focus-offset, 2px));
+}

@@ -235,6 +235,8 @@
  *   search(q: string, opts?: { bookId?: string, kinds?: string[], limit?: number }):
  *     Promise<{ book_id: string | null, id: string, kind: string, title: string, path: string | null, snippet: string }[]>,
  *   getBacklinks(bookId: string, id: string): Promise<any[] | null>,
+ *   getOutlinks(bookId: string, id: string): Promise<any[] | null>,  (the link rows that start at `id`: getBacklinks rows plus `target_title`)
+ *   resolveRefs(bookId: string, refs: { kind: string, id: string }[]): Promise<{ ref: string, state: 'ok' | 'archived' | 'missing', kind: string, id: string, title: string | null, summary: string, facts?: Record<string, any> }[] | null>,  (v3 StoryRef summaries, request order)
  *   getMentions(bookId: string, opts?: { entryId?: string, sceneId?: string }): Promise<{ entry_id: string, scene_id: string, count: number }[] | null>,
  *   getObjects(bookId: string, kinds?: string[]): Promise<{ id: string, kind: string, slug: string | null, title: string | null, type: string | null }[] | null>,
  *   indexStatus(bookId?: string): Promise<any>,

@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { DEFAULT_BUDGET, MAX_BUDGET, MIN_BUDGET } from '@storyforge/core';
 import { AI_LEVELS, FINGERPRINT_RE, preferenceProblems } from '@storyforge/format';
+import { parseRef } from '@storyforge/format/story-ref';
 import { STYLE_RULE_IDS, checkStyle, styleFingerprint } from '@storyforge/style';
 import { ExportError, ExportVerificationError, FORMATS, INCLUDE_MODES, RestoreError, createBackup, exportBook, planningZip, restoreBackup } from '@storyforge/export';
 import pkg from '../package.json' with { type: 'json' };
@@ -20,6 +21,10 @@ import { ENGINE_GATES, ENGINE_STAGES, ENGINE_STAGE_LABELS, applyGate, parseEngin
 
 const NOT_FOUND = { status: 404, body: { error: 'not_found' } };
 const NOT_SUPPORTED = { status: 501, body: { error: 'not_supported' } };
+/** GET /api/books/:b/refs: how many refs one request may name. */
+const MAX_REFS = 50;
+/** A refs request the server refuses: the usual bad_request body, plus the BAD_ARGS code the write routes use. */
+const badRefs = (message) => ({ status: 400, body: { error: 'bad_request', code: 'BAD_ARGS', message } });
 
 /** @param {string} s @returns {string | null} */
 function decode(s) {
@@ -461,6 +466,24 @@ export async function handleApi(repository, pathname, state, params = new URLSea
     }
     if (c === 'backlinks' && d !== undefined) {
       return fromIndex(() => repository.getBacklinks(b, d));
+    }
+    // v3 Phase 3: the links that start at an object (the other direction of backlinks), and compact summaries for StoryRefs (?ids=<kind>:<id>,...)
+    if (c === 'outlinks' && d !== undefined && e === undefined) {
+      return fromIndex(() => repository.getOutlinks(b, d));
+    }
+    if (c === 'refs' && d === undefined) {
+      const raw = params.get('ids');
+      if (raw === null || raw === '') return badRefs('ids is required: a comma-separated list of <kind>:<id>');
+      const parts = raw.split(',');
+      if (parts.length > MAX_REFS) return badRefs(`ids may name at most ${MAX_REFS} refs`);
+      const refs = [];
+      for (const part of parts) {
+        const ref = parseRef(part, b);
+        if (!ref) return badRefs(`not a valid ref: ${part.length > 80 ? `${part.slice(0, 80)}…` : part}`);
+        refs.push(ref);
+      }
+      const list = await repository.resolveRefs(b, refs);
+      return list ? { status: 200, body: { refs: list } } : NOT_FOUND;
     }
     if (c === 'mentions' && d === undefined) {
       const entry = params.get('entry');

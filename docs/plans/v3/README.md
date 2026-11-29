@@ -56,6 +56,23 @@ Contract: [V3-P2-studio-modes.md](../../contracts/V3-P2-studio-modes.md). Route-
 
 Known limits are listed in the contract.
 
+## Phase 3: connected story
+
+Contract: [V3-P3-connected-story.md](../../contracts/V3-P3-connected-story.md).
+
+| Deliverable | Status |
+| --- | --- |
+| StoryRef module (`@storyforge/format/story-ref`) | built, tested |
+| `GET /api/books/:b/outlinks/:id` and `GET /api/books/:b/refs?ids=` | built, tested |
+| Selection from the address; Connections panel in the explorer | built, tested; verified in browser |
+| Preview cards on object links | built, tested; verified in browser |
+| Pinned list, context basket (copy as list), progress footer | built, tested; pin verified in browser |
+| Palette object search ("In this book") | built, tested; verified in browser |
+| `chapter` and `receipt` refs | not built |
+| AI use of the basket | not built (Phase 5) |
+
+Known limits are listed in the contract.
+
 ## Owner decisions (2026-11-28)
 
 1. **Canonical storage.** The database is the master copy. Markdown is an export and import format. This confirms [ADR 0004](../../decisions/0004-hosted-database-canonical.md) and overrides the "Markdown-canonical, local-first" constraint in the v3 spec.

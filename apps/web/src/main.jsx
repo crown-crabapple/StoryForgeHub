@@ -14,6 +14,7 @@ import './canvas/canvas.css';
 import './chapter/chapter.css';
 import './workspace/workspace.css';
 import './platform/platform.css';
+import './platform/palette-search.css';
 import './platform/studio-world.css';
 import './platform/studio-plan.css';
 import './platform/studio-develop.css';
