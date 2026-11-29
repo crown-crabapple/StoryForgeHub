@@ -4,7 +4,7 @@ import { EXPLORER_ID } from './ids.js';
 import { viewHref, visibleViews } from './mode-registry.js';
 import { panelRegistry } from './panels.js';
 
-export const RECENT_SHOWN = 8;
+export const RECENT_SHOWN = 5;
 
 /** This book's recent locations, newest first, at most RECENT_SHOWN. @param {any} workspace @param {string} bookId */
 export function recentFor(workspace, bookId) {
@@ -16,14 +16,16 @@ export function recentFor(workspace, bookId) {
 
 /**
  * The project explorer: the book, the views of the current mode, recent places, and panels other features contribute.
- * @param {{ bookId: string, title: string | null, modeId: string | null, activeKey: string | null, workspace: any, moduleOn: (id: string) => boolean, selection?: any, registry?: { contributionsFor: Function } }} props
+ * `slotRef` (the studio shell): a ref callback for the stable element after the explorer's own sections where pages put their explorer content (regions.jsx).
+ * `hidden`: keep the explorer in the page (so that content portalled into the slot stays mounted) but not shown.
+ * @param {{ bookId: string, title: string | null, modeId: string | null, activeKey: string | null, workspace: any, moduleOn: (id: string) => boolean, selection?: any, registry?: { contributionsFor: Function }, slotRef?: (el: HTMLElement | null) => void, hidden?: boolean }} props
  */
-export function Explorer({ bookId, title, modeId, activeKey, workspace, moduleOn, selection = null, registry = panelRegistry }) {
+export function Explorer({ bookId, title, modeId, activeKey, workspace, moduleOn, selection = null, registry = panelRegistry, slotRef = undefined, hidden = false }) {
   const views = modeId ? visibleViews(modeId, moduleOn) : [];
   const recent = recentFor(workspace, bookId);
   const contributions = registry.contributionsFor('explorer', selection, { bookId, modeId });
   return (
-    <aside id={EXPLORER_ID} aria-label="Project explorer" className="explorer">
+    <aside id={EXPLORER_ID} aria-label="Project explorer" className="explorer" hidden={hidden || undefined}>
       <p className="explorer-book">{title ?? 'This book'}</p>
       {views.length > 0 && (
         <ul className="explorer-list">
@@ -55,6 +57,7 @@ export function Explorer({ bookId, title, modeId, activeKey, workspace, moduleOn
           <ContributionBoundary>{c.render({ bookId, modeId, selection })}</ContributionBoundary>
         </section>
       ))}
+      {slotRef && <div ref={slotRef} className="explorer-slot" />}
     </aside>
   );
 }

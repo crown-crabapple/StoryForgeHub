@@ -3,6 +3,7 @@ import { codexHref } from '../codex/model.js';
 import { viewHref } from '../planning/model.js';
 import { timelineHref } from '../timeline/model.js';
 import { Dialog } from '../shell/Dialog.jsx';
+import { ShellExplorer, useInStudio } from '../platform/regions.jsx';
 import { NoteProse } from './NoteProse.jsx';
 import { KIND_LABEL, NOTE_SECTIONS, citationOf, filterNotes, groupSceneNotes, notesHref, sceneLineHref, sectionTitle, sidebarCounts, updatedLabel } from './model.js';
 
@@ -238,31 +239,41 @@ export function NotesPage({ bookId, data, sceneNotes = null, section = 'all', ta
   const sources = new Map(notes.filter((n) => n.kind === 'source' && n.cite_key).map((n) => [n.cite_key, citationOf(n)]));
   const selected = shown.find((n) => n.id === selectedId) ?? null;
   const openNote = note ?? (selected ? { ...selected } : null);
+  const inStudio = useInStudio();
+  const sidebar = (
+    <>
+      <h2 className="codex-sidebar-title">Notes</h2>
+      {NOTE_SECTIONS.map((r) => (
+        <Link key={r.key} to={notesHref(bookId, { section: r.key })} className="codex-cat" aria-current={r.key === section && !tag ? 'true' : undefined}>
+          <span>{r.label}</span>
+          <span className="codex-cat-count">{counts[r.key]}</span>
+        </Link>
+      ))}
+      {counts.archived > 0 && (
+        <Link to={notesHref(bookId, { section: 'archived' })} className="codex-cat" data-kind="archived" aria-current={section === 'archived' ? 'true' : undefined}>
+          <span>Archived</span>
+          <span className="codex-cat-count">{counts.archived}</span>
+        </Link>
+      )}
+      <h2 className="codex-sidebar-title note-tags-title">Tags</h2>
+      {(data?.tags ?? []).length === 0 && <p className="muted note-tags-empty">No tags yet.</p>}
+      {(data?.tags ?? []).map((t) => (
+        <Link key={t.tag} to={notesHref(bookId, { section: 'research', tag: t.tag })} className="codex-cat" aria-current={tag === t.tag ? 'true' : undefined}>
+          <span>{t.tag}</span>
+          <span className="codex-cat-count">{t.count}</span>
+        </Link>
+      ))}
+    </>
+  );
   return (
-    <div className="nt">
-      <aside aria-label="Notes sections" className="codex-sidebar">
-        <h2 className="codex-sidebar-title">Notes</h2>
-        {NOTE_SECTIONS.map((r) => (
-          <Link key={r.key} to={notesHref(bookId, { section: r.key })} className="codex-cat" aria-current={r.key === section && !tag ? 'true' : undefined}>
-            <span>{r.label}</span>
-            <span className="codex-cat-count">{counts[r.key]}</span>
-          </Link>
-        ))}
-        {counts.archived > 0 && (
-          <Link to={notesHref(bookId, { section: 'archived' })} className="codex-cat" data-kind="archived" aria-current={section === 'archived' ? 'true' : undefined}>
-            <span>Archived</span>
-            <span className="codex-cat-count">{counts.archived}</span>
-          </Link>
-        )}
-        <h2 className="codex-sidebar-title note-tags-title">Tags</h2>
-        {(data?.tags ?? []).length === 0 && <p className="muted note-tags-empty">No tags yet.</p>}
-        {(data?.tags ?? []).map((t) => (
-          <Link key={t.tag} to={notesHref(bookId, { section: 'research', tag: t.tag })} className="codex-cat" aria-current={tag === t.tag ? 'true' : undefined}>
-            <span>{t.tag}</span>
-            <span className="codex-cat-count">{t.count}</span>
-          </Link>
-        ))}
-      </aside>
+    <div className={inStudio ? 'nt is-studio' : 'nt'}>
+      {inStudio ? (
+        <ShellExplorer label="Notes sections">{sidebar}</ShellExplorer>
+      ) : (
+        <aside aria-label="Notes sections" className="codex-sidebar">
+          {sidebar}
+        </aside>
+      )}
 
       <main id="main" tabIndex={-1} className="nt-main">
         {editor ?? (

@@ -39,6 +39,23 @@ Contract: [V3-P1-workspace-shell.md](../../contracts/V3-P1-workspace-shell.md).
 
 Known limits carried to Phase 2 are listed in the contract.
 
+## Phase 2: studio modes
+
+Contract: [V3-P2-studio-modes.md](../../contracts/V3-P2-studio-modes.md). Route-by-route record: [phase2/parity-ledger.md](phase2/parity-ledger.md).
+
+| Deliverable | Status |
+| --- | --- |
+| Explorer and inspector regions for pages (`ShellExplorer`, `ShellInspector`) | built, tested |
+| Resizable inspector, "Details" toggle, drawer below 1200 px | built, tested; verified in browser |
+| Plan mode with Plan, Board, Outline, Threads, Timeline | built, tested; verified in browser |
+| Document tabs "+" and unique close labels | built, tested |
+| Library cards open the last location; Recent shows 5 | built, tested; verified in browser |
+| Page migrations: Write, Codex and Places, Plan, Timeline, Notes, Continuity, Tasks, AI Workspace, Book interior | built, tested; verified in browser |
+| Insights and Style checks side panels | not built |
+| Parity ledger (every legacy route) | done |
+
+Known limits are listed in the contract.
+
 ## Owner decisions (2026-11-28)
 
 1. **Canonical storage.** The database is the master copy. Markdown is an export and import format. This confirms [ADR 0004](../../decisions/0004-hosted-database-canonical.md) and overrides the "Markdown-canonical, local-first" constraint in the v3 spec.

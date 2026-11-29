@@ -8,6 +8,7 @@ import {
   modeForView,
   modeHref,
   modeOfRoute,
+  planningViewOf,
   viewHref,
   viewVisible,
   visibleModes,
@@ -41,7 +42,8 @@ test('every existing tab maps to exactly one mode, and interior to publish', () 
   assert.equal(modeForView('nope'), null);
   const keys = MODES.flatMap((m) => m.views.map((v) => v.key));
   assert.equal(new Set(keys).size, keys.length);
-  assert.equal(keys.length, PROJECT_TABS.length + MORE_TABS.length + 1);
+  // the tabs, interior, and the three planning views of the Manuscript page (board, outline, threads) that Plan mode owns
+  assert.equal(keys.length, PROJECT_TABS.length + MORE_TABS.length + 1 + 3);
 });
 
 test('modeById', () => {
@@ -93,4 +95,41 @@ test('viewHref and modeHref', () => {
   assert.equal(viewHref('a b', 'manuscript'), '/books/a%20b');
   assert.equal(modeHref('b1', 'write'), '/books/b1/write');
   assert.equal(modeHref('a/b', 'plan'), '/books/a%2Fb/plan');
+});
+
+test('Plan mode owns Plan, Board, Outline, Threads and Timeline, in that order', () => {
+  assert.deepEqual(modeById('plan').views.map((v) => [v.key, v.label]), [['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline']]);
+  for (const k of ['board', 'outline', 'threads']) assert.equal(modeForView(k), 'plan');
+  assert.deepEqual(modeById('write').views.map((v) => v.key), ['manuscript']);
+});
+
+test('modeOfRoute with a query string: board, outline and threads are Plan; write, read, source and anything else stay Write', () => {
+  const book = { name: 'book', bookId: 'b' };
+  for (const v of ['board', 'outline', 'threads']) assert.equal(modeOfRoute(book, `?view=${v}`), 'plan', v);
+  assert.equal(modeOfRoute(book, '?view=threads&show=matrix'), 'plan');
+  assert.equal(modeOfRoute(book, '?view=board&scene=s1'), 'plan');
+  for (const q of ['', '?scene=s1', '?view=write', '?view=read', '?view=source', '?view=nonsense', '?view=']) assert.equal(modeOfRoute(book, q), 'write', q);
+  assert.equal(modeOfRoute(book), 'write');
+  // only a book route is affected
+  assert.equal(modeOfRoute({ name: 'tab', bookId: 'b', tab: 'codex' }, '?view=board'), 'world');
+  assert.equal(modeOfRoute({ name: 'interior', bookId: 'b' }, '?view=board'), 'publish');
+  assert.equal(modeOfRoute(parseRoute('/books/b', '?view=outline'), '?view=outline'), 'plan');
+  assert.equal(planningViewOf('?view=board'), 'board');
+  assert.equal(planningViewOf('?view=read'), null);
+  assert.equal(planningViewOf(), null);
+});
+
+test('planning views: addresses are the Manuscript page with ?view=, visibility follows the board and threads modules', () => {
+  assert.equal(viewHref('b1', 'board'), '/books/b1?view=board');
+  assert.equal(viewHref('b1', 'outline'), '/books/b1?view=outline');
+  assert.equal(viewHref('b1', 'threads'), '/books/b1?view=threads');
+  assert.equal(viewHref('a b', 'board'), '/books/a%20b?view=board');
+  assert.equal(viewVisible('board', (id) => id === 'board'), true);
+  assert.equal(viewVisible('outline', (id) => id === 'board'), true);
+  assert.equal(viewVisible('threads', (id) => id === 'board'), false);
+  assert.equal(viewVisible('threads', (id) => id === 'threads'), true);
+  assert.equal(viewVisible('board', allOff), false);
+  assert.equal(viewVisible('outline', allOff), false);
+  assert.deepEqual(visibleViews('plan', (id) => id === 'board').map((v) => v.key), ['plan', 'board', 'outline']);
+  assert.deepEqual(visibleViews('plan', allOn).map((v) => v.key), ['plan', 'board', 'outline', 'threads', 'timeline']);
 });

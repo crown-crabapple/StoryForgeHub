@@ -7,6 +7,7 @@ import {
   WORKSPACE_VERSION,
   activateTab,
   closeTab,
+  PANEL_RANGES,
   emptyWorkspace,
   fitsSize,
   isBookKey,
@@ -18,6 +19,9 @@ import {
   serialize,
   setDensity,
   setExplorerShown,
+  setExplorerWidth,
+  setInspectorShown,
+  setInspectorWidth,
   setShell,
   updateActiveTab,
 } from '../src/platform/workspace-state.js';
@@ -37,7 +41,7 @@ test('constants and emptyWorkspace', () => {
   assert.equal(WORKSPACE_VERSION, 1);
   assert.deepEqual({ ...LIMITS }, { tabsPerBook: 12, recent: 50, books: 200, url: 2000, label: 120 });
   assert.equal(MAX_BYTES, 65536);
-  assert.deepEqual(emptyWorkspace(), { v: 1, shell: 'studio', density: 'standard', explorer: { shown: true }, books: {}, recent: [] });
+  assert.deepEqual(emptyWorkspace(), { v: 1, shell: 'studio', density: 'standard', explorer: { shown: true, width: 280 }, inspector: { shown: true, width: 340 }, books: {}, recent: [] });
   assert.notEqual(emptyWorkspace(), emptyWorkspace());
 });
 
@@ -70,7 +74,8 @@ test('normalize: a clean document passes through with no problems', () => {
     v: 1,
     shell: 'classic',
     density: 'advanced',
-    explorer: { shown: false },
+    explorer: { shown: false, width: 300 },
+    inspector: { shown: false, width: 400 },
     books: { b1: { mode: 'write', lastByMode: { write: '/books/b1', plan: '/books/b1/plan' }, tabs: [{ url: '/books/b1', label: 'M' }], active: '/books/b1' } },
     recent: [{ url: '/books/b1', label: 'M', bookId: 'b1', at: 5 }],
   };
@@ -106,7 +111,8 @@ test('normalize: drops invalid fields, bad keys, unknown modes, unsafe urls; tru
   assert.ok(problems.length > 0);
   assert.equal(value.shell, 'studio');
   assert.equal(value.density, 'standard');
-  assert.deepEqual(value.explorer, { shown: true });
+  assert.deepEqual(value.explorer, { shown: true, width: 280 });
+  assert.deepEqual(value.inspector, { shown: true, width: 340 });
   assert.deepEqual(Object.keys(value.books), ['good']);
   const g = value.books.good;
   assert.equal(g.mode, null);
@@ -346,4 +352,43 @@ test('serialize and fitsSize', () => {
   const wide = { filler: '€'.repeat(Math.ceil(MAX_BYTES / 3)) };
   assert.ok(serialize(wide).length < MAX_BYTES);
   assert.equal(fitsSize(wide), false);
+});
+
+test('panel widths: ranges, defaults, old documents, clamping and bad values', () => {
+  assert.deepEqual({ ...PANEL_RANGES.explorer }, { min: 200, max: 480, step: 16, def: 280 });
+  assert.deepEqual({ ...PANEL_RANGES.inspector }, { min: 260, max: 560, step: 16, def: 340 });
+  // a document written before the widths existed normalises to the defaults, with no problem (so it is still saved over)
+  const old = normalizeWorkspace({ v: 1, explorer: { shown: false }, books: {}, recent: [] });
+  assert.deepEqual(old.problems, []);
+  assert.deepEqual(old.value.explorer, { shown: false, width: 280 });
+  assert.deepEqual(old.value.inspector, { shown: true, width: 340 });
+  const clamped = normalizeWorkspace({ v: 1, explorer: { shown: true, width: 9999 }, inspector: { shown: false, width: 10 } }).value;
+  assert.deepEqual(clamped.explorer, { shown: true, width: 480 });
+  assert.deepEqual(clamped.inspector, { shown: false, width: 260 });
+  for (const bad of ['wide', NaN, null, {}, [], undefined]) {
+    assert.equal(normalizeWorkspace({ v: 1, explorer: { shown: true, width: bad } }).value.explorer.width, 280, String(bad));
+    assert.equal(normalizeWorkspace({ v: 1, inspector: { shown: true, width: bad } }).value.inspector.width, 340, String(bad));
+  }
+  const broken = normalizeWorkspace({ v: 1, inspector: 'x' });
+  assert.ok(broken.problems.includes('invalid inspector'));
+  assert.deepEqual(broken.value.inspector, { shown: true, width: 340 });
+});
+
+test('setExplorerWidth, setInspectorShown, setInspectorWidth: pure, clamped, bad input is a no-op', () => {
+  const s0 = frozen(emptyWorkspace());
+  assert.equal(setExplorerWidth(s0, 320).explorer.width, 320);
+  assert.equal(setExplorerWidth(s0, 320).explorer.shown, true);
+  assert.equal(setExplorerWidth(s0, 5).explorer.width, 200);
+  assert.equal(setExplorerWidth(s0, 5000).explorer.width, 480);
+  assert.equal(setExplorerWidth(s0, 300.4).explorer.width, 300);
+  assert.equal(setInspectorWidth(s0, 400).inspector.width, 400);
+  assert.equal(setInspectorWidth(s0, 5).inspector.width, 260);
+  assert.equal(setInspectorWidth(s0, 5000).inspector.width, 560);
+  assert.equal(setInspectorShown(s0, false).inspector.shown, false);
+  assert.equal(setInspectorShown(s0, false).inspector.width, 340);
+  assert.equal(setExplorerWidth(s0, 'x'), s0);
+  assert.equal(setExplorerWidth(s0, NaN), s0);
+  assert.equal(setInspectorWidth(s0, Infinity), s0);
+  assert.equal(setInspectorShown(s0, 'no'), s0);
+  assert.equal(s0.explorer.width, 280);
 });

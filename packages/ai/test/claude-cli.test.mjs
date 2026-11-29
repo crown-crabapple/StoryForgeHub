@@ -4,19 +4,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { CLI_BASE_URL, CLI_KIND, cliArgs, cliAvailable, cliCompletion, cliEnv, cliPath, promptOf } from '../src/claude-cli.mjs';
 import { discoverCapabilities, localityOf, sendPackage, streamPackage, validateProfileInput } from '../src/index.mjs';
 
 let dir;
 let fake;
+let script; // the file holding the fake's code; on Windows `fake` is a small launcher .exe that runs it (Windows cannot run shebang scripts, and Node refuses to spawn .cmd files)
 let log;
 const saved = { ...process.env };
 
 /** A fake CLI: writes its argv, env and stdin to `log`, then answers as `mode` says. */
 function writeFake(mode) {
   fs.writeFileSync(
-    fake,
+    script,
     `#!${process.execPath}
 const fs = require('node:fs');
 let input = '';
@@ -26,7 +28,7 @@ process.stdin.on('end', () => {
   const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
   const mode = ${JSON.stringify(mode)};
   if (mode === 'crash') { process.stderr.write('boom'); process.exit(3); }
-  if (mode === 'hang') return setTimeout(() => {}, 60000);
+  if (mode === 'hang') return setTimeout(() => {}, ${process.platform === 'win32' ? 5000 : 60000}); // on Windows killing the launcher leaves this process behind, so keep it short
   out({ type: 'system', subtype: 'init', tools: [], mcp_servers: [] });
   if (mode === 'error') { out({ type: 'result', is_error: true, result: 'Not logged in' }); process.exit(1); }
   out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Hello ' } } });
@@ -36,13 +38,31 @@ process.stdin.on('end', () => {
 });
 `,
   );
-  fs.chmodSync(fake, 0o755);
+  if (process.platform !== 'win32') fs.chmodSync(script, 0o755);
 }
 const seen = () => JSON.parse(fs.readFileSync(log, 'utf8'));
 
 before(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-cli-'));
-  fake = path.join(dir, 'claude');
+  if (process.platform === 'win32') {
+    // A real Windows `claude` is a native claude.exe. Build an equivalent: it starts node on the fake's script with the same arguments and the same stdio.
+    script = path.join(dir, 'claude.cjs');
+    fake = path.join(dir, 'claude.exe');
+    const src = path.join(dir, 'launcher.cs');
+    fs.writeFileSync(
+      src,
+      `using System; using System.Diagnostics; using System.Text;
+class L { static int Main(string[] a) {
+  var sb = new StringBuilder("\\"" + ${JSON.stringify(script)} + "\\"");
+  foreach (var x in a) sb.Append(" \\"" + x.Replace("\\"", "\\\\\\"") + "\\"");
+  var p = new Process(); p.StartInfo.FileName = ${JSON.stringify(process.execPath)}; p.StartInfo.Arguments = sb.ToString(); p.StartInfo.UseShellExecute = false;
+  p.Start(); p.WaitForExit(); return p.ExitCode; } }`,
+    );
+    execFileSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', `/out:${fake}`, src]);
+  } else {
+    script = path.join(dir, 'claude');
+    fake = script;
+  }
   log = path.join(dir, 'log.json');
   process.env.STORYFORGE_CLAUDE_CLI = fake;
   process.env.STORYFORGE_DATABASE = 'postgres://secret@db/x';
@@ -100,7 +120,7 @@ test('a run: the book text goes on stdin (never in argv), the reply streams, usa
   assert.ok(!s.argv.join(' ').includes('Chapter text here'));
   assert.equal(s.env.STORYFORGE_DATABASE, undefined);
   assert.equal(s.env.CLAUDE_CODE_OAUTH_TOKEN, 'oauth-token-123456');
-  assert.equal(s.cwd, '/');
+  assert.equal(s.cwd, path.parse(process.cwd()).root); // the filesystem root: '/' on POSIX, the current drive's root on Windows
   const whole = await sendPackage(PROFILE, null, STORED);
   assert.equal(whole.reply, 'Hello there.');
 });

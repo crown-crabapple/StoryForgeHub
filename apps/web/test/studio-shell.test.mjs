@@ -124,11 +124,14 @@ describe('regions', () => {
     assert.deepEqual(m.shellRegions({ known: true, focusActive: false, explorerOpen: true }), { topBar: true, modeBar: true, toolRail: true, explorer: true, tabs: true });
     assert.deepEqual(m.shellRegions({ known: false, focusActive: false, explorerOpen: true }), { topBar: true, modeBar: false, toolRail: false, explorer: false, tabs: false });
   });
-  test('a collapsed explorer leaves out the aside; the page markup is identical', () => {
+  test('a collapsed explorer stays in the page but hidden (pages portal into it, so it must not unmount); the page markup is identical', () => {
     const open = render();
     const closed = render({ tweak: (w) => m.setExplorerShown(w, false) });
-    assert.equal(nodes(closed).filter((n) => n.tag === 'aside').length, 0);
-    assert.equal(nodes(open).filter((n) => n.tag === 'aside').length, 1);
+    const asides = (html) => nodes(html).filter((n) => n.tag === 'aside');
+    assert.equal(asides(closed).length, 1);
+    assert.equal(asides(closed)[0].attrs.hidden !== undefined, true);
+    assert.equal(asides(open).length, 1);
+    assert.equal(asides(open)[0].attrs.hidden, undefined);
     assert.ok(open.includes(PAGE_HTML));
     assert.ok(closed.includes(PAGE_HTML));
     const toggle = (html) => nodes(html).find((n) => n.tag === 'button' && n.attrs['aria-controls'] === 'project-explorer');
@@ -138,7 +141,7 @@ describe('regions', () => {
   test('density does not change the page markup either', () => {
     assert.ok(render({ tweak: (w) => m.setDensity(w, 'advanced') }).includes(PAGE_HTML));
   });
-  test('the explorer lists the views of the current mode (aria-current on the active one) and Recent, newest first, at most 8', () => {
+  test('the explorer lists the views of the current mode (aria-current on the active one) and Recent, newest first, at most 5', () => {
     let ws = m.emptyWorkspace();
     for (let i = 0; i < 10; i += 1) ws = m.pushRecent(ws, { url: `/books/${BOOK}/notes?n=${i}`, label: `Note ${i}`, bookId: BOOK }, i);
     const html = render({ tweak: () => ws });
@@ -146,7 +149,7 @@ describe('regions', () => {
     const links = [...walk(aside)].filter((n) => n.tag === 'a');
     const labels = links.map(text);
     assert.deepEqual(labels.slice(0, 2), ['Codex', 'Places']);
-    assert.deepEqual(labels.slice(2), ['Note 9', 'Note 8', 'Note 7', 'Note 6', 'Note 5', 'Note 4', 'Note 3', 'Note 2']);
+    assert.deepEqual(labels.slice(2), ['Note 9', 'Note 8', 'Note 7', 'Note 6', 'Note 5']);
     assert.deepEqual(links.filter((a) => a.attrs['aria-current'] === 'page').map(text), ['Codex']);
   });
   test('tabs: links with aria-current on the active one, each with a Close button', () => {
@@ -156,7 +159,7 @@ describe('regions', () => {
     const tabs = navNamed(html, 'Open tabs')[0];
     const all = [...walk(tabs)];
     assert.deepEqual(all.filter((n) => n.tag === 'a').map((a) => [text(a), a.attrs['aria-current']]), [['Notes', undefined], ['Codex', 'page']]);
-    assert.deepEqual(all.filter((n) => n.tag === 'button').map((b) => b.attrs['aria-label']), ['Close Notes', 'Close Codex']);
+    assert.deepEqual(all.filter((n) => n.tag === 'button').map((b) => b.attrs['aria-label']), ['Close Notes', 'Close Codex', 'Keep this page in a new tab']);
   });
   test('a closed tab of the active tab goes to the neighbour that took over, else the mode page', () => {
     const w = m.openTab(m.openTab(m.emptyWorkspace(), BOOK, { url: '/a', label: 'A' }), BOOK, { url: '/b', label: 'B' });

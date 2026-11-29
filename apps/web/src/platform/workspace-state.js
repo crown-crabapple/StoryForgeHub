@@ -6,12 +6,25 @@ import { modeById } from './mode-registry.js';
  * @typedef {{ url: string, label: string }} WorkspaceTab
  * @typedef {{ mode: string | null, lastByMode: Record<string, string>, tabs: WorkspaceTab[], active: string | null, [k: string]: any }} BookWorkspace
  * @typedef {{ url: string, label: string, bookId: string, at: number }} RecentEntry
- * @typedef {{ v: number, shell: 'studio' | 'classic', density: 'standard' | 'advanced', explorer: { shown: boolean }, books: Record<string, BookWorkspace>, recent: RecentEntry[], [k: string]: any }} Workspace
+ * @typedef {{ v: number, shell: 'studio' | 'classic', density: 'standard' | 'advanced', explorer: { shown: boolean, width: number }, inspector: { shown: boolean, width: number }, books: Record<string, BookWorkspace>, recent: RecentEntry[], [k: string]: any }} Workspace
  */
 
 export const WORKSPACE_VERSION = 1;
 export const LIMITS = Object.freeze({ tabsPerBook: 12, recent: 50, books: 200, url: 2000, label: 120 });
 export const MAX_BYTES = 64 * 1024;
+
+/** Widths (px) of the studio's explorer and inspector: the resize range, the key step and the default. */
+export const PANEL_RANGES = Object.freeze({
+  explorer: Object.freeze({ min: 200, max: 480, step: 16, def: 280 }),
+  inspector: Object.freeze({ min: 260, max: 560, step: 16, def: 340 }),
+});
+
+/** A width as a whole number inside the range; anything that is not a finite number gives the default. @param {'explorer' | 'inspector'} which @param {unknown} w */
+export function clampWidth(which, w) {
+  const r = PANEL_RANGES[which];
+  if (typeof w !== 'number' || !Number.isFinite(w)) return r.def;
+  return Math.min(r.max, Math.max(r.min, Math.round(w)));
+}
 
 const SHELLS = ['studio', 'classic'];
 const DENSITIES = ['standard', 'advanced'];
@@ -23,7 +36,8 @@ export const emptyWorkspace = () => ({
   v: WORKSPACE_VERSION,
   shell: 'studio',
   density: 'standard',
-  explorer: { shown: true },
+  explorer: { shown: true, width: PANEL_RANGES.explorer.def },
+  inspector: { shown: true, width: PANEL_RANGES.inspector.def },
   books: {},
   recent: [],
 });
@@ -92,7 +106,7 @@ export function normalizeWorkspace(raw) {
       return { value: emptyWorkspace(), problems };
     }
     const value = emptyWorkspace();
-    const known = ['v', 'shell', 'density', 'explorer', 'books', 'recent'];
+    const known = ['v', 'shell', 'density', 'explorer', 'inspector', 'books', 'recent'];
     for (const k of Object.keys(raw)) {
       if (known.includes(k) || FORBIDDEN_KEYS.includes(k)) continue;
       const c = plainCopy(raw[k]);
@@ -109,8 +123,14 @@ export function normalizeWorkspace(raw) {
       else problems.push('invalid density');
     }
     if (raw.explorer !== undefined) {
-      if (isRecord(raw.explorer) && typeof raw.explorer.shown === 'boolean') value.explorer = { shown: raw.explorer.shown };
-      else problems.push('invalid explorer');
+      if (isRecord(raw.explorer) && typeof raw.explorer.shown === 'boolean') {
+        value.explorer = { shown: raw.explorer.shown, width: clampWidth('explorer', raw.explorer.width) };
+      } else problems.push('invalid explorer');
+    }
+    if (raw.inspector !== undefined) {
+      if (isRecord(raw.inspector) && typeof raw.inspector.shown === 'boolean') {
+        value.inspector = { shown: raw.inspector.shown, width: clampWidth('inspector', raw.inspector.width) };
+      } else problems.push('invalid inspector');
     }
 
     if (raw.books !== undefined) {
@@ -312,6 +332,27 @@ export function setExplorerShown(s, shown) {
   if (typeof shown !== 'boolean') return s;
   const next = clone(s);
   next.explorer = { ...next.explorer, shown };
+  return next;
+}
+
+export function setExplorerWidth(s, width) {
+  if (typeof width !== 'number' || !Number.isFinite(width)) return s;
+  const next = clone(s);
+  next.explorer = { ...next.explorer, width: clampWidth('explorer', width) };
+  return next;
+}
+
+export function setInspectorShown(s, shown) {
+  if (typeof shown !== 'boolean') return s;
+  const next = clone(s);
+  next.inspector = { ...next.inspector, shown };
+  return next;
+}
+
+export function setInspectorWidth(s, width) {
+  if (typeof width !== 'number' || !Number.isFinite(width)) return s;
+  const next = clone(s);
+  next.inspector = { ...next.inspector, width: clampWidth('inspector', width) };
   return next;
 }
 

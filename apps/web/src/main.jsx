@@ -14,6 +14,11 @@ import './canvas/canvas.css';
 import './chapter/chapter.css';
 import './workspace/workspace.css';
 import './platform/platform.css';
+import './platform/studio-world.css';
+import './platform/studio-plan.css';
+import './platform/studio-develop.css';
+import './platform/studio-revise.css';
+import './platform/studio-publish.css';
 import './responsive.css';
 
 installFocusRestore();

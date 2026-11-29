@@ -96,6 +96,8 @@ describe('route labels and tracking', () => {
     assert.equal(m.routeLabel(m.parseRoute(`/books/${BOOK}/revise`)), 'Revise');
     assert.equal(m.routeLabel(m.parseRoute(`/books/${BOOK}/plan`)), 'Plan');
     assert.equal(m.routeLabel(m.parseRoute('/settings')), null);
+    for (const [view, label] of [['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads']]) assert.equal(m.routeLabel(m.parseRoute(`/books/${BOOK}`, `?view=${view}`), `?view=${view}`), label, view);
+    assert.equal(m.routeLabel(m.parseRoute(`/books/${BOOK}`, '?view=read'), '?view=read'), 'Manuscript');
   });
   test('arriving somewhere remembers it per mode, in the active tab and in Recent', () => {
     const url = `/books/${BOOK}/codex`;
@@ -143,6 +145,10 @@ describe('viewKeyForRoute', () => {
     assert.equal(m.viewKeyForRoute({ name: 'interior', bookId: BOOK }, allOn), 'interior');
     assert.equal(m.viewKeyForRoute({ name: 'tab', bookId: BOOK, tab: 'places' }, allOn), 'places');
     assert.equal(m.viewKeyForRoute({ name: 'library' }, allOn), null);
+    for (const v of ['board', 'outline', 'threads']) assert.equal(m.viewKeyForRoute({ name: 'book', bookId: BOOK }, allOn, `?view=${v}`), v, v);
+    assert.equal(m.viewKeyForRoute({ name: 'book', bookId: BOOK }, allOn, '?view=read'), 'manuscript');
+    // a mode route still shows a page: /plan is the canvas, never a query-string view
+    assert.equal(m.viewKeyForRoute(mode('plan'), (id) => id === 'threads'), null);
     assert.equal(m.viewKeyForRoute(null, allOn), null);
   });
 });

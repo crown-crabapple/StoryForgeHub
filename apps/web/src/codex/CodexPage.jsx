@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { Link } from '../router.jsx';
+import { ShellInspector, useInStudio } from '../platform/regions.jsx';
 import { researchForEntry } from '../notes/model.js';
 import { LabelFilter } from '../world/LabelChip.jsx';
 import { SCOPES } from '../world/model.js';
@@ -74,6 +75,7 @@ export function CodexPage({
   suggestionsPanel = null,
   pendingByEntry = null,
 }) {
+  const inStudio = useInStudio();
   const gridRef = useRef(null);
   const tabsRef = useRef(null);
   const rows = sidebarRows(types, entries).filter((r) => lockedType === null || r.key === lockedType);
@@ -113,6 +115,31 @@ export function CodexPage({
     }
   }
 
+  const detail = (
+    <>
+      <EntryInspector
+        bookId={bookId}
+        entry={selected}
+        chapters={chapters}
+        types={types}
+        resolve={resolve}
+        onSelect={onSelect}
+        research={notes && selected ? researchForEntry(notes, selected) : null}
+        onEdit={selected && !selected.archived ? act.onEdit : undefined}
+        onEditText={selected && !selected.archived ? act.onEditText : undefined}
+        onChangeSlug={selected && !selected.archived ? act.onChangeSlug : undefined}
+        onArchive={selected && !selected.archived ? act.onArchive : undefined}
+        onRestore={selected?.archived ? act.onRestore : undefined}
+        onMoveToSeries={selected && !selected.archived ? act.onMoveToSeries : undefined}
+        onCopyIntoBook={selected && !selected.archived ? act.onCopyIntoBook : undefined}
+        labelDefs={labelDefs}
+        linkOf={linkOf}
+        suggestions={selected && suggestionsPanel ? suggestionsPanel(selected) : null}
+      />
+      {selected && !selected.archived && arcPanel ? arcPanel(selected) : null}
+    </>
+  );
+
   return (
     <div className="codex">
       <div className="codex-tabbar">
@@ -150,7 +177,7 @@ export function CodexPage({
         )}
       </div>
 
-      <div role="tabpanel" id="codex-tabpanel" aria-labelledby={tabId(activeKey)} className="codex-body">
+      <div role="tabpanel" id="codex-tabpanel" aria-labelledby={tabId(activeKey)} className={inStudio ? 'codex-body is-studio' : 'codex-body'}>
         <main id="main" tabIndex={-1} className="codex-main">
           {editor ?? (
             <>
@@ -241,28 +268,13 @@ export function CodexPage({
           )}
         </main>
 
-        <aside aria-label="Entry details" className="codex-detail">
-          <EntryInspector
-            bookId={bookId}
-            entry={selected}
-            chapters={chapters}
-            types={types}
-            resolve={resolve}
-            onSelect={onSelect}
-            research={notes && selected ? researchForEntry(notes, selected) : null}
-            onEdit={selected && !selected.archived ? act.onEdit : undefined}
-            onEditText={selected && !selected.archived ? act.onEditText : undefined}
-            onChangeSlug={selected && !selected.archived ? act.onChangeSlug : undefined}
-            onArchive={selected && !selected.archived ? act.onArchive : undefined}
-            onRestore={selected?.archived ? act.onRestore : undefined}
-            onMoveToSeries={selected && !selected.archived ? act.onMoveToSeries : undefined}
-            onCopyIntoBook={selected && !selected.archived ? act.onCopyIntoBook : undefined}
-            labelDefs={labelDefs}
-            linkOf={linkOf}
-            suggestions={selected && suggestionsPanel ? suggestionsPanel(selected) : null}
-          />
-          {selected && !selected.archived && arcPanel ? arcPanel(selected) : null}
-        </aside>
+        {inStudio ? (
+          <ShellInspector label="Entry details">{detail}</ShellInspector>
+        ) : (
+          <aside aria-label="Entry details" className="codex-detail">
+            {detail}
+          </aside>
+        )}
       </div>
     </div>
   );

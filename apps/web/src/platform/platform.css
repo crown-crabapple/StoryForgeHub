@@ -313,8 +313,117 @@
   border-radius: var(--r-control);
 }
 
+/* ---------- explorer slot (pages portal their explorer content here, see regions.jsx) ---------- */
+
+.explorer-slot:not(:empty) {
+  margin-top: var(--s4);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--divider);
+}
+.studio-explorer-page {
+  min-width: 0;
+}
+/* the Manuscript outline in the explorer: the classic rail's sticky column and padding do not apply here */
+.studio-explorer-page .rail {
+  position: static;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border-right: 0;
+}
+
+/* ---------- inspector region (the right panel; the page's portal brings the <aside>) ---------- */
+
+.studio-inspector {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: var(--studio-inspector, 340px);
+  min-width: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border-left: 1px solid var(--divider);
+}
+.studio-inspector[hidden] {
+  display: none;
+}
+.studio-inspector-slot {
+  min-width: 0;
+}
+.studio-inspector-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  min-width: 0;
+  padding: var(--s5) var(--s4);
+}
+.studio-details-toggle {
+  flex: none;
+  min-height: 32px;
+  margin: 0 var(--s2);
+  padding: 0 var(--s3);
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-13);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  cursor: pointer;
+}
+.studio-details-toggle:hover,
+.studio-details-toggle[aria-expanded='true'] {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.studio .drawer-close-bar {
+  padding: var(--s3) var(--s4) 0;
+}
+.studio .workspace-main {
+  flex: 1 1 auto;
+}
+
+/* ---------- resize handles (ResizeHandle.jsx) ---------- */
+
+.resize-handle {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  width: 8px;
+  margin: 0 -4px;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+.resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+}
+.resize-handle:hover::after,
+.resize-handle:focus-visible::after {
+  background: var(--accent);
+}
+
 /* ---------- document tabs ---------- */
 
+.studio-tabrow {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+.studio-tabrow .doctabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 0;
+}
 .doctabs {
   flex: none;
   overflow-x: auto;
@@ -372,6 +481,35 @@
   background: var(--surface-2);
 }
 
+/* the "+" that keeps the current page in a new tab */
+.doctab-new {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.doctab-add {
+  min-width: 28px;
+  min-height: 28px;
+  margin-left: var(--s1);
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-15);
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.doctab-add:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.doctab-add:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.5;
+}
+
 /* ---------- focus rings ---------- */
 
 .modebar-toggle:focus-visible,
@@ -382,7 +520,11 @@
 .tool:focus-visible,
 .explorer-link:focus-visible,
 .doctab-link:focus-visible,
-.doctab-close:focus-visible {
+.doctab-close:focus-visible,
+.doctab-add:focus-visible,
+.resize-handle:focus-visible,
+.studio-details-toggle:focus-visible,
+.studio-inspector:focus-visible {
   outline: var(--focus);
   outline-offset: calc(-1 * var(--focus-offset, 2px));
 }
@@ -408,6 +550,19 @@
     left: var(--studio-rail);
     width: min(var(--studio-explorer), 85vw);
     box-shadow: var(--shadow-2);
+  }
+  /* the inspector is a drawer over the page, opened by the Details button (the scrim is the shared .drawer-scrim) */
+  .studio .studio-inspector {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: min(var(--studio-inspector, 340px), 92vw);
+    box-shadow: var(--shadow-2);
+  }
+  .studio .studio-inspector[hidden] {
+    display: none;
   }
   .studio-advanced .toolrail {
     width: var(--studio-rail);

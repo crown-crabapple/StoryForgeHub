@@ -1,14 +1,14 @@
 // Remember where the author is inside a book (last place per mode, the active tab, recent list). Pure: no React, no DOM.
-import { modeById, modeOfRoute } from './mode-registry.js';
+import { modeById, modeOfRoute, planningViewOf } from './mode-registry.js';
 import { activateTab, pushRecent, rememberLocation, updateActiveTab } from './workspace-state.js';
 
-/** The label of the view a route shows: the view label, or the mode label for a mode page. @param {any} route @returns {string | null} */
-export function routeLabel(route) {
-  const modeId = modeOfRoute(route);
+/** The label of the view a route shows: the view label, or the mode label for a mode page. @param {any} route @param {string} [search] the query string (a planning view of the book route) @returns {string | null} */
+export function routeLabel(route, search = '') {
+  const modeId = modeOfRoute(route, search);
   const mode = modeId ? modeById(modeId) : null;
   if (!mode) return null;
   if (route.name === 'mode') return mode.label;
-  const key = route.name === 'book' ? 'manuscript' : route.name === 'interior' ? 'interior' : route.tab;
+  const key = route.name === 'book' ? (planningViewOf(search) ?? 'manuscript') : route.name === 'interior' ? 'interior' : route.tab;
   return mode.views.find((v) => v.key === key)?.label ?? mode.label;
 }
 

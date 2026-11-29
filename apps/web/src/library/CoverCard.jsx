@@ -1,3 +1,5 @@
+import { landingHref } from '../platform/landing.js';
+import { useWorkspace } from '../platform/WorkspaceContext.jsx';
 import { Link } from '../router.jsx';
 import { highlight } from '../SearchBox.jsx';
 import { coverColors } from './cover-palette.js';
@@ -68,9 +70,10 @@ export function CoverCard({ book, match = null, query = '', recent = null }) {
   const attention = book.index_state === 'invalid' || book.error_count > 0;
   const label = book.series ? bookLabel(book) : null;
   const titleId = `card-title-${book.id}`;
+  const { workspace } = useWorkspace();
   return (
     <li className="card-item">
-      <Link to={`/books/${encodeURIComponent(book.id)}`} className="cover-card" aria-labelledby={titleId}>
+      <Link to={landingHref(workspace, book.id)} className="cover-card" aria-labelledby={titleId}>
         <Cover book={book} />
         <span className="card-body">
           {label && <span className="card-label">{label}</span>}

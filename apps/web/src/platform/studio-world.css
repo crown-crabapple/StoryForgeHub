@@ -1,0 +1,7 @@
+/* Studio world pages: styles for the world-mode pages inside the StudioShell regions (explorer slot, inspector, main). Tokens only; loaded right after platform.css.
+   Empty on purpose: the page migration for these views adds its rules here. */
+
+/* Codex and Places: the entry details moved to the shell inspector, so the content takes the whole width. */
+.codex-body.is-studio {
+  grid-template-columns: minmax(0, 1fr);
+}

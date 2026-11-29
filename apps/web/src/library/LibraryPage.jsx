@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { landingHref } from '../platform/landing.js';
+import { useWorkspace } from '../platform/WorkspaceContext.jsx';
 import { Link } from '../router.jsx';
 import { useStatus } from '../status.jsx';
 import { Cover, CoverCard, SkeletonCard, WordProgress } from './CoverCard.jsx';
@@ -33,6 +35,7 @@ function ContinueCard({ pick }) {
   const { book, r } = pick;
   const title = book.title ?? book.slug ?? book.id;
   const when = r.edited ? `Edited ${ago(r.edited)}` : `Opened ${ago(r.opened)}`;
+  const { workspace } = useWorkspace();
   return (
     <section className="continue-card" aria-labelledby="continue-heading">
       <div className="continue-cover">
@@ -49,7 +52,7 @@ function ContinueCard({ pick }) {
         </p>
         <WordProgress words={book.word_count ?? 0} target={book.word_target} />
         <p>
-          <Link to={`/books/${encodeURIComponent(book.id)}`} className="btn continue-open">
+          <Link to={landingHref(workspace, book.id)} className="btn continue-open">
             Open {title}
           </Link>
         </p>
