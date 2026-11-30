@@ -1,0 +1,57 @@
+/* Shared card and section styles. Token-only: no colour values here. */
+.sf-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: var(--s4);
+}
+.sf-card-head {
+  display: flex;
+  flex-direction: row;
+  gap: var(--s2);
+  align-items: center;
+  margin-bottom: var(--s3);
+}
+.sf-card-title {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: var(--fs-15);
+  color: var(--text);
+  margin: 0;
+}
+.sf-card-meta {
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.sf-count {
+  font-size: var(--fs-12);
+  background: var(--active-bg);
+  color: var(--accent-hover);
+  border-radius: var(--r-pill);
+  padding: 1px 8px;
+}
+.sf-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-12);
+  padding: 1px 8px;
+}
+.sf-progress {
+  height: 6px;
+  background: var(--surface-2);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.sf-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: var(--r-pill);
+}
+.sf-active {
+  background: var(--active-bg);
+  border-color: var(--active-border);
+  color: var(--text);
+}

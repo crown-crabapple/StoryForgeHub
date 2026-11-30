@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from '../router.jsx';
 import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
 import { sceneHref } from '../codex/model.js';
+import { ShellInspector, useInStudio } from '../platform/regions.jsx';
 import { TimelineChart } from './TimelineChart.jsx';
 import { filterEvents, namesOf, orderLabel, timelineHref, whenLabel } from './model.js';
 
@@ -226,6 +227,7 @@ export function EventDetail({ bookId, event, entries, handlers }) {
 export function TimelinePage({ bookId, data, model, order = 'story', filters = {}, selectedId = null, table = false, archived = [], handlers = {}, editor = null }) {
   const [dragId, setDragId] = useState(null);
   const [over, setOver] = useState(null);
+  const inStudio = useInStudio();
   const entries = data?.entries ?? [];
   const keep = new Set(filterEvents(model.events, filters, data, model.problems).map((e) => e.id));
   const show = (list) => list.filter((e) => keep.has(e.id));
@@ -285,7 +287,7 @@ export function TimelinePage({ bookId, data, model, order = 'story', filters = {
   );
 
   return (
-    <div className="tl">
+    <div className={inStudio ? 'tl is-studio' : 'tl'}>
       <main id="main" tabIndex={-1} className="tl-main">
         {editor ?? (
           <>
@@ -418,9 +420,15 @@ export function TimelinePage({ bookId, data, model, order = 'story', filters = {
           </>
         )}
       </main>
-      <aside aria-label="Event details" className="tl-aside">
-        <EventDetail bookId={bookId} event={selected} entries={entries} handlers={handlers} />
-      </aside>
+      {inStudio ? (
+        <ShellInspector label="Event details">
+          <EventDetail bookId={bookId} event={selected} entries={entries} handlers={handlers} />
+        </ShellInspector>
+      ) : (
+        <aside aria-label="Event details" className="tl-aside">
+          <EventDetail bookId={bookId} event={selected} entries={entries} handlers={handlers} />
+        </aside>
+      )}
     </div>
   );
 }

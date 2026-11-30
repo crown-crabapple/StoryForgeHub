@@ -1,0 +1,55 @@
+/* The scene inspector's header, selected tab and section cards. Token-only: no colour values here. */
+.inspector-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-15);
+  font-weight: 600;
+  color: var(--text);
+}
+.inspector-title-icon {
+  color: var(--accent);
+  flex: none;
+}
+.inspector-tabs .inspector-tab-btn {
+  border-radius: var(--r-pill);
+  border: 1px solid transparent;
+}
+.inspector-tabs .inspector-tab-btn[aria-selected='true'] {
+  background: var(--active-bg);
+  border-color: var(--active-border);
+  color: var(--text);
+}
+.inspector-panel .inspector-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: var(--s4);
+}
+.character-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.character-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+.character-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+.character-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}

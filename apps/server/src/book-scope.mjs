@@ -36,6 +36,9 @@ const NARROW = {
   '/api/prompts': null,
   '/api/templates': null,
   '/api/health': null,
+  // V3-P7: extensions and their contributions carry no book content
+  '/api/extensions': null,
+  '/api/extensions/active': null,
 };
 
 /**
@@ -65,6 +68,27 @@ export function scopeRead(principal, pathname, params) {
       },
     };
   }
+  if (/^\/api\/books\/[^/]+\/graph$/.test(pathname)) {
+    // V3-P6: a [[book:slug]] link puts that book's entry in this book's graph as an external node; for a book the member cannot open, keep only its id and kind
+    return {
+      ok: true,
+      narrow: (body) =>
+        body && Array.isArray(body.nodes)
+          ? { ...body, nodes: body.nodes.map((/** @type {any} */ n) => (n?.external === true && n.book_id !== undefined && !has(principal, n.book_id) ? { ...n, name: null, path: '' } : n)) }
+          : body,
+    };
+  }
+  if (/^\/api\/books\/[^/]+\/series-timeline$/.test(pathname) || /^\/api\/books\/[^/]+\/entries\/[^/]+\/series-usage$/.test(pathname)) {
+    // V3-P6: the series timeline and the shared-entry usage read every book of the series: only the member's books, and how many were left out
+    return {
+      ok: true,
+      narrow: (body) => {
+        if (!body || !Array.isArray(body.books)) return body;
+        const books = body.books.filter((/** @type {any} */ b) => has(principal, b?.id));
+        return { ...body, books, hidden: (body.hidden ?? 0) + (body.books.length - books.length) };
+      },
+    };
+  }
   if (pathname.startsWith('/api/books/')) return { ok: true, narrow: null }; // about one book: policy.mjs checked the role on it
   if (!Object.hasOwn(NARROW, pathname)) return { ok: false, ...FORBIDDEN }; // an unlisted read about no book: refused for a limited member
   const fn = NARROW[/** @type {keyof typeof NARROW} */ (pathname)];
@@ -87,6 +111,8 @@ export async function guardSeriesWrite(principal, match, body, repository) {
   };
   switch (match.route) {
     case 'entry-move-to-series':
+    case 'canon-create': // V3-P6: a snapshot is a record of the series' shared codex, kept in the series folder
+    case 'canon-delete':
       return SERIES_ONLY_ALL;
     case 'entry-create':
     case 'codex-type-create':
@@ -107,6 +133,14 @@ export async function guardSeriesWrite(principal, match, body, repository) {
     case 'suggestion-hunk-decide': {
       const got = await repository.getSuggestion(match.bookId, match.suggestionId);
       return got?.ok && (await isSharedEntry(got.suggestion?.target)) ? SERIES_ONLY_ALL : null;
+    }
+    case 'suggestion-batch': {
+      for (const id of Array.isArray(b.ids) ? b.ids.slice(0, 50) : []) {
+        if (typeof id !== 'string') continue;
+        const got = await repository.getSuggestion(match.bookId, id);
+        if (got?.ok && (await isSharedEntry(got.suggestion?.target))) return SERIES_ONLY_ALL;
+      }
+      return null;
     }
     default:
       return null;

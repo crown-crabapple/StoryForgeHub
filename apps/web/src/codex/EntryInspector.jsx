@@ -6,13 +6,21 @@ import { LinkedText } from './LinkedText.jsx';
 import { LabelChips } from '../world/LabelChip.jsx';
 import { SHARED_NOTICE, sharedBadge } from '../world/model.js';
 import { PresenceBars } from './PresenceBars.jsx';
+import { EntryStory } from '../world/EntryStory.jsx';
+import { SeriesUsage } from '../series/SeriesUsage.jsx';
 import { ResearchList } from '../notes/RailResearch.jsx';
 import { codexHref, factsOf, nextTabIndex, roleLabel, sceneHref, sceneRows } from './model.js';
 
-function Section({ title, children }) {
+function Section({ title, children, card = false }) {
   return (
-    <section className="codex-detail-section">
-      <h3>{title}</h3>
+    <section className={card ? 'codex-detail-section sf-card' : 'codex-detail-section'}>
+      {card ? (
+        <div className="sf-card-head">
+          <h2 className="sf-card-title">{title}</h2>
+        </div>
+      ) : (
+        <h3>{title}</h3>
+      )}
       {children}
     </section>
   );
@@ -56,9 +64,11 @@ const TAB_KEYS = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
  *   "Move to series…" of a book's own entry, `onCopyIntoBook` "Copy into this book…" of a shared one.
  *   `initialTab`: the tab selected at first, one of 'details' (default), 'mentions', 'research', 'relations', 'needs-review'.
  *   `suggestions`: a node drawn below the tab panels (the page gives the "Suggestions" section for the entry when the suggestions module is on).
+ *   `seriesUsage` (tests only): replaces the read of GET /entries/:id/series-usage behind the "Used across the series" section a shared entry shows.
+ *   `variant`: 'pane' (default: the head with avatar, labels and buttons on top) or 'page' (studio: the page's EntryHeader shows those, the tabs are the page's tab row, and Details draws the body in an "Overview" card and the fields in cards).
  *   `research` (M04-J04): the research notes whose `links` name the entry; when given (even empty) the inspector shows a "Research" tab.
  */
-export function EntryInspector({ bookId, entry, chapters = [], types = [], resolve, onSelect, onEdit, onEditText, onChangeSlug, onArchive, onRestore, research = null, onMoveToSeries, onCopyIntoBook, labelDefs = null, initialTab, linkOf, suggestions = null }) {
+export function EntryInspector({ bookId, entry, chapters = [], types = [], resolve, onSelect, onEdit, onEditText, onChangeSlug, onArchive, onRestore, research = null, onMoveToSeries, onCopyIntoBook, labelDefs = null, initialTab, linkOf, suggestions = null, seriesUsage = undefined, variant = 'pane' }) {
   const [tab, setTab] = useState(initialTab ?? 'details');
   const tablistRef = useRef(null);
   if (!entry) return <p className="muted">Select an entry to see its details.</p>;
@@ -70,6 +80,7 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
   const related = entry.related ?? [];
   const problems = entry.problems ?? [];
   const sections = entry.sections ?? [];
+  const page = variant === 'page';
   const hasActions = onEdit || onEditText || onChangeSlug || onArchive || onRestore || onMoveToSeries || onCopyIntoBook;
   const tabs = [
     { key: 'details', label: 'Details' },
@@ -88,15 +99,17 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
     tablistRef.current?.querySelectorAll('[role="tab"]')[to]?.focus();
   };
   return (
-    <div className="codex-inspector">
-      <div className="codex-detail-head">
-        <Avatar entry={entry} size="large" />
-        <div className="codex-detail-id">
-          <h2>{entry.name}</h2>
-          <span className="codex-detail-sub">{subtitle}</span>
-          <StatusChip entry={entry} />
+    <div className={page ? 'codex-inspector entry-page-tabs' : 'codex-inspector'}>
+      {!page && (
+        <div className="codex-detail-head">
+          <Avatar entry={entry} size="large" />
+          <div className="codex-detail-id">
+            <h2>{entry.name}</h2>
+            <span className="codex-detail-sub">{subtitle}</span>
+            <StatusChip entry={entry} />
+          </div>
         </div>
-      </div>
+      )}
 
       {entry.shared && (
         <div className="shared-info">
@@ -109,9 +122,9 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
           </p>
         </div>
       )}
-      <LabelChips labels={entry.labels} defs={labelDefs} />
+      {!page && <LabelChips labels={entry.labels} defs={labelDefs} />}
 
-      {((firstExplicit && !entry.archived) || hasActions) && (
+      {!page && ((firstExplicit && !entry.archived) || hasActions) && (
         <div className="codex-detail-bar">
           {firstExplicit && !entry.archived && (
             <Link className="btn codex-open" to={sceneHref(bookId, firstExplicit.scene_id)}>
@@ -181,7 +194,40 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
 
       {tabs.map((t) => (
         <div key={t.key} role="tabpanel" id={`entry-panel-${t.key}`} aria-labelledby={`entry-tab-${t.key}`} className="entry-panel" hidden={active !== t.key}>
-          {t.key === 'details' && (
+          {t.key === 'details' && page && (
+            <>
+              <Section title="Overview" card>
+                {sections.length === 0 ? (
+                  <p className="muted">Nothing written yet.</p>
+                ) : (
+                  sections.map((sec, i) => (
+                    <div key={`${sec.heading}-${i}`} className="codex-section-text">
+                      {sec.heading ? <h3 className="entry-overview-heading">{sec.heading}</h3> : null}
+                      {(sec.markdown ?? sec.text ?? '') === '' ? <p className="muted">Nothing written yet.</p> : <MarkdownView source={sec.markdown ?? sec.text} resolve={resolve} linkOf={linkOf} entryHref={(id) => codexHref(bookId, { entry: id })} />}
+                    </div>
+                  ))
+                )}
+              </Section>
+              {facts.length > 0 && (
+                <Section title="Fields" card>
+                  <dl className="codex-facts">
+                    {facts.map((f) => (
+                      <div key={f.label}>
+                        <dt>{f.label}</dt>
+                        <dd>{f.value === '' ? <span className="muted">—</span> : <LinkedText text={f.value} bookId={bookId} resolve={resolve} linkOf={linkOf} />}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </Section>
+              )}
+              {(entry.aliases ?? []).length > 0 && (
+                <Section title="Also called" card>
+                  <p className="codex-aliases">{entry.aliases.join(', ')}</p>
+                </Section>
+              )}
+            </>
+          )}
+          {t.key === 'details' && !page && (
             <>
               {facts.length > 0 && (
                 <dl className="codex-facts">
@@ -194,7 +240,7 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
                 </dl>
               )}
               {(entry.aliases ?? []).length > 0 && (
-                <Section title="Also called">
+                <Section title="Also called" card={page}>
                   <p className="codex-aliases">{entry.aliases.join(', ')}</p>
                 </Section>
               )}
@@ -210,11 +256,11 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
           {t.key === 'mentions' && (
             <>
               {chapters.length > 0 && (
-                <Section title="Presence by chapter">
+                <Section title="Presence by chapter" card={page}>
                   <PresenceBars name={entry.name} appearsIn={entry.appears_in ?? []} chapters={chapters} />
                 </Section>
               )}
-              <Section title="Appears in">
+              <Section title="Appears in" card={page}>
                 {rows.length === 0 ? (
                   <p className="muted">Not linked from any scene yet.</p>
                 ) : (
@@ -231,13 +277,13 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
             </>
           )}
           {t.key === 'research' && (
-            <Section title="Research">
+            <Section title="Research" card={page}>
               <ResearchList bookId={bookId} notes={research} empty="No research notes link to this entry." />
             </Section>
           )}
           {t.key === 'relations' &&
             (related.length > 0 ? (
-              <Section title="Relationships">
+              <Section title="Relationships" card={page}>
                 <ul className="codex-rels">
                   {related.map((r) => (
                     <Relation key={`${r.direction}-${r.id}-${r.as}`} bookId={bookId} rel={r} onSelect={onSelect} />
@@ -248,7 +294,7 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
               <p className="muted">No relationships yet.</p>
             ))}
           {t.key === 'needs-review' && (
-            <Section title="Needs review">
+            <Section title="Needs review" card={page}>
               <ul className="codex-problems">
                 {problems.map((p, i) => (
                   <li key={`${p.code}-${p.location}-${i}`} className={`diag-${p.severity}`}>
@@ -260,6 +306,8 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
           )}
         </div>
       ))}
+      <EntryStory bookId={bookId} entry={entry} chapters={chapters} />
+      <SeriesUsage bookId={bookId} entry={entry} usage={seriesUsage} />
       {suggestions}
     </div>
   );

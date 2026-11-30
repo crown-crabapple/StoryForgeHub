@@ -9,7 +9,9 @@ import { PresenceNote, usePresence } from '../collab/Presence.jsx';
 import { createDraftStore, draftKey } from '../editor/draft-store.js';
 import { useEditorBridge } from '../editor/bridge.jsx';
 import { decideRestore, getOfflineQueue } from '../editor/offline-queue.js';
+import { nameIndex } from '../editor/names.js';
 import { createSaveController, draftOffer } from '../editor/save-controller.js';
+import { countWords } from '../editor/wordcount.js';
 import { flushOnLeave } from '../receipts/model.js';
 import { Link } from '../router.jsx';
 import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
@@ -24,6 +26,9 @@ import { authorNotesByScene, buildChapterDoc, changedScenes, editedSceneIds, rep
 import { aggregateSaveState, cannotSaveText, readNotesOpen, writeNotesOpen } from './chapter-state.js';
 import { ChapterContext } from './ChapterContext.js';
 import { ChapterToolbar } from './ChapterToolbar.jsx';
+import { ReferenceAside, ReferenceLayout } from '../writing/reference/ReferencePanel.jsx';
+import { SceneHeader } from '../writing/reference/SceneHeader.jsx';
+import { sceneLocation, sceneWhere, totalsText, wordTotals } from '../writing/reference/model.js';
 import { WritingStrip } from '../writing/WritingStrip.jsx';
 import { validateChapterDoc } from './schema.js';
 import { chapterEditorExtensions } from './SceneBreakView.jsx';
@@ -86,10 +91,11 @@ function useChapterScenes(bookId, ids) {
 
 /**
  * The chapter editor. Render it inside the book layout. It reloads (a fresh editor) whenever the chapter's scenes change: a scene added, moved in or out, reordered.
- * @param {{ book: any, chapter: any, act: number, activeId: string | null, chapterLabel?: string | null, onStructureChanged?: (info?: any) => void, onCursorScene?: (sceneId: string) => void }} props
- *   `chapter`: the chapter node of the book tree (its scenes, in order); `activeId`: the scene the address names (the editor scrolls to it); `onCursorScene`: the scene the cursor entered.
+ * @param {{ book: any, chapter: any, act: number, activeId: string | null, chapterLabel?: string | null, objects?: any[] | null, onStructureChanged?: (info?: any) => void, onCursorScene?: (sceneId: string) => void }} props
+ *   `chapter`: the chapter node of the book tree (its scenes, in order); `activeId`: the scene the address names (the editor scrolls to it); `onCursorScene`: the scene the cursor entered;
+ *   `objects`: GET /objects (the characters the scene header's POV chip offers, and the names it shows).
  */
-export function ChapterEditor({ book, chapter, act, activeId, chapterLabel = null, onStructureChanged, onCursorScene }) {
+export function ChapterEditor({ book, chapter, act, activeId, chapterLabel = null, objects = null, onStructureChanged, onCursorScene }) {
   const ids = chapter.scenes.map((s) => s.id);
   const bookIds = book.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes.map((s) => s.id)));
   const bookKey = bookIds.join(',');
@@ -114,6 +120,7 @@ export function ChapterEditor({ book, chapter, act, activeId, chapterLabel = nul
       activeId={activeId}
       focusSceneId={seen.fresh}
       chapterLabel={chapterLabel}
+      objects={objects}
       onStructureChanged={onStructureChanged}
       onCursorScene={onCursorScene}
     />
@@ -133,7 +140,7 @@ function showScene(editor, sceneId, { focus = false } = {}) {
   if (dom instanceof HTMLElement) dom.scrollIntoView({ block: 'start' });
 }
 
-function ChapterSurface({ book, chapter, act, loaded, activeId, focusSceneId, chapterLabel, onStructureChanged, onCursorScene }) {
+function ChapterSurface({ book, chapter, act, loaded, activeId, focusSceneId, chapterLabel, objects, onStructureChanged, onCursorScene }) {
   const summaries = chapter.scenes;
   const bridge = useEditorBridge();
   const session = useSession();
@@ -501,6 +508,8 @@ function ChapterSurface({ book, chapter, act, loaded, activeId, focusSceneId, ch
         const base = latest.current.summaries.find((s) => s.id === id)?.title ?? '';
         if (await writeField(id, { title }, 'Not renamed')) setTitleOverride((p) => ({ ...p, [id]: { value: title, base } }));
       },
+      /** The scene header's POV and Status chips: the same one-field write the inspector makes (`/fields`), after the chapter's unsaved text is flushed. */
+      setField: (id, field, value) => writeField(id, { [field]: value }, field === 'pov' ? 'POV not changed' : 'Status not changed'),
       async saveSummary(id, summary) {
         if (await writeField(id, { summary }, 'Summary not saved')) setSummaryOf((p) => ({ ...p, [id]: summary }));
       },
@@ -614,22 +623,46 @@ function ChapterSurface({ book, chapter, act, loaded, activeId, focusSceneId, ch
   }
 
   const after = summaries.find((s) => s.id === cursorScene);
+  const names = nameIndex(objects);
+  const cursorJson = cursorScene ? loaded.get(cursorScene) : null;
+  const titleOv = cursorScene ? titleOverride[cursorScene] : undefined;
+  const cursorTitle = titleOv && titleOv.base === (after?.title ?? '') ? titleOv.value : (after?.title ?? '');
+  const where = sceneWhere(book, cursorScene, chapterLabel ?? chapter.label);
+  const liveText = cursorScene ? snaps[cursorScene]?.text : undefined;
+  const totals = wordTotals(book, cursorScene, typeof liveText === 'string' ? countWords(liveText) : null);
+  const characters = (objects ?? []).filter((o) => o.kind === 'entry' && o.type === 'character' && typeof o.slug === 'string');
+  const povValue = after?.pov ?? cursorJson?.front_matter?.pov ?? '';
+  const headerEditable = !can.readOnly && Boolean(cursorJson) && !cursorJson.failed && !cursorJson.problem;
+  const sceneLabel = where.index ? `Scene ${where.index}` : (after?.title ?? '');
   return (
     <div className="editor-column sf-chapter">
-      <header className="sf-chapter-head">
-        <h1 className="sf-chapter-title">{chapterLabel ?? chapter.label}</h1>
-        <button type="button" className="btn btn-small" onClick={addScene} disabled={can.readOnly} title={after ? `A new scene after "${after.title || 'Untitled scene'}"` : 'A new scene'}>
-          New scene
-        </button>
-      </header>
-      <ChapterToolbar editor={editor} disabled={can.readOnly} />
-      <WritingStrip bookId={book.id} sceneWords={after?.word_count ?? null} sceneTitle={after ? after.title || 'Untitled scene' : null} />
-      <PresenceNote users={others} />
-      <ChapterContext.Provider value={value}>
-        <article className="paper editor-paper sf-chapter-paper">
-          <EditorContent editor={editor} />
-        </article>
-      </ChapterContext.Provider>
+      <ReferenceLayout aside={<ReferenceAside bookId={book.id} notes={(notes[cursorScene ?? ''] ?? []).map((n) => ({ key: n.pos, text: n.text, onPick: () => actions.goToNote(n.pos) }))} />}>
+        <SceneHeader
+          line={where.line ?? chapterLabel ?? chapter.label}
+          title={cursorTitle}
+          status={after?.status ?? ''}
+          pov={povValue}
+          povName={povValue ? names.nameOf(povValue) : undefined}
+          povOptions={characters.map((o) => ({ value: o.slug, label: o.title ?? o.slug }))}
+          location={sceneLocation(cursorJson?.front_matter, names.nameOf)}
+          words={totals.scene ?? 0}
+          canEdit={headerEditable}
+          onChange={(field, v) => actions.setField(cursorScene, field, v)}
+          actions={
+            <button type="button" className="btn btn-small" onClick={addScene} disabled={can.readOnly} title={after ? `A new scene after "${after.title || 'Untitled scene'}"` : 'A new scene'}>
+              New scene
+            </button>
+          }
+        />
+        <ChapterToolbar editor={editor} disabled={can.readOnly} />
+        <PresenceNote users={others} />
+        <ChapterContext.Provider value={value}>
+          <article className="paper editor-paper sf-chapter-paper">
+            <EditorContent editor={editor} />
+          </article>
+        </ChapterContext.Provider>
+        <WritingStrip bookId={book.id} totals={totalsText(sceneLabel, totals)} />
+      </ReferenceLayout>
       {reviewId && <SuggestionDialog key={reviewId} bookId={book.id} suggestionId={reviewId} version={String(Object.keys(snaps).length)} actions={suggestionActions} canDecide={can.decide} onClose={() => setReviewId(null)} />}
       {suggestionActions.ui}
       {structure.ui}

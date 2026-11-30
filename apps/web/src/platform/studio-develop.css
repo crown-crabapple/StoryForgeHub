@@ -1,0 +1,13 @@
+/* Studio develop pages: styles for the develop-mode pages inside the StudioShell regions (explorer slot, inspector, main). Tokens only; loaded right after platform.css.
+   Empty on purpose: the page migration for these views adds its rules here. */
+
+/* Notes (and the AI Workspace pipeline): the sidebar lives in the studio explorer, so the page grid is one column and the content takes the full width. */
+.nt.is-studio {
+  grid-template-columns: minmax(0, 1fr);
+}
+.studio-explorer-page .ws-pipeline-head {
+  padding: 0 0 var(--s3);
+}
+.studio-explorer-page .ws-steps ol {
+  padding: 0;
+}

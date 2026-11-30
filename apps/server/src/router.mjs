@@ -3,11 +3,13 @@
 import { createHash } from 'node:crypto';
 import { DEFAULT_BUDGET, MAX_BUDGET, MIN_BUDGET } from '@storyforge/core';
 import { AI_LEVELS, FINGERPRINT_RE, preferenceProblems } from '@storyforge/format';
+import { parseRef } from '@storyforge/format/story-ref';
 import { STYLE_RULE_IDS, checkStyle, styleFingerprint } from '@storyforge/style';
 import { ExportError, ExportVerificationError, FORMATS, INCLUDE_MODES, RestoreError, createBackup, exportBook, planningZip, restoreBackup } from '@storyforge/export';
 import pkg from '../package.json' with { type: 'json' };
 import { handleAiRead, handleAiWrite } from './ai-routes.mjs';
 import { handleIntegrationsRead, handleIntegrationsWrite } from './plugin-admin.mjs';
+import { handleExtensionsRead, handleExtensionsWrite } from './extension-admin.mjs';
 import { checkModule, handlePreferencesRead, handleProfileWrite, styleChecksOf } from './preferences.mjs';
 import { handleEpubChecksWrite, handleToolsRead, handleToolsWrite, handleValidationCancel, handleValidationRead, handleValidationStart } from './epub-routes.mjs';
 import { handleInteriorFingerprint, handleInteriorLayout, handleInteriorPreview, handleInteriorSnapshot } from './interior-routes.mjs';
@@ -20,6 +22,10 @@ import { ENGINE_GATES, ENGINE_STAGES, ENGINE_STAGE_LABELS, applyGate, parseEngin
 
 const NOT_FOUND = { status: 404, body: { error: 'not_found' } };
 const NOT_SUPPORTED = { status: 501, body: { error: 'not_supported' } };
+/** GET /api/books/:b/refs: how many refs one request may name. */
+const MAX_REFS = 50;
+/** A refs request the server refuses: the usual bad_request body, plus the BAD_ARGS code the write routes use. */
+const badRefs = (message) => ({ status: 400, body: { error: 'bad_request', code: 'BAD_ARGS', message } });
 
 /** @param {string} s @returns {string | null} */
 function decode(s) {
@@ -45,13 +51,13 @@ export function isApiPath(pathname) {
  * @param {URLSearchParams} [params] the query string
  * @returns {Promise<ApiResult>}
  */
-export async function handleApi(repository, pathname, state, params = new URLSearchParams()) {
+export async function handleApi(repository, pathname, state, params = new URLSearchParams(), who = {}) {
   const parts = pathname.split('/').filter(Boolean).map(decode);
   if (parts.some((p) => p === null)) return NOT_FOUND;
   const [api, a, b, c, d, e, f, ...rest] = /** @type {string[]} */ (parts);
   if (api !== 'api' || rest.length > 0) return NOT_FOUND;
   // only the revisions routes (scenes/:s/revisions[/:file]), an entry image and a synopsis extract (synopses/:slug/extract) are longer than five segments
-  if (e !== undefined && !(a === 'books' && ((c === 'scenes' && d !== undefined && e === 'revisions') || (c === 'entries' && d !== undefined && e === 'image') || (c === 'synopses' && d !== undefined && e === 'extract' && f === undefined) || (c === 'export' && d === 'planning' && e === undefined) || (c === 'export' && d === 'validations' && e !== undefined && (f === undefined || f === 'file' || f === 'report')) || (c === 'interior' && d === 'snapshots' && e !== undefined && f === 'preview.html') || (c === 'checks' && d === 'style' && ((e === 'dismissals' && f === undefined) || (e === 'scans' && f !== undefined)))))) return NOT_FOUND;
+  if (e !== undefined && !(a === 'books' && ((c === 'scenes' && d !== undefined && e === 'revisions') || (c === 'entries' && d !== undefined && (e === 'image' || (e === 'series-usage' && f === undefined))) || (c === 'canon' && d !== undefined && (e === undefined || (e === 'diff' && f !== undefined))) || (c === 'synopses' && d !== undefined && e === 'extract' && f === undefined) || (c === 'export' && d === 'planning' && e === undefined) || (c === 'export' && d === 'validations' && e !== undefined && (f === undefined || f === 'file' || f === 'report')) || (c === 'interior' && d === 'snapshots' && e !== undefined && f === 'preview.html') || (c === 'checks' && d === 'style' && ((e === 'dismissals' && f === undefined) || (e === 'scans' && f !== undefined)))))) return NOT_FOUND;
 
   if (a === 'health' && b === undefined) {
     const info = await repository.libraryInfo();
@@ -70,6 +76,7 @@ export async function handleApi(repository, pathname, state, params = new URLSea
         watch: status.watch,
         books: status.books,
         recover: { needsAttention: last?.needsAttention ?? [], rolledBack: last?.rolledBack ?? [] },
+        safeMode: state?.safeMode === true, // V3-P7: started with --safe-mode / STORYFORGE_SAFE_MODE=1: no extension contributes anything
         ...(state?.database ? { database: await state.database() } : {}), // database mode only: { kind, library_id, files }; never the URL
       },
     };
@@ -82,6 +89,9 @@ export async function handleApi(repository, pathname, state, params = new URLSea
   if (a === 'search' && b === undefined) return handleSearch(repository, params);
   // M08-J02: the plugins found in the library and the access granted to them; the webhook subscriptions (never a token or a secret)
   if ((a === 'plugins' || a === 'webhooks') && b === undefined) return handleIntegrationsRead(repository, state, a);
+  // V3-P7: declarative extensions found in the library with their status, and what the approved ones contribute
+  if (a === 'extensions' && b === undefined) return handleExtensionsRead(repository, state, 'list');
+  if (a === 'extensions' && b === 'active' && c === undefined) return handleExtensionsRead(repository, state, 'active');
   if (a === 'index' && b === 'status' && c === undefined) {
     return { status: 200, body: await repository.indexStatus() };
   }
@@ -425,12 +435,35 @@ export async function handleApi(repository, pathname, state, params = new URLSea
       const plan = await repository.seriesPlan(b);
       return plan ? { status: 200, body: { hidden: 0, ...plan } } : NOT_FOUND;
     }
+    // V3-P6 connected series studio: the series timeline, where a shared entry is used, canon snapshots (book-scope.mjs narrows the first two to the member's books; hidden counts the rest)
+    if (c === 'series-timeline' && d === undefined) {
+      const timeline = await repository.seriesTimeline(b);
+      return timeline ? { status: 200, body: { hidden: 0, ...timeline } } : NOT_FOUND;
+    }
+    if (c === 'entries' && d !== undefined && e === 'series-usage' && f === undefined) {
+      return fromIndex(async () => {
+        const usage = await repository.seriesUsage(b, d);
+        return usage ? { hidden: 0, ...usage } : null;
+      });
+    }
+    if (c === 'canon' && d === undefined) {
+      const list = await repository.listCanon(b);
+      return list ? { status: 200, body: list } : NOT_FOUND;
+    }
+    if (c === 'canon' && d !== undefined && e === undefined) {
+      const snap = await repository.getCanon(b, d);
+      return snap ? { status: 200, body: snap } : NOT_FOUND;
+    }
+    if (c === 'canon' && d !== undefined && e === 'diff' && f !== undefined) {
+      const diff = await repository.canonDiff(b, d, f);
+      return diff ? { status: 200, body: diff } : NOT_FOUND;
+    }
     if (c === 'plan-badges' && d === undefined) {
       const badges = await repository.planBadges(b);
       return badges ? { status: 200, body: badges } : NOT_FOUND;
     }
     // M05-J04 status; M08-J03: the cover generator's state, a draft picture, and a streamed reply in progress
-    if (c === 'ai' && ['status', 'cover', 'cover-draft', 'stream'].includes(d) && e === undefined) return handleAiRead(repository, state, d, b, params);
+    if (c === 'ai' && ['status', 'cover', 'cover-draft', 'stream', 'runs'].includes(d) && e === undefined) return handleAiRead(repository, state, d, b, params, who);
     if (c === 'graph' && d === undefined) {
       const kindsParam = params.get('kinds');
       let kinds;
@@ -461,6 +494,24 @@ export async function handleApi(repository, pathname, state, params = new URLSea
     }
     if (c === 'backlinks' && d !== undefined) {
       return fromIndex(() => repository.getBacklinks(b, d));
+    }
+    // v3 Phase 3: the links that start at an object (the other direction of backlinks), and compact summaries for StoryRefs (?ids=<kind>:<id>,...)
+    if (c === 'outlinks' && d !== undefined && e === undefined) {
+      return fromIndex(() => repository.getOutlinks(b, d));
+    }
+    if (c === 'refs' && d === undefined) {
+      const raw = params.get('ids');
+      if (raw === null || raw === '') return badRefs('ids is required: a comma-separated list of <kind>:<id>');
+      const parts = raw.split(',');
+      if (parts.length > MAX_REFS) return badRefs(`ids may name at most ${MAX_REFS} refs`);
+      const refs = [];
+      for (const part of parts) {
+        const ref = parseRef(part, b);
+        if (!ref) return badRefs(`not a valid ref: ${part.length > 80 ? `${part.slice(0, 80)}…` : part}`);
+        refs.push(ref);
+      }
+      const list = await repository.resolveRefs(b, refs);
+      return list ? { status: 200, body: { refs: list } } : NOT_FOUND;
     }
     if (c === 'mentions' && d === undefined) {
       const entry = params.get('entry');
@@ -693,7 +744,7 @@ export function parseContextQuery(params) {
  * Which write route (if any) a method + path is. Anything else non-GET stays 405.
  * @param {string} method
  * @param {string} pathname
- * @returns {{ route: string, profileId?: string, bookId?: string, commentId?: string, sceneId?: string, entryId?: string, threadId?: string, eventId?: string, noteId?: string, n?: string, opId?: string, file?: string, goalId?: string, taskId?: string, tokenId?: string, webhookId?: string, scanId?: string, validationId?: string } | null}
+ * @returns {{ route: string, profileId?: string, bookId?: string, commentId?: string, sceneId?: string, entryId?: string, threadId?: string, eventId?: string, noteId?: string, n?: string, opId?: string, file?: string, goalId?: string, taskId?: string, tokenId?: string, webhookId?: string, slug?: string, scanId?: string, validationId?: string } | null}
  */
 export function matchWriteRoute(method, pathname) {
   const parts = pathname.split('/').filter(Boolean).map(decode);
@@ -721,6 +772,8 @@ export function matchWriteRoute(method, pathname) {
     if (method === 'POST' && c !== undefined && d === 'secure' && e === undefined) return { route: 'ai-profile-secure', profileId: c };
     return null;
   }
+  // v3 ADR 0007: the caller's own workspace state (server.mjs answers it itself: it needs the signed-in account)
+  if (a === 'me' && b === 'workspace' && c === undefined && method === 'PUT') return { route: 'me-workspace-save' };
   // M07-J04 profiles: per-machine appearance settings (a file in the user config folder, never a library file)
   if (a === 'profile' && b === undefined && method === 'PUT') return { route: 'profile-save' };
   if (a === 'profile' && b === 'switch' && c === undefined && method === 'POST') return { route: 'profile-switch' };
@@ -734,6 +787,12 @@ export function matchWriteRoute(method, pathname) {
   if (a === 'plugins' && b === 'grants') {
     if (method === 'POST' && c === undefined) return { route: 'plugin-grant' };
     if (method === 'DELETE' && c !== undefined && d === undefined) return { route: 'plugin-revoke', tokenId: c };
+    return null;
+  }
+  // V3-P7 declarative extensions: the owner's approval (owner only in shared mode)
+  if (a === 'extensions' && b !== undefined && method === 'POST') {
+    if (c === 'approve' && d === undefined) return { route: 'extension-approve', slug: b };
+    if (c === 'revoke' && d === undefined) return { route: 'extension-revoke', slug: b };
     return null;
   }
   if (a === 'webhooks') {
@@ -787,6 +846,12 @@ export function matchWriteRoute(method, pathname) {
   // rename a book's title; put a standalone book into a series (owner only in shared mode)
   if (method === 'POST' && c === 'title' && d === undefined) return { route: 'book-title', bookId: b };
   if (method === 'POST' && c === 'move-to-series' && d === undefined) return { route: 'book-move-to-series', bookId: b };
+  if (method === 'POST' && c === 'detach-from-series' && d === undefined) return { route: 'book-detach-from-series', bookId: b }; // V3-P6
+  // V3-P6: canon snapshots of the series' shared codex: take one, trash one (owner only in shared mode)
+  if (method === 'POST' && c === 'canon' && d === undefined) return { route: 'canon-create', bookId: b };
+  if (method === 'POST' && c === 'canon' && d !== undefined && e === 'delete') return { route: 'canon-delete', bookId: b, slug: d };
+  // v3 Phase 4 (Preflight): the book details in book.md (subtitle, pen name, genre, language, edition, ISBN): an ordinary edit, no layout change
+  if (method === 'PUT' && c === 'metadata' && d === undefined) return { route: 'book-metadata', bookId: b };
   // M07-J02: goals file, revision tasks
   if (method === 'POST' && c === 'goals' && d === undefined) return { route: 'goal-set', bookId: b };
   if (method === 'DELETE' && c === 'goals' && d !== undefined && e === undefined) return { route: 'goal-remove', bookId: b, goalId: d };
@@ -859,6 +924,7 @@ export function matchWriteRoute(method, pathname) {
   // M12 W4: the author's continuity settings (the app only; there is no plugin route for it)
   if (method === 'POST' && c === 'continuity' && d === 'settings' && e === undefined) return { route: 'continuity-settings-save', bookId: b };
   // M05-J06 suggestions: decide one hunk or every pending hunk; check one scene (read-only report)
+  if (method === 'POST' && c === 'suggestions' && d === 'batch' && e === undefined) return { route: 'suggestion-batch', bookId: b }; // V3-P5: decide several at once (before the :id route, which would take 'batch' as an id)
   if (method === 'POST' && c === 'suggestions' && d !== undefined && e === undefined) return { route: 'suggestion-decide', bookId: b, suggestionId: d };
   if (method === 'POST' && c === 'suggestions' && d !== undefined && e === 'hunks' && f !== undefined) return { route: 'suggestion-hunk-decide', bookId: b, suggestionId: d, hunkId: f };
   if (method === 'POST' && c === 'suggestions' && d === undefined) return { route: 'suggestion-create', bookId: b };
@@ -1141,6 +1207,7 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
   if (!isObject(body)) return badRequest('body must be a JSON object');
   if (match.route.startsWith('profile-')) return handleProfileWrite(match, body, state); // M07-J04: a file in the user config folder, no library file
   if (match.route.startsWith('plugin-') || match.route.startsWith('webhook-')) return handleIntegrationsWrite(repository, match, body, state); // M08-J02: files in the user config (or shared-data) folder, no library file
+  if (match.route.startsWith('extension-')) return handleExtensionsWrite(repository, match, body, state, ctx); // V3-P7: extensions.json in the user config (or shared-data) folder, no library file
   if (match.route === 'tools-save') return handleToolsWrite(state, body); // M13-J04: tools.json in the user config folder, no library file
   const off = await checkModule(repository, state, match); // M07-J04: a write of a module that is off is refused (403 MODULE_OFF) before anything runs
   if (off) return off;
@@ -1189,6 +1256,20 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
         body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' },
       };
     }
+    case 'book-metadata': {
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) return badRefs('expected { base_sha256: string, subtitle?, pen_name?, genre?, language?, edition?, isbn? }');
+      if (typeof body.base_sha256 !== 'string' || body.base_sha256 === '') return badRefs('base_sha256 is required: the sha256 of book.md as you read it');
+      const { base_sha256: baseSha256, ...patch } = body;
+      if (Object.keys(patch).length === 0) return badRefs('nothing to change: send at least one of subtitle, pen_name, genre, language, edition, isbn');
+      const r = await repository.setBookMetadata(bookId, patch, { baseSha256 });
+      if (r.ok) return { status: 200, body: { ok: true, changed: r.changed, sha256: r.sha256, ...(r.unchanged ? { unchanged: true } : {}) } };
+      if (r.code === 'NOT_FOUND') return NOT_FOUND;
+      if (r.code === 'CONFLICT') return { status: 409, body: { error: 'conflict', code: 'CONFLICT', current: r.current ?? null } };
+      return {
+        status: r.code === 'ROLLED_BACK' ? 500 : 400,
+        body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' },
+      };
+    }
     case 'book-move-to-series': {
       if (typeof body.seriesSlug !== 'string') return badRequest('expected { seriesSlug: string, seriesNumber?: integer }');
       const r = await repository.moveBookToSeries(bookId, { seriesSlug: body.seriesSlug, ...(body.seriesNumber === undefined || body.seriesNumber === null ? {} : { seriesNumber: body.seriesNumber }) });
@@ -1200,6 +1281,13 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
         status: r.code === 'NOT_FOUND' ? 404 : r.code === 'FOLDER_EXISTS' ? 409 : mine ? 400 : 500,
         body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' },
       };
+    }
+    // ---- V3-P6: leave the series (preview with dryRun; see packages/core/src/detach-book.mjs)
+    case 'book-detach-from-series': {
+      const r = await repository.detachBookFromSeries(bookId, { expectSeries: body.expectSeries, ...(body.dryRun === undefined ? {} : { dryRun: body.dryRun }), ...(body.copyShared === undefined ? {} : { copyShared: body.copyShared }) });
+      if (r.ok) return { status: 200, body: r };
+      const status = r.code === 'NOT_FOUND' ? 404 : r.code === 'BAD_ARGS' || r.code === 'OUTSIDE_ROOT' ? 400 : ['NOT_IN_SERIES', 'SERIES_CHANGED', 'FOLDER_TAKEN', 'COPY_FAILED'].includes(r.code) ? 409 : 500;
+      return { status, body: r };
     }
     case 'library-open': {
       if (!state?.host) return NOT_SUPPORTED;
@@ -1477,6 +1565,18 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       const r = await repository.decideSuggestion(bookId, /** @type {string} */ (match.suggestionId), { decision: body.decision, ...(match.route === 'suggestion-hunk-decide' ? { hunkId: match.hunkId } : {}) });
       return respondSuggestion(r, 200, (x) => ({ ok: true, decision: x.decision, hunkIds: x.hunkIds, opId: x.opId ?? null, undo: x.undo ?? null, suggestion: x.suggestion ?? null }));
     }
+    // ---- V3-P5: batch review. Each id is decided on its own, in order, with the same call as suggestion-decide; one refusal does not stop the rest.
+    case 'suggestion-batch': {
+      if (body.decision !== 'accept' && body.decision !== 'decline') return badRequest("expected { decision: 'accept' | 'decline' }");
+      const ids = body.ids;
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 50 || ids.some((x) => typeof x !== 'string' || x === '') || new Set(ids).size !== ids.length) return badRequest('expected { ids: 1 to 50 different suggestion ids }');
+      const results = [];
+      for (const id of ids) {
+        const r = await repository.decideSuggestion(bookId, id, { decision: body.decision });
+        results.push(r.ok ? { id, ok: true, opId: r.opId ?? null, status: r.suggestion?.status ?? null } : { id, ok: false, code: r.code, message: r.message ?? r.code });
+      }
+      return { status: 200, body: { results } };
+    }
     // ---- M07-J03b: a suggestion made by a person (a reviewer's "Suggest change"), comments, and the presence heartbeat
     case 'suggestion-create': {
       if (typeof body.target !== 'string' || body.target === '') return badRequest('expected { target: string, proposedText | proposedRange, rationale? }');
@@ -1530,7 +1630,7 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       return respond(r, 200, (x) => ({ flushed: x.flushed, baseline: x.baseline, receipt: x.receipt }));
     }
     default:
-      if (match.route.startsWith('ai-')) return handleAiWrite(repository, match, body, state);
+      if (match.route.startsWith('ai-')) return handleAiWrite(repository, match, body, state, ctx);
       return handleStructure(repository, match, body, ctx);
   }
 }
@@ -1679,6 +1779,17 @@ async function handleStructure(repository, match, body, ctx = {}) {
     case 'entry-copy-to-book': {
       const r = await repository.copyEntryIntoBook(bookId, /** @type {string} */ (match.entryId), { dryRun });
       return respond(r, created, structureBody);
+    }
+    // ---- V3-P6 canon snapshots: one journaled batch in the series store. NOT_IN_SERIES (a standalone book) and SLUG_TAKEN are 409.
+    case 'canon-create': {
+      const r = await repository.createCanon(bookId, { title: body.title, slug: body.slug, book: body.book, note: body.note });
+      if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, 201, (x) => ({ snapshot: x.snapshot, opId: x.opId }));
+    }
+    case 'canon-delete': {
+      const r = await repository.deleteCanon(bookId, /** @type {string} */ (match.slug));
+      if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, 200, (x) => ({ opId: x.opId }));
     }
     case 'labels-set': {
       if (body.scope !== undefined && body.scope !== 'book' && body.scope !== 'series') return badRequest("scope must be 'book' or 'series'");

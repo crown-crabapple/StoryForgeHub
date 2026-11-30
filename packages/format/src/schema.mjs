@@ -24,6 +24,7 @@ export const KINDS = {
     required: ['slug', 'title', 'profile', 'status'],
     fields: {
       slug: 'slug', title: 'str', subtitle: 'str', series_number: 'int', pen_name: 'str',
+      isbn: 'str', edition: 'str', // isbn, edition: v3 Phase 4 Preflight, additive within v1
       profile: ['fiction', 'nonfiction', 'memoir', 'selfhelp'],
       status: ['planning', 'drafting', 'revising', 'complete', 'archived'],
       genre: 'list', word_target: 'int', daily_word_goal: 'int1', cover: 'str', cover_color: 'hex', language: 'str', previous_slugs: 'list', preferences: 'map',
@@ -261,8 +262,35 @@ export const CAST_ROLES = ['pov', 'appears', 'mentioned'];
 /** Exception fingerprint shape (spec 6.4). */
 export const FINGERPRINT_RE = /^[a-z0-9]{2,4}-[0-9a-f]{16}$/;
 
+/**
+ * Is `value` an ISBN-10 or ISBN-13, with or without hyphens or spaces, and is its check digit right? (v3 Phase 4, additive within v1.)
+ * @param {any} value
+ */
+export function isValidIsbn(value) {
+  if (typeof value !== 'string') return false;
+  const s = value.trim();
+  if (!/^[0-9X -]+$/i.test(s) || s.includes('--')) return false;
+  const compact = s.replace(/[ -]/g, '').toUpperCase();
+  if (compact.length === 10) {
+    if (!/^[0-9]{9}[0-9X]$/.test(compact)) return false;
+    let sum = 0;
+    for (let i = 0; i < 10; i++) sum += (compact[i] === 'X' ? 10 : Number(compact[i])) * (10 - i);
+    return sum % 11 === 0;
+  }
+  if (compact.length === 13) {
+    if (!/^[0-9]{13}$/.test(compact)) return false;
+    let sum = 0;
+    for (let i = 0; i < 13; i++) sum += Number(compact[i]) * (i % 2 === 0 ? 1 : 3);
+    return sum % 10 === 0;
+  }
+  return false;
+}
+
+/** Longest `edition` text, in characters. */
+export const EDITION_MAX = 80;
+
 /** @param {any} v */
-const isInt = (v) => typeof v === 'number' && Number.isInteger(v);
+const isInt =(v) => typeof v === 'number' && Number.isInteger(v);
 /** @param {any} v */
 const isPlainMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** @param {any} v */
@@ -608,6 +636,11 @@ export function checkFields(doc, ctx, add) {
     fm.related.forEach((r, i) => {
       if (!isPlainMap(r) || typeof r.to !== 'string') add('E102', file, `related[${i}].to`, 'related item needs a string `to`');
     });
+  }
+
+  if (doc.kind === 'book') {
+    if (typeof fm.isbn === 'string' && !isValidIsbn(fm.isbn)) add('E102', file, 'isbn', 'isbn must be a valid ISBN-10 or ISBN-13 (the check digit must match; hyphens are fine)');
+    if (typeof fm.edition === 'string' && (fm.edition.length > EDITION_MAX || /[\x00-\x1f\x7f]/.test(fm.edition))) add('E102', file, 'edition', `edition must be one line of at most ${EDITION_MAX} characters`);
   }
 
   if ((doc.kind === 'library' || doc.kind === 'book') && fm.preferences !== undefined) checkPreferences(doc, add); // M07-J04

@@ -41,6 +41,7 @@ Options
   --owner <username>          shared init, shared reset-owner: the owner's user name (3-32 characters: a-z, 0-9, dot, underscore, hyphen).
   --profile <name>            serve: the appearance profile to use (theme, type, layout, shortcuts; kept on this computer, never in a book).
                               Without it STORYFORGE_PROFILE, then the profile called default.
+  --safe-mode                 serve: start with no extension contributions at all (extensions stay listed, nothing they add is used; STORYFORGE_SAFE_MODE=1 works too).
   --open                      serve: open the browser on the running app (no network; uses the system's opener).
   --book <slug>               continuity, export, backup, receipts verify, import-legacy: which book.
   --json [file]               continuity, receipts verify: machine-readable output; import-legacy: write the plan (or the reconciliation) as JSON to this new file.
@@ -70,6 +71,7 @@ Environment
   STORYFORGE_LIBRARY          Library folder when --library is not given.
   STORYFORGE_PORT             Port when --port is not given.
   STORYFORGE_PROFILE          Profile name when --profile is not given.
+  STORYFORGE_SAFE_MODE        Set to 1 to start in safe mode (same as --safe-mode).
 
 Exit codes
   0 ok   1 failed, or needs hand repair, or errors found   2 usage, or the library cannot be opened   3 another instance holds the library

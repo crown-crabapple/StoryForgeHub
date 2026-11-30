@@ -26,6 +26,8 @@ const m = {};
 const d = {};
 const noop = () => {};
 const clone = (o) => JSON.parse(JSON.stringify(o));
+/** The fixture's two label colours that were 3:1 on the old dark surfaces are under 3:1 on the lighter v3 --surface-2; use two that pass, so the fixture still has an ok pair. */
+const lighten = (o) => JSON.parse(JSON.stringify(o).replaceAll('#2E7D32', '#36903B').replaceAll('#B5446E', '#C0517B'));
 const decode = (s) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 const textOf = (html) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 const html = (el) => renderToStaticMarkup(el);
@@ -49,7 +51,7 @@ before(async () => {
   try {
     for (const [key, id] of [['so', SO], ['lt', LT], ['pr', PR]]) {
       const list = await repo.listCodexEntries(id);
-      d[key] = { bookId: id, entries: clone(list.entries), chapters: clone(list.chapters), series: list.series ?? null, types: clone(await repo.getCodexTypes(id)), labels: clone(await repo.getLabels(id)), targets: clone(await repo.getLinkTargets(id)) };
+      d[key] = { bookId: id, entries: clone(list.entries), chapters: clone(list.chapters), series: list.series ?? null, types: clone(await repo.getCodexTypes(id)), labels: lighten(await repo.getLabels(id)), targets: clone(await repo.getLinkTargets(id)) };
     }
     d.book = clone(await repo.getBook(SO));
     d.planning = clone(await repo.listThreads(SO));
@@ -264,7 +266,7 @@ describe('labels', () => {
     const markup = html(h(m.LabelManager, { bookId: SO, data: d.so.labels, onClose: noop }));
     const checks = [...markup.matchAll(/data-contrast="(\w+)">([^<]*)</g)].map((x) => [x[1], decode(x[2])]);
     assert.equal(checks.length, 3);
-    assert.deepEqual(checks.map((c) => c[0]), ['ok', 'ok', 'low'], '#2E7D32, #B5446E ok; #3A5F7D is under 3:1');
+    assert.deepEqual(checks.map((c) => c[0]), ['ok', 'ok', 'low'], '#36903B, #C0517B ok; #3A5F7D is under 3:1');
     assert.match(checks[2][1], /needs 3:1\. Choose a lighter colour\./);
     assert.match(checks[0][1], /Fine\./);
     // the hex input is tied to its check
@@ -281,7 +283,7 @@ describe('labels', () => {
     assert.ok(Math.abs(white - expected) < 1e-9);
     assert.ok(m.labelContrast('#000000') < 1.2);
     assert.equal(m.labelContrast('red'), null);
-    assert.equal(m.contrastCheck('#B5446E').ok, true);
+    assert.equal(m.contrastCheck('#C0517B').ok, true);
     assert.equal(m.contrastCheck('#2A2A31').ok, false);
     assert.match(m.contrastCheck('nope').text, /#RRGGBB/);
   });
@@ -290,8 +292,8 @@ describe('labels', () => {
     const saved = [{ name: 'Backstory', color: '#3A5F7D' }];
     const { labelsProblem } = m;
     assert.equal(labelsProblem([{ name: 'Backstory', color: '#3A5F7D' }], saved), null);
-    assert.match(labelsProblem([{ name: ' ', color: '#B5446E' }], saved), /needs a name/);
-    assert.match(labelsProblem([{ name: 'A', color: '#B5446E' }, { name: 'a', color: '#C98BDB' }], saved), /listed twice/);
+    assert.match(labelsProblem([{ name: ' ', color: '#C0517B' }], saved), /needs a name/);
+    assert.match(labelsProblem([{ name: 'A', color: '#C0517B' }, { name: 'a', color: '#C98BDB' }], saved), /listed twice/);
     assert.match(labelsProblem([{ name: 'A', color: 'green' }], saved), /#RRGGBB/);
     assert.match(labelsProblem([{ name: 'Backstory', color: '#222233' }], saved), /too dark/);
     assert.match(labelsProblem([{ name: 'New', color: '#222233' }], saved), /too dark/);

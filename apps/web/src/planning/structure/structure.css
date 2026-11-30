@@ -1,0 +1,213 @@
+/* The Structure view (Narrative Planning Studio). Token-only: no colour values here. */
+.structure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+.st-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.st-title {
+  font-family: var(--font-heading);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-heading);
+  margin: 0;
+  color: var(--text);
+}
+.st-tabs ul,
+.st-acts ol,
+.st-chapter-row,
+.st-arcs,
+.st-lane,
+.st-people,
+.st-clues,
+.st-threads {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.st-tabs ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.st-tab {
+  display: inline-block;
+  padding: var(--s1) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  text-decoration: none;
+  font-size: var(--fs-13);
+}
+.st-tab:hover {
+  background: var(--surface-2);
+}
+.st-tab.sf-active {
+  color: var(--text);
+}
+.st-acts ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.st-acts li {
+  flex: 1 1 140px;
+}
+.st-act {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s2) var(--s5) var(--s2) var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%);
+  color: var(--text-2);
+  text-decoration: none;
+}
+.st-act.sf-active {
+  background: var(--active-bg);
+  border-color: var(--active-border);
+}
+.st-act-name {
+  font-family: var(--font-heading);
+  font-size: var(--fs-14);
+}
+.st-chapter-row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s2);
+  overflow-x: auto;
+  padding-bottom: var(--s2);
+}
+.st-chapter-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: 0 0 auto;
+}
+.st-chapter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  width: 200px;
+  height: 100%;
+  box-sizing: border-box;
+  color: var(--text);
+  text-decoration: none;
+}
+.st-chapter-on {
+  border-color: var(--accent);
+  background: var(--active-bg);
+}
+.st-chapter-title {
+  font-family: var(--font-heading);
+  font-size: var(--fs-15);
+}
+.st-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.st-arrow {
+  color: var(--muted);
+}
+.st-card {
+  min-width: 0;
+}
+.st-arc {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s1) 0;
+}
+.st-arc-who {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: 0 0 160px;
+  min-width: 0;
+}
+.st-track-scroll {
+  overflow-x: auto;
+  min-width: 0;
+}
+.st-track-line {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.st-track-dot {
+  fill: var(--accent);
+}
+.st-track-sel {
+  fill: var(--active-bg);
+}
+.st-lane {
+  display: flex;
+  gap: var(--s1);
+  overflow-x: auto;
+  margin-bottom: var(--s3);
+}
+.st-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 56px;
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--surface-2);
+  font-size: var(--fs-12);
+  color: var(--text-2);
+}
+.st-block-out {
+  color: var(--muted);
+}
+.st-block-on {
+  border-color: var(--accent);
+  background: var(--active-bg);
+  color: var(--text);
+}
+.st-event {
+  color: var(--accent);
+  font-size: var(--fs-12);
+}
+.st-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.st-insp-title {
+  font-family: var(--font-heading);
+  font-size: var(--fs-17);
+  margin: 0;
+}
+.st-insp-h {
+  font-size: var(--fs-13);
+  color: var(--muted);
+  margin: 0 0 var(--s1);
+}
+.st-people li,
+.st-clues li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+}
+.st-threads li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s1) 0;
+}
+@media (max-width: 640px) {
+  .st-arc {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .st-arc-who {
+    flex-basis: auto;
+  }
+}

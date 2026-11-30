@@ -497,7 +497,7 @@ describe('keyboard walks at tablet and phone widths (drawers included)', () => {
   const book = (openPanel, body = sceneEditor()) => shell(h(m.BookLayout, { book: d.book, activeId: d.scene.id, openPanel, inspector: sceneInspector() }, body));
   const flowBook = () => [
     // create a book
-    { name: /^New book/, view: () => shell(h(m.LibraryPage, { books: d.books, library: { root: 'C:\\Books' } }), { bookId: null }) },
+    { name: /^New\b/, view: () => shell(h(m.LibraryPage, { books: d.books, library: { root: 'C:\\Books' } }), { bookId: null }) },
     // write: open a scene from the chapters rail, which is a drawer on a phone
     { name: new RegExp(`^${d.scene.title}`), region: 'rail', view: (open) => book(open) },
     // add a scene, reorder (the row menu holds Move up / Move down; Alt+Arrow keys do the same), both in the rail

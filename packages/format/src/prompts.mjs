@@ -8,9 +8,13 @@ import { readdir } from 'node:fs/promises';
 
 export const PROMPT_SCHEMA = 'storyforge.prompt/v1';
 export const WORKFLOW_SCHEMA = 'storyforge.prompt-workflow/v1';
+export const ROLE_SCHEMA = 'storyforge.ai-role/v1';
+/** Role limits (V3-P5): list items are one-line strings. */
+export const ROLE_MAX_BODY = 8000;
+export const ROLE_MAX_ITEMS = 20;
 /** What a prompt can be given to read (each is shown in the context preview before anything is sent). */
 export const PROMPT_INPUTS = ['selection', 'scene', 'chapter', 'entries', 'threads', 'pov-entry', 'notes'];
-export const PROMPT_TASKS = ['chat', 'rewrite'];
+export const PROMPT_TASKS = ['chat', 'rewrite', 'review'];
 /** The `{{<input>.<field>}}` fields each list-like input offers. */
 const ENTRY_FIELDS = ['name', 'slug', 'type', 'role', 'status', 'body'];
 export const INPUT_FIELDS = {
@@ -51,7 +55,7 @@ const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
  * Parse and check one prompt or workflow file's text.
- * @param {string} text the file as read @param {string} stem the file name without `.md` @param {'prompt' | 'workflow'} kind
+ * @param {string} text the file as read @param {string} stem the file name without `.md` @param {'prompt' | 'workflow' | 'role'} kind
  * @returns {{ ok: boolean, item: any, problems: { code: string, location: string, message: string }[] }}
  */
 export function parsePromptFile(text, stem, kind) {
@@ -61,7 +65,7 @@ export function parsePromptFile(text, stem, kind) {
   const parsed = parseText(text);
   if (parsed.status === 'error') return { ok: false, item: null, problems: [{ code: parsed.error.code, location: '', message: parsed.error.message }] };
   const fm = parsed.fm ?? {};
-  const schema = kind === 'prompt' ? PROMPT_SCHEMA : WORKFLOW_SCHEMA;
+  const schema = kind === 'prompt' ? PROMPT_SCHEMA : kind === 'role' ? ROLE_SCHEMA : WORKFLOW_SCHEMA;
   if (fm.schema !== schema) bad('schema', `schema must be ${schema}`);
   if (!isValidId(fm.id, 'note')) bad('id', 'id must be note_ followed by a 26-character ULID');
   if (!isValidSlug(fm.slug)) bad('slug', 'slug must be a valid slug (a-z, 0-9, single hyphens)');
@@ -72,13 +76,34 @@ export function parsePromptFile(text, stem, kind) {
     let inputs = [];
     if (!Array.isArray(fm.inputs) || fm.inputs.some((i) => !PROMPT_INPUTS.includes(i))) bad('inputs', `inputs must be a list of: ${PROMPT_INPUTS.join(', ')}`);
     else inputs = fm.inputs;
-    if (!PROMPT_TASKS.includes(fm.task)) bad('task', 'task must be chat or rewrite');
+    if (!PROMPT_TASKS.includes(fm.task)) bad('task', 'task must be chat, rewrite or review');
     if (fm.task === 'rewrite' && !inputs.includes('selection')) bad('inputs', 'a rewrite prompt needs the selection input');
     if (parsed.body.trim() === '') bad('body', 'the prompt text is empty');
     for (const p of placeholdersOf(parsed.body, parsed.bodyStartLine)) {
       if (!placeholderKnown(p, inputs)) bad('body', `unknown placeholder ${p.raw} on line ${p.line}`);
     }
-    Object.assign(item, { inputs, task: fm.task === 'rewrite' ? 'rewrite' : 'chat' });
+    let role = null;
+    if (fm.role !== undefined && fm.role !== null) {
+      if (!isValidSlug(fm.role)) bad('role', 'role must be the slug of a role in _prompts/roles/');
+      else role = fm.role;
+    }
+    Object.assign(item, { inputs, task: fm.task === 'rewrite' || fm.task === 'review' ? fm.task : 'chat', role });
+  } else if (kind === 'role') {
+    /** @param {string} key @returns {string[]} */
+    const lines = (key) => {
+      const v = fm[key];
+      if (v === undefined || v === null) return [];
+      if (!Array.isArray(v) || v.length > ROLE_MAX_ITEMS || v.some((x) => typeof x !== 'string' || x.trim() === '' || /[\r\n]/.test(x))) {
+        bad(key, `${key} must be a list of up to ${ROLE_MAX_ITEMS} non-empty one-line strings`);
+        return [];
+      }
+      return v;
+    };
+    const constraints = lines('constraints');
+    const review_criteria = lines('review_criteria');
+    if (parsed.body.trim() === '') bad('body', 'the role text is empty');
+    else if (parsed.body.trimEnd().length > ROLE_MAX_BODY) bad('body', `the role text is longer than ${ROLE_MAX_BODY} characters`);
+    Object.assign(item, { constraints, review_criteria });
   } else {
     if (!Array.isArray(fm.steps) || fm.steps.length === 0 || fm.steps.some((s) => typeof s !== 'string')) bad('steps', 'steps must be a non-empty list of prompt slugs');
     Object.assign(item, { steps: Array.isArray(fm.steps) ? fm.steps.filter((s) => typeof s === 'string') : [] });
@@ -94,10 +119,10 @@ async function mdFiles(dir) {
 }
 
 /**
- * Read `<library>/_prompts/`: the prompt components and the workflows, each with its problems (never an exception).
+ * Read `<library>/_prompts/`: the prompt components, the workflows and the roles (`roles/`), each with its problems (never an exception).
  * `diagnostics` are shaped like the validator's: { code, file, location, message } with `file` library-relative.
  * @param {string} libraryRoot absolute
- * @returns {Promise<{ prompts: any[], workflows: any[], diagnostics: { code: string, file: string, location: string, message: string }[] }>}
+ * @returns {Promise<{ prompts: any[], workflows: any[], roles: any[], diagnostics: { code: string, file: string, location: string, message: string }[] }>}
  */
 export async function loadPrompts(libraryRoot) {
   const dir = path.join(libraryRoot, '_prompts');
@@ -105,6 +130,7 @@ export async function loadPrompts(libraryRoot) {
   const diagnostics = [];
   const prompts = [];
   const workflows = [];
+  const roles = [];
   const seen = { slug: new Map(), id: new Map() };
   const take = (item, rel, kind) => {
     for (const k of ['slug', 'id']) {
@@ -113,14 +139,14 @@ export async function loadPrompts(libraryRoot) {
       else if (item[k]) seen[k].set(key, rel);
     }
   };
-  for (const [sub, kind, list] of [['', 'prompt', prompts], ['workflows', 'workflow', workflows]]) {
+  for (const [sub, kind, list] of [['', 'prompt', prompts], ['workflows', 'workflow', workflows], ['roles', 'role', roles]]) {
     const folder = sub ? path.join(dir, sub) : dir;
     for (const name of await mdFiles(folder)) {
       const rel = sub ? `_prompts/${sub}/${name}` : `_prompts/${name}`;
       const stem = name.slice(0, -3);
       const abs = path.join(folder, name);
       if (!(await isFile(abs))) continue;
-      const r = parsePromptFile(await readText(abs), stem, /** @type {'prompt' | 'workflow'} */ (kind));
+      const r = parsePromptFile(await readText(abs), stem, /** @type {'prompt' | 'workflow' | 'role'} */ (kind));
       for (const p of r.problems) diagnostics.push({ code: p.code, file: rel, location: p.location, message: p.message });
       if (r.item) {
         take(r.item, rel, kind);
@@ -138,7 +164,7 @@ export async function loadPrompts(libraryRoot) {
       }
     });
   }
-  return { prompts, workflows, diagnostics };
+  return { prompts, workflows, roles, diagnostics };
 }
 
 /**

@@ -1,10 +1,14 @@
 // The AI workshop chat panel (right side). Preview shows the exact request; Send sends exactly that; the reply is shown as Markdown through the same safe
 // renderer as notes and is never written to the book.
 import { useState } from 'react';
+import { useApi } from '../api.js';
 import { NoteProse } from '../notes/NoteProse.jsx';
 import { FilePicker } from './FilePicker.jsx';
 import { hostOf } from './model.js';
+import { refStrings, roleOptions } from './p5-model.js';
+import { ContextChips, FindingsList, RolePicker, RunsTable, TaskSelect } from './p5-parts.jsx';
 import { CloudConfirm, ContextPreview, LocalityBadge, StreamingReply, TokensLine } from './parts.jsx';
+import { aiUrl } from './requests.js';
 import { useExchange } from './useExchange.js';
 
 /**
@@ -16,6 +20,18 @@ export function AiPanel({ book, active, records, scene, onClose, embedded = fals
   const [files, setFiles] = useState(/** @type {{ path: string, title: string }[]} */ (scene ? [{ path: scene.path, title: scene.title }] : []));
   const [instruction, setInstruction] = useState('');
   const [includeContext, setIncludeContext] = useState(false);
+  const [task, setTask] = useState('chat');
+  const [role, setRole] = useState('');
+  const [chips, setChips] = useState(/** @type {import('./p5-model.js').Chip[]} */ ([]));
+  const [runsKey, setRunsKey] = useState(0);
+  // AiPanel is only drawn with an active provider; the two reads below are the panel's own and never happen without one
+  const { data: library } = useApi(active ? '/api/prompts' : null);
+  const roles = roleOptions(library);
+  const { data: runsData, error: runsError } = useApi(active ? aiUrl.runs(book.id) : null, String(runsKey));
+  const afterSend = async (p) => {
+    await p;
+    setRunsKey((n) => n + 1);
+  };
 
   // the open scene is preselected (and follows the author to another scene): state is adjusted while rendering, when the scene changes
   const sceneKey = `${scene?.id ?? ''}|${scene?.path ?? ''}`;
@@ -51,7 +67,7 @@ export function AiPanel({ book, active, records, scene, onClose, embedded = fals
       <section aria-label="Context files">
         <h3>Context</h3>
         {files.length === 0 ? (
-          <p className="muted">No files. The model will see only your instruction.</p>
+          <p className="muted">{chips.length === 0 ? 'No files. The model will see only your instruction.' : 'No files picked. The story objects below are added.'}</p>
         ) : (
           <ul className="ai-chosen">
             {files.map((f) => (
@@ -65,7 +81,11 @@ export function AiPanel({ book, active, records, scene, onClose, embedded = fals
           </ul>
         )}
         <FilePicker book={book} chosen={files.map((f) => f.path)} onAdd={(f) => edit(() => setFiles((all) => [...all, f]))} />
+        <ContextChips bookId={book.id} chips={chips} onChange={(next) => edit(() => setChips(next))} />
       </section>
+
+      <TaskSelect id="ai-task" value={task} onChange={(v) => edit(() => setTask(v))} />
+      <RolePicker id="ai-role" roles={roles} value={role} onChange={(v) => edit(() => setRole(v))} />
 
       <div className="ai-field">
         <label className="ai-label" htmlFor="ai-instruction">
@@ -75,10 +95,10 @@ export function AiPanel({ book, active, records, scene, onClose, embedded = fals
       </div>
 
       <div className="ai-actions">
-        <button type="button" className="btn" disabled={!canPreview} onClick={() => ex.preview({ task: 'chat', files: files.map((f) => f.path), instruction })}>
+        <button type="button" className="btn" disabled={!canPreview} onClick={() => ex.preview({ task, files: files.map((f) => f.path), ...(chips.length > 0 ? { refs: refStrings(chips) } : {}), ...(role ? { role } : {}), instruction })}>
           Preview context
         </button>
-        <button type="button" className="btn btn-primary" disabled={!ex.pkg || ex.busy} onClick={() => ex.send({ includeContext })}>
+        <button type="button" className="btn btn-primary" disabled={!ex.pkg || ex.busy} onClick={() => afterSend(ex.send({ includeContext }))}>
           Send
         </button>
       </div>
@@ -88,23 +108,29 @@ export function AiPanel({ book, active, records, scene, onClose, embedded = fals
         </label>
       )}
       {ex.busy && !ex.streaming && <p role="status">Working…</p>}
-      {ex.streaming && <StreamingReply text={ex.streamText} onCancel={ex.cancel} />}
       {ex.error && (
         <p role="alert" className="form-error">
           {ex.error}
         </p>
       )}
       {ex.pkg && <ContextPreview pkg={ex.pkg} />}
-      {ex.result && (
-        <section className="ai-reply" aria-label="Reply">
-          <h3>Reply</h3>
-          <NoteProse source={ex.result.reply} notePath="" bookId={book.id} />
-          <TokensLine tokens={ex.result.tokens} />
-          {ex.result.record && <p className="muted">Saved as {ex.result.record.path}</p>}
-        </section>
-      )}
+      <div className="ai-live" aria-live="polite" aria-busy={ex.busy ? 'true' : 'false'}>
+        {ex.streaming && <StreamingReply text={ex.streamText} onCancel={() => afterSend(ex.cancel())} />}
+        {ex.result && (
+          <section className="ai-reply" aria-label="Reply">
+            <h3>{ex.result.findings ? 'Review' : 'Reply'}</h3>
+            {ex.result.findings ? <FindingsList bookId={book.id} result={ex.result} refs={ex.pkg?.refs ?? []} /> : <NoteProse source={ex.result.reply} notePath="" bookId={book.id} />}
+            <TokensLine tokens={ex.result.tokens} />
+            {ex.result.record && <p className="muted">Saved as {ex.result.record.path}</p>}
+          </section>
+        )}
+      </div>
+      <details className="ai-runs-box">
+        <summary>Recent runs</summary>
+        {runsError ? <p role="alert" className="form-error">The list of recent runs could not be read. Asking the AI still works.</p> : <RunsTable runs={runsData?.runs ?? []} />}
+      </details>
       {ex.pendingCloud && ex.pkg && (
-        <CloudConfirm bookId={book.id} host={host} tokens={ex.pkg.tokens.estimate} onConfirm={() => ex.confirmCloud({ includeContext })} onCancel={ex.cancelCloud} />
+        <CloudConfirm bookId={book.id} host={host} tokens={ex.pkg.tokens.estimate} onConfirm={() => afterSend(ex.confirmCloud({ includeContext }))} onCancel={ex.cancelCloud} />
       )}
     </aside>
   );

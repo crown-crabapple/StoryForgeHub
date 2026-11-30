@@ -254,7 +254,7 @@
   cursor: default;
   font-size: 13px;
   line-height: 1.45;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow-1);
 }
 .cv-node:focus-visible {
   outline: var(--focus);
@@ -538,7 +538,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+  box-shadow: var(--shadow-2);
 }
 .cv-toolbar {
   bottom: var(--s4);

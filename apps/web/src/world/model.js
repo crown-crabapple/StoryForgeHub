@@ -98,7 +98,7 @@ export const fieldLines = (fields) => fields.map((f) => (typeof f === 'string' ?
 // ---------------------------------------------------------------- labels
 
 /** The dark surface the label colours sit on (--surface of the M06 tokens, #16161A) and the others the app draws on. A test keeps these equal to tokens.css. */
-export const SURFACES = { '--bg': '#0E0E10', '--surface': '#16161A', '--surface-2': '#1C1C21' };
+export const SURFACES = { '--bg': '#120F0B', '--surface': '#1A1510', '--surface-2': '#241C15' };
 /** WCAG 1.4.11: a coloured mark that carries meaning needs 3:1 against what is behind it. */
 export const LABEL_MIN_CONTRAST = 3;
 

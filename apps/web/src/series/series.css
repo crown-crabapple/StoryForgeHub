@@ -1,0 +1,97 @@
+/* v3 Phase 6: the Series studio and the "Used across the series" section (tokens only). */
+.series-studio {
+  max-width: 1200px;
+  overflow-wrap: anywhere;
+}
+.ss-block {
+  margin: 0 0 var(--s5);
+  padding: var(--s4);
+  background: var(--surface);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-card);
+}
+.ss-block h2 {
+  margin: 0 0 var(--s3);
+  font-size: var(--fs-15);
+  color: var(--text-2);
+}
+.ss-books,
+.ss-snapshots,
+.ss-list,
+.ss-drift-list {
+  margin: 0 0 var(--s3);
+  padding-left: var(--s4);
+}
+/* the series number is written out (numbers can skip), so the list draws none of its own */
+.ss-books {
+  padding-left: 0;
+  list-style: none;
+}
+.ss-book h3 {
+  margin: 0;
+  font-size: var(--fs-15);
+}
+.ss-characters ul {
+  margin: 2px 0 var(--s3);
+}
+.ss-timeline {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(200px, 1fr);
+  gap: var(--s4);
+  overflow-x: auto;
+}
+.ss-column {
+  min-width: 0;
+}
+.ss-column h3 {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-13);
+  color: var(--text-3);
+}
+.ss-column ol {
+  margin: 0;
+  padding-left: var(--s4);
+}
+.ss-snapshot {
+  margin: var(--s3) 0;
+  padding-top: var(--s3);
+  border-top: var(--bw) solid var(--border);
+}
+.ss-note {
+  white-space: pre-wrap;
+}
+.ss-drift {
+  margin: 0 0 var(--s2);
+}
+.ss-drift-state {
+  color: var(--text-3);
+}
+.ss-diff {
+  white-space: pre-wrap;
+  margin: var(--s2) 0;
+}
+.ss-diff del {
+  text-decoration: line-through;
+}
+.ss-diff ins {
+  text-decoration: underline;
+}
+.ss-form {
+  margin-top: var(--s3);
+}
+.series-dialog {
+  max-width: 560px;
+}
+.ss-usage-list {
+  list-style: none;
+  margin: 0 0 var(--s3);
+  padding: 0;
+}
+.ss-usage-list > li {
+  margin: 0 0 var(--s2);
+}
+.ss-usage-scenes {
+  margin: 2px 0 0;
+  padding-left: var(--s4);
+}

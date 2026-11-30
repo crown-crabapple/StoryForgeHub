@@ -11,6 +11,7 @@ import { makeNamespace, resolveLinks } from './links.mjs';
 import { checkTemplates, labelNames, loadShared } from './world.mjs';
 import { checkPrompts } from './prompts.mjs';
 import { checkPlugins } from './plugins.mjs';
+import { checkExtensions } from './extensions.mjs';
 
 /**
  * Validate a book root, series root or library root. Read-only; never follows `.storyforge/`.
@@ -147,6 +148,7 @@ export async function validate(rootDir) {
   if (!isBookRoot && !isSeriesRoot) await checkTemplates(root, add);
   if (!isBookRoot && !isSeriesRoot) await checkPrompts(root, add); // M07-J04
   if (!isBookRoot && !isSeriesRoot) await checkPlugins(root, add); // M08-J02
+  if (!isBookRoot && !isSeriesRoot) await checkExtensions(root, add); // V3-P7
   if (libraryDoc) checkPenNames(libraryDoc, bookEntries, add);
 
   books.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -199,7 +201,7 @@ export { discover } from './library.mjs';
 export { isFile, walkMarkdown, walkSharedMarkdown } from './fs.mjs';
 export { proseLines, REFERENCES, NAMED, WIKI_RE, CITE_RE, MDLINK_RE } from './links.mjs';
 export { ID_PREFIX_RE } from './ids.mjs';
-export { escapesRoot } from './schema.mjs';
+export { escapesRoot, isValidIsbn, EDITION_MAX } from './schema.mjs';
 // Building blocks for the continuity engine (@storyforge/continuity). Re-exports only.
 export { readText } from './fs.mjs';
 export { parseText } from './frontmatter.mjs';
@@ -211,11 +213,16 @@ export * from './preferences.mjs';
 // M13-J01: findings, validation results, capability states, prose projection and offset mapping. Pure; copied verbatim into the web app.
 export * from './findings.mjs';
 export * from './prose-map.mjs';
-export { PROMPT_INPUTS, PROMPT_TASKS, INPUT_FIELDS, PROMPT_SCHEMA, WORKFLOW_SCHEMA, placeholdersOf, parsePromptFile, loadPrompts, renderPrompt } from './prompts.mjs';
+export { PROMPT_INPUTS, PROMPT_TASKS, INPUT_FIELDS, PROMPT_SCHEMA, WORKFLOW_SCHEMA, ROLE_SCHEMA, ROLE_MAX_BODY, ROLE_MAX_ITEMS, placeholdersOf, parsePromptFile, loadPrompts, renderPrompt } from './prompts.mjs';
 
 // M08-J02: plugin manifests (_plugins/<id>/plugin.md). Additive within v1.
 export { PLUGIN_SCHEMA, PLUGIN_PERMISSIONS, PLUGIN_API_MAJOR, parsePluginManifest, loadPlugins } from './plugins.mjs';
 
+// V3-P7: declarative extension manifests (_extensions/<slug>/extension.md). Additive within v1.
+export { EXTENSION_SCHEMA, EXTENSION_API_MAJOR, EXTENSION_MODE_ICONS, BUILTIN_VIEW_KEYS, parseExtensionManifest, loadExtensions } from './extensions.mjs';
+
 // M09-J01: canvases (JSON Canvas files under planning/canvases/). Additive within v1: validate() does not read them.
 export { CANVAS_SCHEMA, CANVAS_DIR, CANVAS_EXT, CANVAS_NODE_TYPES, CANVAS_KINDS, CANVAS_SIDES, CANVAS_ENDS, CANVAS_LIMITS, isCanvasFilePath, parseCanvas, serializeCanvas, emptyCanvas, canvasTitle } from './canvas.mjs';
+// V3-P6: canon snapshots (<series>/canon/<slug>.md). Additive within v1: validate() does not read them (they sit outside codex/ and archive/).
+export { CANON_SCHEMA, CANON_DIR, CANON_OBJECTS_DIR, canonObjectPath, isCanonSlug, parseCanonSnapshot, serializeCanonSnapshot } from './canon.mjs';
 export { RICH_SCHEMA_VERSION, RichSerializeError, markdownToDoc, docToMarkdown, normalizeDoc, parseInline as parseRichInline } from './rich.mjs';

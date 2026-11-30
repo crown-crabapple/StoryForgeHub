@@ -7,6 +7,7 @@ import { useSession } from '../shared/session.jsx';
 import { useModule } from '../prefs/PrefsContext.jsx';
 import { Dialog } from '../shell/Dialog.jsx';
 import { Link, useNavigate } from '../router.jsx';
+import { ShellExplorer, useInStudio } from '../platform/regions.jsx';
 import { SeriesDrawer } from './plan/SeriesDrawer.jsx';
 import { seriesPlanUrl } from '../planner/series.js';
 import { useWrites } from '../shell/writes.jsx';
@@ -47,6 +48,7 @@ export function CanvasView({ bookId, search = '' }) {
   const slug = chooseCanvas(canvases, wanted, loadLastCanvas(bookId));
   const [creating, setCreating] = useState(false);
   const [problem, setProblem] = useState(null);
+  const inStudio = useInStudio();
   useEffect(() => {
     if (slug) saveLastCanvas(bookId, slug);
   }, [bookId, slug]);
@@ -118,7 +120,7 @@ export function CanvasView({ bookId, search = '' }) {
     );
   }
   return (
-    <main id="main" tabIndex={-1} className="cv-page">
+    <main id="main" tabIndex={-1} className={inStudio ? 'cv-page is-studio' : 'cv-page'}>
       <CanvasPage
         bookId={bookId}
         list={list}
@@ -169,6 +171,7 @@ export function CanvasPage({ bookId, list, slug, search = '', onBuildPlan = null
   const series = useApi(plannerOn ? seriesPlanUrl(bookId) : null, '');
   const inSeries = Boolean(series.data?.series);
   const readOnlySession = abilities(useSession()).readOnly;
+  const inStudio = useInStudio();
 
   // a deep link (?select=<id>, or an older ?view=...&clue=<slug> form): pick that card once the plan (and the canvas) are loaded
   const target = useMemo(() => legacyPlanTarget(search), [search]);
@@ -200,57 +203,70 @@ export function CanvasPage({ bookId, list, slug, search = '', onBuildPlan = null
     if (findingOnCanvas(finding, onCanvas)) setFocus((f) => ({ refIds: findingRefIds(finding), seq: (f?.seq ?? 0) + 1 }));
   };
   const setRefIds = useCallback((next) => setOnCanvas((prev) => (prev && next && prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next)), []);
-  return (
-    <div className="cv-layout">
-      <aside className="cv-list" aria-label="Canvases">
-        <div className="cv-list-head">
-          <h1>Plan</h1>
-          <button type="button" className="btn btn-primary" onClick={onNew}>
-            New canvas
-          </button>
-        </div>
-        {list.canvases.length === 0 ? (
-          <p className="muted">No canvases yet. The Plan page is a canvas: a board for your plan, mood images, colour palettes, notes and cards for your characters and scenes. It is saved as a file in planning/canvases/.</p>
-        ) : (
+  const listBody = (
+    <>
+      <div className="cv-list-head">
+        {/* in the studio this list sits in the shell explorer, outside main: the page's h1 stays in main (below) */}
+        {inStudio ? <h2>Canvases</h2> : <h1>Plan</h1>}
+        <button type="button" className="btn btn-primary" onClick={onNew}>
+          New canvas
+        </button>
+      </div>
+      {list.canvases.length === 0 ? (
+        <p className="muted">No canvases yet. The Plan page is a canvas: a board for your plan, mood images, colour palettes, notes and cards for your characters and scenes. It is saved as a file in planning/canvases/.</p>
+      ) : (
+        <ul>
+          {list.canvases.map((c) => (
+            <li key={c.slug}>
+              <Link to={canvasHref(bookId, c.slug)} aria-current={c.slug === slug ? 'page' : undefined} className="cv-list-item">
+                <span>{c.title}</span>
+                <span className="muted">{c.problem ? 'cannot be read' : `${c.nodes} ${c.nodes === 1 ? 'card' : 'cards'}`}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list.archived.length > 0 && (
+        <details className="cv-archived">
+          <summary>Archived ({list.archived.length})</summary>
           <ul>
-            {list.canvases.map((c) => (
+            {list.archived.map((c) => (
               <li key={c.slug}>
-                <Link to={canvasHref(bookId, c.slug)} aria-current={c.slug === slug ? 'page' : undefined} className="cv-list-item">
-                  <span>{c.title}</span>
-                  <span className="muted">{c.problem ? 'cannot be read' : `${c.nodes} ${c.nodes === 1 ? 'card' : 'cards'}`}</span>
-                </Link>
+                <span>{c.title}</span>
+                <button type="button" className="btn" onClick={() => onRestore(c)}>
+                  Restore
+                </button>
               </li>
             ))}
           </ul>
-        )}
-        {list.archived.length > 0 && (
-          <details className="cv-archived">
-            <summary>Archived ({list.archived.length})</summary>
-            <ul>
-              {list.archived.map((c) => (
-                <li key={c.slug}>
-                  <span>{c.title}</span>
-                  <button type="button" className="btn" onClick={() => onRestore(c)}>
-                    Restore
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {plannerOn && (
-          <PlanRail plan={plan} layers={layers} onLayers={changeLayers} structureId={structureId} onStructure={setStructureId} branch={branch} onBranch={setBranch} onFinding={pickFinding} onCanvas={open ? onCanvas : null} inSeries={inSeries} onSeries={() => setSeriesOpen(true)} />
-        )}
-        {problem && (
-          <div className="error cv-problem" role="alert">
-            <p>{problem}</p>
-            <button type="button" className="btn" onClick={onDismiss}>
-              Dismiss
-            </button>
-          </div>
-        )}
-      </aside>
+        </details>
+      )}
+      {plannerOn && (
+        <PlanRail plan={plan} layers={layers} onLayers={changeLayers} structureId={structureId} onStructure={setStructureId} branch={branch} onBranch={setBranch} onFinding={pickFinding} onCanvas={open ? onCanvas : null} inSeries={inSeries} onSeries={() => setSeriesOpen(true)} />
+      )}
+      {problem && (
+        <div className="error cv-problem" role="alert">
+          <p>{problem}</p>
+          <button type="button" className="btn" onClick={onDismiss}>
+            Dismiss
+          </button>
+        </div>
+      )}
+    </>
+  );
+  return (
+    <div className="cv-layout">
+      {inStudio ? (
+        <ShellExplorer label="Canvases">
+          <div className="cv-list">{listBody}</div>
+        </ShellExplorer>
+      ) : (
+        <aside className="cv-list" aria-label="Canvases">
+          {listBody}
+        </aside>
+      )}
       <section className="cv-main" aria-label={open ? `Canvas ${open.title}` : 'Canvas'}>
+        {inStudio && <h1 className="sr-only">Plan</h1>}
         {open ? (
           <OpenCanvas key={open.slug} bookId={bookId} summary={open} onArchive={() => onArchive(open)} onSaved={onSaved} initial={initial} plan={plannerOn ? plan : null} focusRefs={focus} onRefIds={setRefIds} layers={plannerOn ? layers : null} branch={plannerOn ? branch : null} structureId={structureId} />
         ) : (

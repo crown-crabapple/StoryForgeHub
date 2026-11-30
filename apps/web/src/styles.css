@@ -515,7 +515,7 @@ mark {
   margin: 0 auto;
   --paper-pad: clamp(16px, 5vw, 72px);
   padding: clamp(24px, 6vw, 64px) var(--paper-pad) clamp(24px, 6vw, 64px);
-  background: var(--surface);
+  background: var(--paper-bg);
   border: 1px solid var(--divider);
   border-radius: 4px 4px 0 0;
   font-family: var(--font-prose);
@@ -523,8 +523,36 @@ mark {
   line-height: var(--lh-prose);
   letter-spacing: var(--ls-prose, 0em);
 }
+/* The manuscript sits on cream paper in every theme. Inside the page the chrome tokens point at their paper equivalents, so prose, comments, inline marks (wiki links,
+   mentions, finding underlines), the focus ring and the selection all read on the paper. Focus mode drops the sheet, so there the page keeps the chrome tokens. */
+.paper:not(.editor-column[data-focus='on'] .paper) {
+  --bg: var(--paper-bg);
+  --surface: var(--paper-bg);
+  --surface-2: color-mix(in srgb, var(--paper-text) 7%, var(--paper-bg));
+  --divider: color-mix(in srgb, var(--paper-text) 16%, var(--paper-bg));
+  --border: color-mix(in srgb, var(--paper-text) 24%, var(--paper-bg));
+  --border-strong: var(--paper-muted);
+  --text: var(--paper-text);
+  --text-2: var(--paper-text);
+  --text-3: var(--paper-muted);
+  --muted: var(--paper-muted);
+  --accent: var(--paper-focus);
+  --accent-ink: var(--paper-bg);
+  --accent-soft: var(--paper-selection);
+  --danger: var(--paper-danger);
+  --warning: var(--paper-warning);
+  --ok: var(--paper-ok);
+  --focus-ring: var(--paper-focus);
+  --focus: 2px solid var(--paper-focus);
+  color: var(--text);
+}
+.paper ::selection {
+  background: var(--paper-selection);
+  color: var(--paper-text);
+}
 .paper h1 {
   margin: 0 0 var(--s2);
+  font-family: var(--font-prose); /* the page title is manuscript text: it follows the reader's prose font, not the chrome heading font */
   color: var(--text); /* was #fff: follows the theme (M07-J04 light and high-contrast) */
   font-size: var(--fs-h2);
   line-height: 1.25;
@@ -721,7 +749,7 @@ mark {
   align-items: center;
   justify-content: center;
   padding: var(--s4);
-  background: rgb(0 0 0 / 0.6);
+  background: var(--scrim);
 }
 .dialog {
   width: min(640px, 100%);
@@ -1245,7 +1273,7 @@ mark {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 2px solid var(--text-3);
+  border: 2px solid var(--border-strong);
   background: transparent;
   box-sizing: border-box;
 }
@@ -1314,7 +1342,7 @@ mark {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-control);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  box-shadow: var(--shadow-3);
 }
 .row-submenu {
   margin: 0;
@@ -1550,7 +1578,7 @@ mark {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--r-card);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  box-shadow: var(--shadow-3);
   transform: translateX(-50%);
 }
 /* all toasts go into one live region (shell/ToastStack.jsx), so they stack instead of overlapping */
@@ -2578,7 +2606,7 @@ mark {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--border);
+  background: var(--surface-2);
   color: var(--accent);
   border-radius: 50%;
   font-family: var(--font-prose);
@@ -3509,7 +3537,7 @@ div.md > * + .md-heading {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--r-control);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  box-shadow: var(--shadow-3);
 }
 .matrix-menu button {
   display: block;
@@ -4096,6 +4124,25 @@ label.form-check {
   color: var(--text-3);
   text-decoration: line-through;
 }
+
+/* v3 Phase 5: model facts, story-object chips, findings, recent runs */
+.ai-facts { margin: var(--s1) 0; font-size: var(--fs-13); color: var(--muted); }
+.ai-objects { margin: var(--s2) 0; }
+.ai-objects .ai-chosen { display: flex; flex-wrap: wrap; gap: var(--s1); margin-top: var(--s1); }
+.ai-objects .ai-chosen li { display: inline-flex; align-items: center; gap: var(--s1); margin: 0; padding: 2px var(--s2); border: 1px solid var(--divider); border-radius: 999px; font-size: var(--fs-13); }
+.ai-finding-list { margin: 0; padding: 0; list-style: none; }
+.ai-finding { margin: 0 0 var(--s2); padding: var(--s2) var(--s3); border-left: 3px solid var(--divider); }
+.ai-finding[data-confidence='high'] { border-left-color: var(--accent); }
+.ai-finding[data-confidence='low'] { border-left-color: var(--warning); }
+.ai-finding p { margin: 0 0 var(--s1); }
+.ai-evidence { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: 0 0 var(--s1); padding: 0; list-style: none; font-size: var(--fs-13); }
+.ai-unparsed { margin-top: var(--s2); white-space: pre-wrap; }
+.ai-runs-box { margin-top: var(--s3); }
+.ai-over-window { margin: var(--s1) 0; }
+.ai-objects .ai-chip-remove { min-height: 0; padding: 0 6px; border: 0; background: none; line-height: 1.4; }
+.ai-runs-box table { font-size: var(--fs-12, 12px); }
+.ai-runs-box th, .ai-runs-box td { overflow-wrap: normal; word-break: normal; hyphens: none; }
+.ai-runs-box { overflow-x: auto; }
 .ai-message-text,
 .ai-selection,
 .ai-stream-text,
@@ -4111,11 +4158,11 @@ label.form-check {
   white-space: pre-wrap;
 }
 .ai-diff-body del {
-  background: rgb(220 70 70 / 0.22);
+  background: var(--danger-soft);
   text-decoration: line-through;
 }
 .ai-diff-body ins {
-  background: rgb(70 170 90 / 0.25);
+  background: var(--ok-soft);
   text-decoration: underline;
 }
 .ai-diff-legend {
@@ -4634,11 +4681,11 @@ label.form-check {
   white-space: pre-wrap;
 }
 .sg-text del {
-  background: rgb(220 70 70 / 0.22);
+  background: var(--danger-soft);
   text-decoration: line-through;
 }
 .sg-text ins {
-  background: rgb(70 170 90 / 0.25);
+  background: var(--ok-soft);
   text-decoration: underline;
 }
 .sg-target-title {
@@ -4709,7 +4756,7 @@ label.form-check {
   font-size: var(--fs-13);
 }
 .rc-badge-ok {
-  border-color: var(--success, var(--border));
+  border-color: var(--ok);
 }
 .rc-badge-info {
   border-color: var(--warning);
@@ -4949,7 +4996,7 @@ label.form-check {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--label, var(--muted));
+  background: var(--muted);
 }
 .field-warning {
   margin: var(--s1) 0 0;

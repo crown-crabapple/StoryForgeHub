@@ -32,9 +32,10 @@ after(async () => {
 const tokenOf = (link) => link.split('#token=')[1];
 const snap = (root) => snapshot(root, { skipStoryforge: true });
 
-/** A shared-mode server over tidewater with an owner. `t.join(name, { role, books })` adds a member through an invite and returns { cookie, user }. */
-async function boot() {
+/** A shared-mode server over tidewater with an owner. `t.join(name, { role, books })` adds a member through an invite and returns { cookie, user }. `prep(root)` may change the temp copy of the fixture before the server starts. */
+async function boot(prep) {
   const root = await copyFixture('valid/tidewater');
+  if (prep) await prep(root);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sf-shared-data-'));
   const data = await openSharedData(dir);
   const settings = await openSettings(dir);
@@ -524,6 +525,48 @@ test('series: the same actions by a member with every book work', async () => {
   const moved = await t.call('POST', `/api/books/${SO}/entries/${MAREN}/move-to-series`, { cookie: t.c.everything, body: {} });
   assert.equal(moved.status, 200, moved.text);
   assert.match(await read(t.root, 'tidewater/codex/characters/maren-hollis.md'), new RegExp(`^id: ${MAREN}$`, 'm'));
+});
+
+test('graph: a limited member book links [[low-tide:port-aldine]] to a book they cannot open: the external node has no name and no path; the owner still sees the title', async () => {
+  const t = await boot(async (root) => {
+    await fs.appendFile(path.join(root, ...SO_SCENE_FILE.split('/')), '\nShe would see [[low-tide:port-aldine]] again.\n');
+  });
+  await t.join('maren');
+  assert.equal((await t.setBooks('maren', { [SO]: 'editor' })).status, 200);
+  const PORT_LT = 'entry_01W1000000000000000000000C'; // Low Tide's own Port Aldine
+  const THREAD_LT = 'thread_01W1000000000000000000000D'; // linked by the fixture's own scene text ([[low-tide:the-lost-ledger]])
+  const external = (r) => r.json.nodes.filter((n) => n.external === true);
+
+  const owner = await get(t, 'owner', `/api/books/${SO}/graph`);
+  assert.equal(owner.status, 200, owner.text);
+  const ownerPort = external(owner).find((n) => n.id === PORT_LT);
+  assert.equal(ownerPort.name, 'Port Aldine (as it is in this book)', 'the owner sees the title');
+  assert.equal(ownerPort.path, 'tidewater/low-tide/codex/locations/port-aldine.md');
+  assert.equal(external(owner).find((n) => n.id === THREAD_LT).name, 'The lost ledger');
+
+  const r = await get(t, 'maren', `/api/books/${SO}/graph`);
+  assert.equal(r.status, 200, r.text);
+  const hidden = external(r);
+  assert.deepEqual(hidden.map((n) => n.id).sort(), [PORT_LT, THREAD_LT].sort());
+  for (const n of hidden) {
+    assert.equal(n.name, null, n.id);
+    assert.equal(n.path, '', n.id);
+    assert.equal(n.book_id, LT);
+    assert.equal(n.external, true);
+  }
+  assert.equal(hidden.find((n) => n.id === PORT_LT).kind, 'entry', 'id and kind stay');
+  assert.equal(hidden.find((n) => n.id === THREAD_LT).kind, 'thread');
+  assert.equal(r.text.includes('Port Aldine (as it is'), false);
+  assert.equal(r.text.includes('The lost ledger'), false);
+  assert.equal(r.text.includes('low-tide/'), false, 'no path into the other book');
+  assert.equal(r.json.edges.some((e) => e.to === PORT_LT), true, 'the edge itself is still there');
+  // series nodes are shared by every book of the series: unchanged
+  assert.equal(r.json.nodes.find((n) => n.id === ILSE).name, 'Ilse Hollis');
+  assert.equal(r.json.nodes.find((n) => n.id === ILSE).path, 'tidewater/codex/characters/ilse-hollis.md');
+  // a member who has Low Tide too sees the titles
+  assert.equal((await t.setBooks('maren', { [SO]: 'editor', [LT]: 'viewer' })).status, 200);
+  const both = await get(t, 'maren', `/api/books/${SO}/graph`);
+  assert.equal(external(both).find((n) => n.id === PORT_LT).name, 'Port Aldine (as it is in this book)');
 });
 
 test('series: a member limited to a standalone book is not affected by series rules for their own entries', async () => {

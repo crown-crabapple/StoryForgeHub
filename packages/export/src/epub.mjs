@@ -84,7 +84,9 @@ const xhtml = (lang, title, bodyHtml) =>
 /** @param {import('./manuscript.mjs').Manuscript} m @returns {Buffer} */
 export function renderEpub(m) {
   const chapters = epubChapters(m);
-  const identifier = m.bookId || m.slug;
+  const isbn = m.isbn.replace(/[\s-]/g, '').toUpperCase();
+  const hasIsbn = /^(?:[0-9]{9}[0-9X]|[0-9]{13})$/.test(isbn);
+  const identifier = hasIsbn ? `urn:isbn:${isbn}` : m.bookId || m.slug;
   const manifest = [
     '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
     '<item id="css" href="styles.css" media-type="text/css"/>',
@@ -93,7 +95,7 @@ export function renderEpub(m) {
   const opf = `${XML_DECL}<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="${esc(m.language)}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="bookid">${esc(identifier)}</dc:identifier>
-<dc:title>${esc(m.title)}</dc:title>
+${hasIsbn && (m.bookId || m.slug) ? `<dc:identifier>${esc(m.bookId || m.slug)}</dc:identifier>\n` : ''}<dc:title>${esc(m.title)}</dc:title>
 ${m.author !== '' ? `<dc:creator>${esc(m.author)}</dc:creator>\n` : ''}<dc:language>${esc(m.language)}</dc:language>
 <meta property="dcterms:modified">${m.modified}</meta>
 </metadata>

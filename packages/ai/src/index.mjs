@@ -2,6 +2,8 @@
 export { postJson, getJson, postStream, TransportError, LOOPBACK_HOSTS, MAX_RESPONSE_BYTES } from './transport.mjs';
 export { CONFIG_FILE, CHAT_KIND, IMAGE_KIND, KINDS, DEFAULT_CONTEXT_BUDGET, KEY_STORAGES, createAiSettings, hostOf, localityOf, normaliseBaseUrl, publicProfile, validateProfileInput } from './profiles.mjs';
 export { CONTEXT_TTL_MS, SYSTEM_PROMPTS, buildContext, canonicalJson, createContextStore, estimateTokens, requestBody } from './context.mjs';
+export { MODEL_FACTS, estimateCost, modelFacts } from './models.mjs';
+export { MAX_FINDINGS, parseFindings } from './findings.mjs';
 export { TEST_PROMPT, chatCompletion, sendPackage, streamCompletion, streamPackage, testConnection, testStreaming } from './chat.mjs';
 export { discoverCapabilities } from './discovery.mjs';
 export { CLI_BASE_URL, CLI_KIND, CLI_MODELS, MAX_CLI_RUNS, cliAvailable, cliCompletion } from './claude-cli.mjs';

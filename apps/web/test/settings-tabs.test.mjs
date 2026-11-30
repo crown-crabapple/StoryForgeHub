@@ -45,8 +45,8 @@ test('addresses: /settings is General, each other section has its own; a book\'s
 
 test('who sees which tab: personal mode has all but Members; in shared mode a member has no admin tabs and the owner has all', () => {
   const keys = (user, mode) => S.settingsSections(user, mode).map((s) => s.key);
-  assert.deepEqual(keys(null, 'personal'), ['general', 'appearance', 'ai', 'integrations', 'export', 'books']);
-  assert.deepEqual(keys({ role: 'editor' }, 'shared'), ['general', 'appearance', 'ai', 'books']);
+  assert.deepEqual(keys(null, 'personal'), ['general', 'appearance', 'workspace', 'ai', 'integrations', 'export', 'books', 'extensions']);
+  assert.deepEqual(keys({ role: 'editor' }, 'shared'), ['general', 'appearance', 'workspace', 'ai', 'books', 'extensions']);
   assert.deepEqual(keys({ role: 'owner' }, 'shared'), SETTINGS_SECTIONS.map((s) => s.key));
 });
 

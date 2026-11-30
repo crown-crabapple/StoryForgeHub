@@ -12,6 +12,7 @@ import { onWrite } from '@storyforge/store';
 import { listTemplates } from '@storyforge/templates';
 import { createBookMethod } from './create-book.mjs';
 import { moveBookToSeriesMethod } from './move-book.mjs';
+import { detachBookFromSeriesMethod } from './detach-book.mjs';
 import { createSeriesMethod } from './create-series.mjs';
 import { createActivity } from './activity.mjs';
 import { createIndexManager } from './index-manager.mjs';
@@ -28,8 +29,10 @@ import { registerReceiptEngine } from './provenance.mjs';
 import { createReceiptEngine } from './receipts.mjs';
 import { createTimelineReads } from './fs-timeline.mjs';
 import { createCanvasMethods } from './fs-canvas.mjs';
+import { createRefMethods } from './resolve-ref.mjs';
 import { createWorkspaceMethods } from './fs-workspace.mjs';
 import { createPlannerMethods } from './fs-planner.mjs';
+import { createSeriesMethods } from './fs-series.mjs';
 import { countWords } from './word-count.mjs';
 
 /** @typedef {import('./repository.mjs').FileRepository} FileRepository */
@@ -817,6 +820,11 @@ export function createFsRepository(libraryRoot, options = {}) {
       return manager.query(bookId, (x, prefix) => x.backlinks(id).map((/** @type {any} */ b) => ({ ...b, src_path: prefix + b.src_path })));
     },
 
+    /** The link rows that start at `id` (its wiki-links and front-matter references): getBacklinks rows plus `target_title`. Null for an unknown book. */
+    getOutlinks(bookId, id) {
+      return manager.query(bookId, (x, prefix) => x.outlinks(id).map((/** @type {any} */ b) => ({ ...b, src_path: prefix + b.src_path })));
+    },
+
     getMentions(bookId, { entryId, sceneId } = {}) {
       return manager.query(bookId, (x) => x.mentions({ entryId, sceneId }));
     },
@@ -951,6 +959,29 @@ export function createFsRepository(libraryRoot, options = {}) {
       root,
       probe: createProbe,
       bookById: (id) => bookById(id, true),
+      async beforeMove() {
+        await watcher.release();
+        await manager.drain();
+      },
+      async afterMove(oldPath, newPath, bookId, moved) {
+        if (moved) {
+          await manager.forget(oldPath);
+          manager.learn(newPath, bookId);
+          await manager.reconcile(newPath, 'create');
+        }
+        await watcher.rescan({ force: true });
+      },
+    }),
+
+    /**
+     * v3 Phase 6: take a book out of its series, back to the library root (detach-book.mjs). { dryRun: true } previews and changes nothing.
+     */
+    detachBookFromSeries: detachBookFromSeriesMethod({
+      root,
+      probe: createProbe,
+      readValidate: () => validate(root),
+      bookById: (id) => bookById(id, true),
+      copyEntry: (id, entryId) => repository.copyEntryIntoBook(id, entryId),
       async beforeMove() {
         await watcher.release();
         await manager.drain();
@@ -1392,6 +1423,18 @@ export function createFsRepository(libraryRoot, options = {}) {
   Object.assign(repository, createContextMethods({ repository })); // M12 W6: the chapter context pack (reads only; every repository method it uses is on `repository` by the time it runs)
   Object.assign(repository, createInsightReads({ root, manager, readValidate, activity, now: options.clock }));
   // M09-J01: canvases (planning/canvases/*.canvas). Read from the files on every call; this module lists and reads for them.
+  /** A file under the library root (its real path stays inside it, a regular file), or null. */
+  const readFileInRoot = async (libRel) => {
+    try {
+      const real = await realpath(abs(libRel));
+      const rel = path.relative(await realpath(root), real);
+      if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+      const [bytes, st] = await Promise.all([readFile(real), stat(real)]);
+      return st.isFile() ? { bytes, mtimeMs: st.mtimeMs } : null;
+    } catch {
+      return null;
+    }
+  };
   Object.assign(
     repository,
     createCanvasMethods({
@@ -1405,19 +1448,11 @@ export function createFsRepository(libraryRoot, options = {}) {
           return [];
         }
       },
-      async readFileAt(libRel) {
-        try {
-          const real = await realpath(abs(libRel));
-          const rel = path.relative(await realpath(root), real);
-          if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
-          const [bytes, st] = await Promise.all([readFile(real), stat(real)]);
-          return st.isFile() ? { bytes, mtimeMs: st.mtimeMs } : null;
-        } catch {
-          return null;
-        }
-      },
+      readFileAt: readFileInRoot,
     }),
   );
+  // v3 Phase 3: compact summaries for StoryRefs (GET /api/books/:b/refs). Reads only.
+  Object.assign(repository, createRefMethods({ readValidate, readFileAt: readFileInRoot }));
   // M12 W2: workspace docs (planning/workspace, planning/state, planning/development). Read from the validated documents and the files on every call.
   Object.assign(
     repository,
@@ -1458,6 +1493,24 @@ export function createFsRepository(libraryRoot, options = {}) {
           return null;
         }
       },
+    }),
+  );
+  // V3 Phase 6: the series timeline, shared entry usage and canon snapshots (series-wide reads; snapshot writes go through the series store)
+  Object.assign(
+    repository,
+    createSeriesMethods({
+      root,
+      readValidate,
+      repository,
+      now: options.clock,
+      async listDir(libRel) {
+        try {
+          return (await readdir(abs(libRel), { withFileTypes: true })).filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => e.name).sort();
+        } catch {
+          return [];
+        }
+      },
+      readFileAt: readFileInRoot,
     }),
   );
   return repository;

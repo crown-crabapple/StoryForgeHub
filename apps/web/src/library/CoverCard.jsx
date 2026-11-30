@@ -1,7 +1,10 @@
+import { BookCover } from '../platform/BookCover.jsx';
+import { landingHref } from '../platform/landing.js';
+import { useWorkspace } from '../platform/WorkspaceContext.jsx';
 import { Link } from '../router.jsx';
 import { highlight } from '../SearchBox.jsx';
-import { coverColors } from './cover-palette.js';
 import { bookLabel } from './filter.js';
+import { kindLine } from './ResumeRow.jsx';
 import { ago } from './recent.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -23,20 +26,9 @@ const COVER_PROBLEMS = {
   },
 };
 
-/** The 2:3 cover: the book's image, or a cover generated from its title and pen name. */
+/** The 2:3 cover; the one implementation is platform/BookCover.jsx. */
 export function Cover({ book }) {
-  const title = book.title ?? book.slug ?? book.id;
-  if (book.cover_state === 'image' && book.cover_url) {
-    return <img className="cover cover-image" src={book.cover_url} alt={`Cover of ${title}`} loading="lazy" />;
-  }
-  const { background, color } = coverColors(book);
-  return (
-    <div className="cover cover-generated" role="img" aria-label={`Generated cover for ${title}`} style={{ backgroundColor: background, color }}>
-      <span className="cover-title">{title}</span>
-      <span className="cover-rule" style={{ backgroundColor: color }} />
-      {book.pen_name_display && <span className="cover-pen">{book.pen_name_display}</span>}
-    </div>
-  );
+  return <BookCover book={book} />;
 }
 
 export function WordProgress({ words, target }) {
@@ -66,17 +58,20 @@ export function CoverCard({ book, match = null, query = '', recent = null }) {
   const title = book.title ?? book.slug ?? book.id;
   const problem = COVER_PROBLEMS[book.cover_state];
   const attention = book.index_state === 'invalid' || book.error_count > 0;
+  const seriesName = book.series ? (book.series_title ?? book.series) : null;
   const label = book.series ? bookLabel(book) : null;
   const titleId = `card-title-${book.id}`;
+  const { workspace } = useWorkspace();
   return (
     <li className="card-item">
-      <Link to={`/books/${encodeURIComponent(book.id)}`} className="cover-card" aria-labelledby={titleId}>
+      <Link to={landingHref(workspace, book.id)} className="cover-card" aria-labelledby={titleId}>
         <Cover book={book} />
         <span className="card-body">
-          {label && <span className="card-label">{label}</span>}
           <span id={titleId} className="card-title">
             {title}
           </span>
+          <span className="card-kind secondary">{kindLine(book)}</span>
+          {seriesName && <span className="card-label">{label ? `${seriesName} · ${label}` : seriesName}</span>}
           {book.subtitle && <span className="card-subtitle">{book.subtitle}</span>}
           {book.pen_name_display && <span className="card-pen secondary">{book.pen_name_display}</span>}
           <span className="card-badges">

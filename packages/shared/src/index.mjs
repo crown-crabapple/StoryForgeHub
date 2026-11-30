@@ -7,5 +7,8 @@ export { createLimiter } from './ratelimit.mjs';
 export { openSharedData, SharedDataError, ROLES, USERNAME_RE, INVITE_DEFAULT_MS, INVITE_MAX_MS, SHARE_MAX_MS, SETUP_MS } from './shared-data.mjs';
 export { createAudit } from './audit.mjs';
 export { openSettings, settingsProblem } from './settings.mjs';
+export { openWorkspaces, workspaceProblem, WORKSPACE_MAX_BYTES, WORKSPACE_MAX_USERS } from './workspaces.mjs';
+export { openAiRuns, AI_RUNS_MAX_PER_BOOK } from './ai-runs.mjs';
 export { openPluginTokens, PLUGIN_PERMISSIONS } from './plugin-tokens.mjs';
 export { openOAuth, isAccessToken, redirectProblem, s256, ACCESS_TTL_MS, REFRESH_TTL_MS, CODE_TTL_MS, MAX_CLIENTS, AUTH_METHODS } from './oauth.mjs';
+export { openExtensionApprovals, approvalProblem, EXTENSION_APPROVALS_MAX } from './extensions.mjs';

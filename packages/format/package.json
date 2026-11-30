@@ -7,7 +7,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.mjs",
-    "./rich": "./src/rich.mjs"
+    "./rich": "./src/rich.mjs",
+    "./story-ref": "./src/story-ref.mjs"
   },
   "bin": {
     "sf-validate": "bin/sf-validate.mjs"

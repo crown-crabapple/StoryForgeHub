@@ -189,7 +189,10 @@ test('runEpubCheck: abort kills the process and returns cancelled; an already-ab
   const spawn = fakeSpawn();
   const ac = new AbortController();
   const pending = runEpubCheck({ java: JAVA, jar: JAR, epubBytes: Buffer.alloc(1), signal: ac.signal, spawn, env: {} });
-  setTimeout(() => ac.abort(), 30);
+  // abort once the process is running (a fixed delay raced the scratch-folder write on a busy machine, so the abort came before the spawn)
+  const started = Date.now();
+  while (spawn.calls.length === 0 && Date.now() - started < 5000) await new Promise((r) => setTimeout(r, 5));
+  ac.abort();
   const run = await pending;
   assert.deepEqual([run.ok, run.kind], [false, 'cancelled']);
   assert.equal(spawn.calls[0].child.killed.length, 1);

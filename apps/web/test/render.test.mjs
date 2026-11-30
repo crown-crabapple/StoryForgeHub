@@ -167,6 +167,26 @@ test('top bar: logo link, book switcher button, save status, search and no Share
   assert.doesNotMatch(html, /Share|Signed in|avatar/i);
 });
 
+test('top bar: the palette hint button is there only with onOpenPalette, and a click calls it', () => {
+  const without = render(h(m.TopBar, { books: BOOKS, bookId: BOOK_ID }));
+  assert.doesNotMatch(without, /Open command palette/);
+  assert.match(without, /placeholder="Search"/);
+  let opened = 0;
+  const onOpenPalette = () => { opened += 1; };
+  const el = h(m.TopBar, { books: BOOKS, bookId: BOOK_ID, onOpenPalette });
+  const html = render(el);
+  assert.match(html, /<button[^>]*type="button"[^>]*aria-label="Open command palette"/);
+  assert.match(html, /placeholder="Find anything or run a command…"/);
+  assert.match(html, /aria-label="Book settings"/);
+  // the hint button's handler is the one passed in
+  let tree = null;
+  render(h(() => { tree = m.TopBar({ books: BOOKS, bookId: BOOK_ID, onOpenPalette }); return null; }));
+  const find = (n) => (n && typeof n === 'object' ? (n.props?.['aria-label'] === 'Open command palette' ? n : [].concat(n.props?.children ?? []).map(find).find(Boolean)) : null);
+  const search = [].concat(tree.props.children).flat().find((c) => c && typeof c.type === 'function' && c.type.name === 'SearchBox');
+  find(search).props.onClick();
+  assert.equal(opened, 1);
+});
+
 test('book switcher: without a current book it offers the library', () => {
   const html = render(h(m.BookSwitcher, { books: BOOKS, current: null }));
   assert.match(html, /Library/);
@@ -189,7 +209,7 @@ test('save status: every state shows an icon and words', () => {
 
 test('inspector: scene sections, slugs, notes from comments, and problems split scene vs book', () => {
   const html = text(render(h(m.SceneInspector, { book: BOOK, scene: SCENE, diagnostics: { items: DIAGS, error: null, loading: false } })));
-  for (const title of ['In this scene', 'Scene notes', 'Problems', 'Book problems']) assert.match(html, new RegExp(`<h2>${title}</h2>`));
+  for (const title of ['Characters', 'Places and things', 'Scene notes', 'Problems', 'Book problems']) assert.match(html, new RegExp(`<h2>${title}</h2>`));
   for (const slug of ['maren-hollis', 'pell', 'salt-orchard', 'brass-key']) assert.ok(html.includes(`>${slug}<`), slug);
   assert.ok(html.includes('check the tide times'), 'note text');
   assert.ok(!html.includes('opaque: keep') || html.includes('check the tide times'), 'only note: comments are listed as notes');
@@ -229,17 +249,13 @@ test('book view: a file that cannot be read is shown raw, exactly as on disk', (
   assert.doesNotMatch(html, /prose-link/);
 });
 
-test('library page: Start something new has exactly three real buttons and nothing else interactive', () => {
+test('library page: one h1 (Creative Launchpad), a New menu button and the Restore-from-backup button', () => {
   const html = text(render(h(m.LibraryPage, { books: [{ id: 'b', title: 'Book', slug: 'book', status: 'drafting', scene_count: 1, word_count: 10, error_count: 0, warning_count: 0 }], error: null, loading: false })));
-  assert.match(html, /<h1>Library<\/h1>/);
-  assert.match(html, /Start something new/);
-  // M02-J02 adds real filter buttons to the page; M02-J03 adds exactly two buttons to the Start section itself.
-  const start = html.match(/<section aria-labelledby="start-heading"[\s\S]*?<\/section>/);
-  assert.ok(start, 'Start something new section present');
-  const buttons = [...start[0].matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)].map((b) => b[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
-  assert.deepEqual(buttons, ['New book\u2026', 'New series\u2026', 'Open folder\u2026']);
-  assert.doesNotMatch(start[0], /<(a|input|select|textarea)\b/);
-  assert.doesNotMatch(start[0], /arrives in the next update/);
+  assert.equal(count(html, /<h1[ >]/g), 1);
+  assert.match(html, /<h1[^>]*>Creative Launchpad<\/h1>/);
+  assert.match(html, /<button type="button" class="btn btn-primary lp-menu-button" aria-haspopup="menu" aria-expanded="false">New/);
+  assert.match(html, /Restore from backup…/);
+  assert.doesNotMatch(html, /arrives in the next update/);
 });
 
 test('placeholder tabs: a real page with one h1 that says what it will hold and that it arrives in M04', () => {

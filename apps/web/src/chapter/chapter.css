@@ -16,6 +16,7 @@
   font-weight: 600;
 }
 
+/* The formatting row sits on the paper's top edge: one bar, joined to the sheet below it. */
 .sf-toolbar-wrap {
   position: sticky;
   top: 0;
@@ -24,18 +25,18 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--s3);
-  max-width: calc(var(--measure) + 2 * 72px);
-  margin: 0 auto var(--s3);
-  min-height: 32px;
+  margin: 0;
+  min-height: 44px;
+  padding: var(--s1) var(--s3);
+  background: var(--surface-2);
+  border: 1px solid var(--divider);
+  border-bottom: 0;
+  border-radius: var(--r-card) var(--r-card) 0 0;
 }
 .sf-toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1);
-  padding: var(--s1);
-  background: var(--surface-2);
-  border: 1px solid var(--divider);
-  border-radius: var(--r-control);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s ease-out;
@@ -344,5 +345,5 @@
 }
 
 /* a hidden HTML comment: a quiet marker, the text on hover */
-.sf-raw-comment { color: var(--muted, #888); opacity: 0.6; font-size: 0.8em; cursor: help; user-select: none; }
+.sf-raw-comment { color: var(--muted); opacity: 0.6; font-size: 0.8em; cursor: help; user-select: none; }
 div.sf-raw-comment { margin: 0.25em 0; }

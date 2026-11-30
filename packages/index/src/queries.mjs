@@ -142,6 +142,18 @@ export function makeQueries(db) {
       );
     },
 
+    /** Link rows that start at `id` (backlinks' shape), plus the target's title when the index has the target as an object. */
+    outlinks(id) {
+      return all(
+        `SELECT l.src_id AS src_id, l.src_path AS src_path, o.kind AS src_kind, o.title AS src_title,
+                l.location AS location, l.raw AS raw, l.target_id AS target_id, COALESCE(l.target_kind, t.kind) AS target_kind,
+                t.title AS target_title, l.resolution AS resolution
+         FROM links l LEFT JOIN objects o ON o.id = l.src_id LEFT JOIN objects t ON t.id = l.target_id
+         WHERE l.src_id = ? ORDER BY l.rowid`,
+        id,
+      );
+    },
+
     mentions({ entryId, sceneId } = {}) {
       const where = [];
       const params = [];

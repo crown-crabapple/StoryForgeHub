@@ -1,5 +1,5 @@
 // Typography, layouts and the CSS variables a profile produces (M07-J04 contract sections 2 and 3). Pure: no DOM, no React, no network.
-import { DARK, resolveTheme } from './themes.js';
+import { DARK, DARK_EXTRA, resolveTheme } from './themes.js';
 
 /** System font stacks only: nothing is downloaded. `serif` is the reference stack (the self-hosted Literata of theme/tokens.css); `accessible` is used if it is installed. */
 export const FONT_STACKS = {
@@ -142,7 +142,9 @@ export function cssVariables(effective, extra = {}) {
   const theme = resolveTheme(effective?.theme ?? 'dark', extra.customThemes ?? {});
   /** @type {Record<string, string>} */
   const vars = {};
-  if (theme.name !== 'dark') for (const [k, v] of Object.entries(theme.tokens)) if (DARK[k] !== v || theme.name.startsWith('custom:')) vars[k] = v;
+  const own = theme.name.startsWith('custom:') || theme.name.startsWith('ext:');
+  if (theme.name !== 'dark') for (const [k, v] of Object.entries(theme.tokens)) if (DARK[k] !== v || own) vars[k] = v;
+  if (theme.name !== 'dark' && !own) for (const [k, v] of Object.entries(theme.extra)) if (DARK_EXTRA[k] !== v) vars[k] = v;
   Object.assign(vars, typographyVars(effective?.typography));
   Object.assign(vars, layoutVars(extra.layoutOverride ?? effectiveLayout(effective?.layout, extra.layouts)));
   return vars;

@@ -3,6 +3,8 @@
 // offers `save` for the profile. A profile is stored per machine and never touches a book.
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { postJson, putJson, useApi } from '../api.js';
+import { layoutEntries, themeEntries } from '../extensions/extensions-model.js';
+import { useExtensions } from '../extensions/ExtensionsContext.jsx';
 import { useLocation } from '../router.jsx';
 import { parseRoute } from '../routes.js';
 import { bindingsFor } from '../shortcuts/registry.js';
@@ -57,9 +59,15 @@ export function PrefsProvider({ children, bookId = null, initial = null }) {
   const effective = data?.effective ?? DEFAULT_EFFECTIVE;
   const customThemes = data?.profile?.customThemes ?? NO_ENTRIES;
   const layouts = data?.profile?.layouts ?? NO_ENTRIES;
-  const layout = useMemo(() => live ?? effectiveLayout(effective.layout, layouts), [live, effective, layouts]);
-  const vars = useMemo(() => cssVariables(effective, { customThemes, layouts, layoutOverride: live }), [effective, customThemes, layouts, live]);
-  const css = cssText(vars, schemeOf(effective, customThemes));
+  // what approved extensions contribute (read-only, keyed ext:<extension>:<name>): usable like the profile's own, but never saved into it. A selected one that is gone falls back to the default.
+  const { active } = useExtensions();
+  const extThemes = useMemo(() => themeEntries(active), [active]);
+  const extLayouts = useMemo(() => layoutEntries(active), [active]);
+  const themesAll = useMemo(() => ({ ...customThemes, ...Object.fromEntries(extThemes.map((t) => [t.key, t.tokens])) }), [customThemes, extThemes]);
+  const layoutsAll = useMemo(() => ({ ...layouts, ...Object.fromEntries(extLayouts.map((l) => [l.key, l.layout])) }), [layouts, extLayouts]);
+  const layout = useMemo(() => live ?? effectiveLayout(effective.layout, layoutsAll), [live, effective, layoutsAll]);
+  const vars = useMemo(() => cssVariables(effective, { customThemes: themesAll, layouts: layoutsAll, layoutOverride: live }), [effective, themesAll, layoutsAll, live]);
+  const css = cssText(vars, schemeOf(effective, themesAll));
   const bindings = useMemo(() => bindingsFor(effective.shortcuts), [effective.shortcuts]);
 
   const reload = useCallback(() => setRev((n) => n + 1), []);
@@ -94,6 +102,9 @@ export function PrefsProvider({ children, bookId = null, initial = null }) {
       order: data?.order ?? null,
       warnings: data?.warnings ?? [],
       profile: { name: data?.profile?.name ?? 'default', names: data?.profile?.names ?? ['default'], customThemes, layouts },
+      /** Themes and layouts of approved extensions: { key, label } (read-only; the key is what a profile stores). */
+      extensionThemes: extThemes.map(({ key, label }) => ({ key, label })),
+      extensionLayouts: extLayouts.map(({ key, label }) => ({ key, label })),
       modules: data?.modules ?? {},
       /** Is this module on? (Everything is on until the server has answered.) @param {string} id */
       moduleOn: (id) => data?.modules?.[id]?.on !== false,
@@ -115,7 +126,7 @@ export function PrefsProvider({ children, bookId = null, initial = null }) {
       /** Keep the layout as it is now under a new name. @param {string} name */
       saveLayoutAs: (name) => save({ layouts: { ...layouts, [name]: { rail: layout.rail, inspector: layout.inspector, pinned: layout.pinned } }, layout: { name } }),
     }),
-    [data, effective, layout, bindings, layouts, customThemes, save, switchProfile, reload, profileLayout],
+    [data, effective, layout, bindings, layouts, customThemes, extThemes, extLayouts, save, switchProfile, reload, profileLayout],
   );
 
   return (
@@ -144,6 +155,8 @@ const FALLBACK = {
   order: null,
   warnings: [],
   profile: { name: 'default', names: ['default'], customThemes: {}, layouts: {} },
+  extensionThemes: /** @type {{ key: string, label: string }[]} */ ([]),
+  extensionLayouts: /** @type {{ key: string, label: string }[]} */ ([]),
   modules: {},
   moduleOn: () => true,
   bindings: bindingsFor({}),

@@ -1,31 +1,61 @@
-/* StoryForge design tokens (M02-J01). Contrast pairs are checked by test/contrast.test.mjs. */
+/* StoryForge design tokens (M02-J01, v3 token map docs/plans/v3/phase0/token-map.md). Contrast pairs are checked by test/contrast.test.mjs.
+   This file is the dark reference theme; prefs/themes.js holds the light and high-contrast values of the colour tokens. */
 :root {
   /* Surfaces */
-  --bg: #0E0E10;
-  --surface: #16161A;
-  --surface-2: #1C1C21; /* hover */
-  --divider: #26262C;
-  --border: #2A2A31;
+  --bg: #120F0B;
+  --surface: #1A1510;
+  --surface-2: #241C15; /* hover */
+  --surface-sunken: #0E0B08; /* inset wells: inputs, code, editor gutter */
+  --surface-overlay: #2A2119; /* dialogs, menus, popovers */
+  --scrim: rgb(0 0 0 / 0.6); /* backdrop behind a modal or drawer */
+  --divider: #2A2119;
+  --border: #3A2F25;
+  --border-strong: #8A7A68; /* edge of an input, checkbox or outline button (3:1) */
+  --bw: 1px;
+  --bw-strong: 2px;
 
-  /* Text. --muted is for labels on --bg and --surface only (4.22:1 on --border, so never there). */
-  --text: #ECECEF;
-  --text-2: #D4D4D8; /* prose */
-  --text-3: #A1A1AA; /* secondary */
-  --muted: #8B8B95; /* labels */
+  /* Text. --muted is for labels on --bg, --surface and --surface-2 (not on --border fills). */
+  --text: #F0E7DA;
+  --text-2: #DDD0BF; /* reading text on chrome surfaces (manuscript prose uses --paper-text) */
+  --text-3: #B9AA98; /* secondary */
+  --muted: #A8998A; /* labels */
+  --selection-text: #F0E7DA;
+  --selection-bg: #5A3A1D;
+
+  /* Manuscript paper: the cream sheet behind prose, in every theme (never derived from a chrome token) */
+  --paper-bg: #F3EBDD;
+  --paper-text: #2A2118;
+  --paper-muted: #6B5A44; /* comments, notes, dimmed markup on paper */
+  --paper-selection: #E6CF9F;
+  --paper-focus: #8A5A00; /* focus ring on paper: the accent fails 3:1 on cream */
+  /* Marks on paper (same in every theme, 3:1 or more on every paper colour) */
+  --paper-danger: #A12B2B;
+  --paper-warning: #6B4700;
+  --paper-ok: #17592F;
 
   /* Accent (gold by default; see the [data-accent] overrides below) */
-  --accent: #E0A64B;
+  --accent: #E3A466;
+  --accent-hover: #F3C48E;
+  --active-bg: #5A3A1D; /* the active or selected item: fill and edge */
+  --active-border: #A8682F;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-  --accent-ink: #141414; /* text on accent */
+  --accent-ink: #1A1108; /* text on accent */
 
-  /* States: lighter or darker than the accent, so they never differ by hue alone */
-  --danger: #E8575C;
-  --warning: #F0C27A;
-  --ok: #6FCF8E;
+  /* Status: lighter or darker than the accent, so they never differ by hue alone. Soft = the foreground at 14% for a tinted background. */
+  --danger: #E8665C;
+  --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
+  --warning: #E8B050;
+  --warning-soft: color-mix(in srgb, var(--warning) 14%, transparent);
+  --ok: #7CC67F;
+  --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
+  --info: #7FB2E5;
+  --info-soft: color-mix(in srgb, var(--info) 14%, transparent);
 
   /* Type */
   --font-ui: 'Inter Variable', Inter, system-ui, sans-serif;
   --font-prose: 'Literata Variable', Literata, Georgia, serif;
+  --font-heading: 'Literata Variable', Literata, Georgia, serif; /* chrome headings: fixed, not changed by the reader's manuscript font */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --fs-12: 12px;
   --fs-13: 13px;
   --fs-14: 14px;
@@ -34,8 +64,11 @@
   --fs-h3: 22px;
   --fs-h2: 28px;
   --fs-h1: 30px;
+  --fs-display: 36px;
   --fs-prose: 18px;
   --lh-prose: 1.7;
+  --lh-ui: 1.5;
+  --lh-heading: 1.25;
   --measure: 72ch;
 
   /* Space: 4px base */
@@ -49,33 +82,58 @@
   --s8: 32px;
 
   /* Radius */
+  --r-sm: 4px;
   --r-control: 8px;
   --r-input: 10px;
   --r-card: 12px;
+  --r-pill: 999px;
+
+  /* Elevation */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.25); /* raised card, canvas node */
+  --shadow-2: 0 6px 24px rgb(0 0 0 / 0.35); /* floating card, sticky bar */
+  --shadow-3: 0 8px 24px rgb(0 0 0 / 0.5); /* dialog, menu, popover */
 
   /* Focus: used on :focus-visible only */
-  --focus: 2px solid var(--accent);
+  --focus-ring: var(--accent);
+  --focus: 2px solid var(--focus-ring);
   --focus-offset: 2px;
+
+  /* Density: [data-density] on <html> re-points --row-h */
+  --row-h-compact: 28px;
+  --row-h-standard: 36px;
+  --row-h-comfortable: 44px;
+  --row-h: var(--row-h-standard);
 
   /* Layout */
   --rail: 260px;
   --inspector: 340px;
+  --tool-rail: 66px;
   --topbar: 56px;
+  --modebar: 48px;
 
   color-scheme: dark;
 }
 
+[data-density='compact'] {
+  --row-h: var(--row-h-compact);
+}
+[data-density='comfortable'] {
+  --row-h: var(--row-h-comfortable);
+}
+
 /* The four reference accents. Choosing one is a setting in M07; this only makes it possible. */
 [data-accent='#E0A64B'] {
-  --accent: #E0A64B;
+  --accent: #E3A466;
 }
 [data-accent='#E8743B'] {
-  --accent: #E8743B;
+  --accent: #E97A43; /* a touch lighter than #E8743B: it must reach 4.5:1 on its own tint over the lighter v3 --surface */
   --danger: #FF9A9A; /* red-orange hues are close, so this accent pairs with a much lighter red */
 }
 [data-accent='#6FA8DC'] {
   --accent: #6FA8DC;
+  --danger: #F6ABAD; /* the v3 danger is within 10 L* of this blue; a lighter red restores the gap */
 }
 [data-accent='#7FB685'] {
   --accent: #7FB685;
+  --danger: #F7B4B6; /* the v3 danger is within 10 L* of this green; a lighter red restores the gap */
 }

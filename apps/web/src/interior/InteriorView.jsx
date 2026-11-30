@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '../api.js';
+import { ShellInspector, useInStudio } from '../platform/regions.jsx';
 import { Link } from '../router.jsx';
 import { InteriorControls } from './InteriorControls.jsx';
 import { InteriorReport } from './InteriorReport.jsx';
@@ -15,8 +16,19 @@ import { DEBOUNCE_MS, EXPERIMENTAL_NOTE, LAYOUT_TIMEOUT_MS, POLL_MS, createSnaps
  */
 export function InteriorScreen({ bookId, layout, onChange = () => {}, problems = [], phase, snapshot = null, summary = null, outOfDate = false, error = null, saveNote = null, onRefresh = () => {}, frameRef, previewSrc = null }) {
   const busy = phase === 'creating' || phase === 'loading';
+  const inStudio = useInStudio();
+  const controls = (
+    <>
+      {layout ? <InteriorControls layout={layout} onChange={onChange} problems={problems} /> : <p role="status" className="muted">Loading&hellip;</p>}
+      {saveNote && (
+        <p role="status" className="secondary interior-save-note">
+          {saveNote}
+        </p>
+      )}
+    </>
+  );
   return (
-    <main id="main" tabIndex={-1} className="page interior-page">
+    <main id="main" tabIndex={-1} className={inStudio ? 'page interior-page is-studio' : 'page interior-page'}>
       <header className="interior-header">
         <h1>Book interior</h1>
         <p className="secondary">
@@ -28,14 +40,7 @@ export function InteriorScreen({ bookId, layout, onChange = () => {}, problems =
       </p>
       <p className="secondary interior-narrow-note">This page is made for a wide screen. The settings and the preview sit side by side there.</p>
       <div className="interior-layout">
-        <div className="interior-side">
-          {layout ? <InteriorControls layout={layout} onChange={onChange} problems={problems} /> : <p role="status" className="muted">Loading&hellip;</p>}
-          {saveNote && (
-            <p role="status" className="secondary interior-save-note">
-              {saveNote}
-            </p>
-          )}
-        </div>
+        {inStudio ? <ShellInspector label="Interior settings">{controls}</ShellInspector> : <div className="interior-side">{controls}</div>}
         <div className="interior-main">
           <div className="interior-toolbar">
             <button type="button" className="btn btn-primary" disabled={busy || layout === null || problems.length > 0} onClick={onRefresh}>

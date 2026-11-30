@@ -24,6 +24,7 @@ import { usePrefs } from '../prefs/PrefsContext.jsx';
 import { sectionPlace } from '../prefs/appearance.js';
 import { nextTabIndex } from '../codex/model.js';
 import { InspectorSection } from './InspectorSection.jsx';
+import './inspector.css';
 import { RailSlot } from './RailSlot.jsx';
 
 export { InspectorSection };
@@ -60,28 +61,43 @@ export function isForFile(diagnostic, book, scene) {
 
 const TAB_KEYS = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
 const TAB_STORE_KEY = 'storyforge.inspector.tab';
-// The Scene tab leads with what a writer needs while writing: any continuity alert (a one-line summary that opens Review), the scene's details,
-// who and where is in it, and the daily goal; the full plan sits behind its own "Scene plan" disclosure below them.
+// The tabs follow the approved design: Scene (the scene's intent first), Characters (portrait cards), World (places and things, then research), Timeline, Review (all checks and
+// the problems of the scene and the book) and History. The linked entries are split over Characters and World: `linked:characters` and `linked:world` are halves of the one
+// `linked` section (its module, layout pin and `has` entry), so the layout and the module switches treat them as one.
 /** The tabs of the scene panel and their sections, in order. */
 const TAB_DEFS = [
-  { key: 'scene', label: 'Scene', sections: ['scene', 'linked', 'goal', 'plan', 'notes'] },
-  { key: 'links', label: 'Links', sections: ['events', 'research'] },
-  { key: 'review', label: 'Review', sections: ['grammar', 'continuity', 'comments', 'suggestions'] },
-  { key: 'problems', label: 'Problems', sections: ['problems', 'book-problems'] },
+  { key: 'scene', label: 'Scene', sections: ['goal', 'scene', 'plan', 'notes'] },
+  { key: 'characters', label: 'Characters', sections: ['linked:characters'] },
+  { key: 'world', label: 'World', sections: ['linked:world', 'research'] },
+  { key: 'timeline', label: 'Timeline', sections: ['events'] },
+  { key: 'review', label: 'Review', sections: ['grammar', 'continuity', 'comments', 'suggestions', 'problems', 'book-problems'] },
   { key: 'history', label: 'History', sections: ['revisions', 'receipts'] },
 ];
+/** The tab keys older versions stored, mapped to their place now. */
+const OLD_TAB_KEYS = { links: 'world', problems: 'review' };
 /** The module a section belongs to (the same one its RailSlot names); sections not listed belong to none. */
 const SECTION_MODULE = { plan: 'planner', events: 'timeline', research: 'research', continuity: 'continuity', suggestions: 'suggestions', receipts: 'receipts' };
+/** The section a tab section id belongs to for `has`, modules and layout: `linked:characters` is `linked`. @param {string} id */
+const baseSection = (id) => id.split(':')[0];
 
 /**
  * The tabs the scene panel shows: a tab appears only when one of its sections would be drawn (its condition `has[id]`, its module on, and the layout showing it).
- * `book-problems` always counts as given. The Problems tab carries `count` (the scene's problems) when there are any.
- * @param {{ has: Record<string, boolean>, moduleOn: (m: string) => boolean, pinned: string[] | null, problemCount?: number }} o
+ * `book-problems` always counts as given. `linkedParts` says whether the linked entries include characters and/or other entries (default: both); with nothing linked at all
+ * the Characters tab carries the "nothing linked yet" prompt. The Review tab carries `count` (the scene's problems) when there are any.
+ * @param {{ has: Record<string, boolean>, moduleOn: (m: string) => boolean, pinned: string[] | null, problemCount?: number, linkedParts?: { characters: boolean, world: boolean } }} o
  * @returns {{ key: string, label: string, sections: string[], count?: number }[]}
  */
-export function inspectorTabs({ has, moduleOn, pinned, problemCount = 0 }) {
-  const shown = (id) => (id === 'book-problems' || Boolean(has[id])) && (!SECTION_MODULE[id] || moduleOn(SECTION_MODULE[id])) && sectionPlace(pinned, id).shown;
-  return TAB_DEFS.filter((t) => t.sections.some(shown)).map((t) => (t.key === 'problems' && problemCount > 0 ? { ...t, count: problemCount } : t));
+export function inspectorTabs({ has, moduleOn, pinned, problemCount = 0, linkedParts = { characters: true, world: true } }) {
+  const given = (id) => {
+    if (id === 'linked:characters') return Boolean(has.linked) && linkedParts.characters;
+    if (id === 'linked:world') return Boolean(has.linked) && linkedParts.world;
+    return id === 'book-problems' || Boolean(has[id]);
+  };
+  const shown = (id) => {
+    const base = baseSection(id);
+    return given(id) && (!SECTION_MODULE[base] || moduleOn(SECTION_MODULE[base])) && sectionPlace(pinned, base).shown;
+  };
+  return TAB_DEFS.filter((t) => t.sections.some(shown)).map((t) => (t.key === 'review' && problemCount > 0 ? { ...t, count: problemCount } : t));
 }
 
 /** The tab holding the first visible section in the layout's order (Writing: Scene; Review: Review). Null when there are no tabs. */
@@ -89,7 +105,7 @@ export function defaultInspectorTab(tabs, pinned) {
   let best = null;
   for (const t of tabs) {
     for (const id of t.sections) {
-      const place = sectionPlace(pinned, id);
+      const place = sectionPlace(pinned, baseSection(id));
       if (place.shown && (best === null || place.order < best.order)) best = { order: place.order, key: t.key };
     }
   }
@@ -98,7 +114,8 @@ export function defaultInspectorTab(tabs, pinned) {
 
 function storedTab() {
   try {
-    return localStorage.getItem(TAB_STORE_KEY);
+    const k = localStorage.getItem(TAB_STORE_KEY);
+    return k !== null && OLD_TAB_KEYS[k] ? OLD_TAB_KEYS[k] : k;
   } catch {
     return null;
   }
@@ -113,7 +130,7 @@ function storeTab(key) {
 
 /**
  * The right rail for the open scene (M03-J04): goal card, scene facts, what is linked, notes, continuity, problems, revisions, grouped into tabs
- * (Scene, Links, Review, Problems, History; a tab appears only when one of its sections is drawn). All panels are rendered, inactive ones `hidden`, so nothing
+ * (Scene, Characters, World, Timeline, Review, History; a tab appears only when one of its sections is drawn). All panels are rendered, inactive ones `hidden`, so nothing
  * unsaved is lost on a tab change. The last tab chosen is remembered; without a scene (the Read view) only "Book problems" is drawn, with no tabs.
  * Names come from `objects` (the GET /api/books/:b/objects answer) with the slug in the tooltip; a slug nothing resolves is shown as it is.
  * @param {{ book: any, scene: any | null, diagnostics: { items: any[] | null, error: string | null, loading: boolean },
@@ -145,7 +162,9 @@ export function SceneInspector({ book, scene, diagnostics, objects = null, onCha
   const forBook = scene ? items.filter((d) => !forScene.includes(d)) : items;
   const has = { scene: readable, events: timeline !== undefined, research: notes !== undefined, comments: readable, suggestions: readable, revisions: readable, grammar: readable, goal: true, plan: true, linked: true, notes: true, continuity: true, problems: true, receipts: readable };
   const pinned = prefs.layout.pinned;
-  const tabs = scene ? inspectorTabs({ has, moduleOn: prefs.moduleOn, pinned, problemCount: forScene.length }) : [];
+  const linkItems = scene ? sceneLinkItems(scene.front_matter, body, objects) : [];
+  const linkedParts = { characters: linkItems.length === 0 || linkItems.some((i) => i.group === 'characters'), world: linkItems.some((i) => i.group !== 'characters') };
+  const tabs = scene ? inspectorTabs({ has, moduleOn: prefs.moduleOn, pinned, problemCount: forScene.length, linkedParts }) : [];
   const active = tabs.some((t) => t.key === tab) ? tab : defaultInspectorTab(tabs, pinned);
   const pick = (key) => {
     setTab(key);
@@ -193,6 +212,12 @@ export function SceneInspector({ book, scene, diagnostics, objects = null, onCha
       </>
     );
   }
+  const threadActions = planning && prefs.moduleOn('threads') ? threadActionsFor({ planning, sceneId: scene.id, onMark: markThread }) : null;
+  const linked = (part) => (
+    <RailSlot id="linked">
+      <LinkedEntries bookId={book.id} sceneId={scene.id} front={scene.front_matter} body={body} objects={objects} threadActions={threadActions} part={part} />
+    </RailSlot>
+  );
   const content = {
     goal: (
       <RailSlot id="goal">
@@ -209,11 +234,8 @@ export function SceneInspector({ book, scene, diagnostics, objects = null, onCha
         <ScenePlanSection book={book} sceneId={scene.id} onChanged={onChanged} />
       </RailSlot>
     ),
-    linked: (
-      <RailSlot id="linked">
-        <LinkedEntries bookId={book.id} sceneId={scene.id} front={scene.front_matter} body={body} objects={objects} threadActions={planning && prefs.moduleOn('threads') ? threadActionsFor({ planning, sceneId: scene.id, onMark: markThread }) : null} />
-      </RailSlot>
-    ),
+    'linked:characters': linked('characters'),
+    'linked:world': linked('world'),
     notes: (
       <RailSlot id="notes">
         <SceneNotes body={body} />
@@ -274,9 +296,15 @@ export function SceneInspector({ book, scene, diagnostics, objects = null, onCha
   return (
     <>
       <div className="inspector-tabs">
+        <h2 className="inspector-title">
+          <svg className="inspector-title-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M8 1.5l1.7 4.3 4.3 1.7-4.3 1.7L8 13.5 6.3 9.2 2 7.5l4.3-1.7z" fill="currentColor" />
+          </svg>
+          Narrative Inspector
+        </h2>
         <div role="tablist" aria-label="Scene panel sections" className="entry-tabs" ref={tablistRef} onKeyDown={onTabKeyDown}>
           {tabs.map((t) => (
-            <button key={t.key} type="button" role="tab" id={`${uid}-tab-${t.key}`} aria-controls={`${uid}-panel-${t.key}`} aria-selected={active === t.key} tabIndex={active === t.key ? 0 : -1} className="entry-tab" onClick={() => pick(t.key)}>
+            <button key={t.key} type="button" role="tab" id={`${uid}-tab-${t.key}`} aria-controls={`${uid}-panel-${t.key}`} aria-selected={active === t.key} tabIndex={active === t.key ? 0 : -1} className="entry-tab inspector-tab-btn" onClick={() => pick(t.key)}>
               {t.label}
               {t.count !== undefined && <span className="entry-tab-count">{t.count}</span>}
             </button>

@@ -110,6 +110,7 @@ const SAMPLES = {
   'scene-raw': ['PUT', `${S}/raw`],
   'scene-split': ['POST', `${S}/split`],
   'suggestion-decide': ['POST', `${b}/suggestions/sug_X`],
+  'suggestion-batch': ['POST', `${b}/suggestions/batch`],
   'suggestion-hunk-decide': ['POST', `${b}/suggestions/sug_X/hunks/h1`],
   'thread-body': ['PUT', `${b}/threads/thread_X/body`],
   'thread-create': ['POST', `${b}/threads`],
@@ -209,6 +210,9 @@ const SAMPLES = {
   // M08-J02: plugin access tokens and webhook subscriptions (owner only)
   'plugin-grant': ['POST', '/api/plugins/grants'],
   'plugin-revoke': ['DELETE', '/api/plugins/grants/tok_X'],
+  // V3-P7: approving or revoking a declarative extension (owner only)
+  'extension-approve': ['POST', '/api/extensions/revision-pack/approve'],
+  'extension-revoke': ['POST', '/api/extensions/revision-pack/revoke'],
   // OAuth for MCP: the consent page's answer (owner only)
   'oauth-approve': ['POST', '/api/oauth/approve'],
   'oauth-deny': ['POST', '/api/oauth/deny'],
@@ -233,10 +237,16 @@ const SAMPLES = {
   'tools-save': ['PUT', '/api/tools'],
   'scene-apply-finding': ['POST', `${b}/scenes/${SCENE}/apply-finding`],
   'book-title': ['POST', `${b}/title`],
+  'book-metadata': ['PUT', `${b}/metadata`],
   'series-create': ['POST', '/api/series'],
   'book-move-to-series': ['POST', `${b}/move-to-series`],
+  'book-detach-from-series': ['POST', `${b}/detach-from-series`],
+  'canon-create': ['POST', `${b}/canon`],
+  'canon-delete': ['POST', `${b}/canon/first/delete`],
   'webhook-create': ['POST', '/api/webhooks'],
   'webhook-revoke': ['DELETE', '/api/webhooks/whk_X'],
+  // v3 ADR 0007: a member's own workspace state (class `self`: every signed-in member, never a share)
+  'me-workspace-save': ['PUT', '/api/me/workspace'],
 };
 const matchOf = (method, url) => {
   const p = url.split('?')[0];
@@ -247,13 +257,13 @@ const bodyFor = (route) => (route === 'body' || route === 'scene-raw' || route =
 /** GET paths per class (the class is what classifyRead says; the sample lists are what the sweep covers). */
 const GET_SAMPLES = {
   read: [
-    '/api/health', '/api/status', '/api/library', '/api/books', '/api/search?q=ferry', '/api/templates', '/api/preferences', '/api/prompts', '/api/index/status',
+    '/api/health', '/api/status', '/api/library', '/api/books', '/api/search?q=ferry', '/api/templates', '/api/preferences', '/api/prompts', '/api/index/status', '/api/extensions', '/api/extensions/active',
     b, `${b}/cover`, `${S}`, `${b}/diagnostics`, `${b}/continuity`, `${b}/threads`, `${b}/timeline`, `${b}/graph`, `${b}/codex/entries`, `${b}/mentions`,
     // private project data: members only, never a share (DECISIONS 12)
     `${b}/receipts`, `${b}/receipts/verify`, `${b}/suggestions`, `${b}/comments`, `${b}/notes`, `${b}/scene-notes`, `${S}/revisions`, `${b}/activity`,
     `${b}/raw?path=book.md`, `${b}/ai/status`, `${b}/presence`, `${b}/objects`,
-    `${b}/links`, `${b}/links/key-therefore-ferry`, `${b}/flow`, `${b}/scene-plans/${SCENE}`, `${b}/story-plan`, `${b}/plan-overview`, `${b}/arcs`, `${b}/arcs/maren-hollis`, `${b}/structures`, `${b}/structures/main-three-act`, `${b}/structure-templates`, `${b}/relationships`, `${b}/relationships/maren-hollis-and-pell`, `${b}/plan-badges`, `${b}/synopses`, `${b}/synopses/one-page`, `${b}/synopses/one-page/extract`,
-    `${b}/clues`, `${b}/clues/sea-gate-key`, `${b}/series-plan`, `${b}/export/planning`, `${b}/ai-activity`, `${b}/context?chapter=1`, `${b}/checks/style/dismissals`, `${b}/checks/style/scans/scan_X`,
+    `${b}/outlinks/${SCENE}`, `${b}/refs?ids=scene:${SCENE},entry:entry_X`, `${b}/links`, `${b}/links/key-therefore-ferry`, `${b}/flow`, `${b}/scene-plans/${SCENE}`, `${b}/story-plan`, `${b}/plan-overview`, `${b}/arcs`, `${b}/arcs/maren-hollis`, `${b}/structures`, `${b}/structures/main-three-act`, `${b}/structure-templates`, `${b}/relationships`, `${b}/relationships/maren-hollis-and-pell`, `${b}/plan-badges`, `${b}/synopses`, `${b}/synopses/one-page`, `${b}/synopses/one-page/extract`,
+    `${b}/clues`, `${b}/clues/sea-gate-key`, `${b}/series-plan`, `${b}/series-timeline`, `${b}/entries/entry_X/series-usage`, `${b}/canon`, `${b}/canon/first`, `${b}/canon/first/diff/entry_X`, `${b}/export/planning`, `${b}/ai-activity`, `${b}/context?chapter=1`, `${b}/checks/style/dismissals`, `${b}/checks/style/scans/scan_X`,
     `${b}/export/validations/val_X`, `${b}/export/validations/val_X/file`, `${b}/export/validations/val_X/report`,
     `${b}/interior/fingerprint`, `${b}/interior/snapshots/snap_X/preview.html`,
     `/api/books/${OTHER_BOOK}`, `/api/books/${OTHER_BOOK}/scenes/${SCENE}`,
@@ -261,8 +271,9 @@ const GET_SAMPLES = {
   export: [`${b}/export?format=markdown`, `/api/books/${OTHER_BOOK}/export?format=markdown`],
   admin: ['/api/shared/members', '/api/shared/invites', '/api/shared/shares', '/api/shared/settings', '/api/plugins', '/api/webhooks', '/api/oauth/request', '/api/ai/profiles', '/api/tools', '/api/tools/status', '/api/recover/last', '/api/library/recent', `${b}/backup`, `${b}/repair/plan`],
   auth: ['/api/auth/me'],
+  self: ['/api/me/workspace'],
 };
-const PRIVATE_READS = ['receipts', 'receipts/verify', 'suggestions', 'comments', 'notes', 'scene-notes', `scenes/${SCENE}/revisions`, 'activity', 'raw?path=book.md', 'presence', 'ai/status', 'links', 'flow', `scene-plans/${SCENE}`, 'story-plan', 'plan-overview', 'arcs', 'structures', 'relationships', 'plan-badges', 'synopses', 'synopses/one-page/extract', 'clues', 'series-plan', 'export/planning', 'ai-activity', 'context?chapter=1', 'checks/style/dismissals', 'checks/style/scans/scan_X', 'export/validations/val_X', 'export/validations/val_X/file', 'export/validations/val_X/report', 'interior/fingerprint', 'interior/snapshots/snap_X/preview.html'].map((x) => `${b}/${x}`);
+const PRIVATE_READS = ['receipts', 'receipts/verify', `outlinks/${SCENE}`, `refs?ids=scene:${SCENE}`, 'suggestions', 'comments', 'notes', 'scene-notes', `scenes/${SCENE}/revisions`, 'activity', 'raw?path=book.md', 'presence', 'ai/status', 'links', 'flow', `scene-plans/${SCENE}`, 'story-plan', 'plan-overview', 'arcs', 'structures', 'relationships', 'plan-badges', 'synopses', 'synopses/one-page/extract', 'clues', 'series-plan', 'series-timeline', 'entries/entry_X/series-usage', 'canon', 'canon/first', 'canon/first/diff/entry_X', 'export/planning', 'ai-activity', 'context?chapter=1', 'checks/style/dismissals', 'checks/style/scans/scan_X', 'export/validations/val_X', 'export/validations/val_X/file', 'export/validations/val_X/report', 'interior/fingerprint', 'interior/snapshots/snap_X/preview.html'].map((x) => `${b}/${x}`);
 
 const PRINCIPALS = ['owner', 'editor', 'reviewer', 'viewer', 'share', 'exportShare', 'anonymous'];
 /** The principal object allowed() takes for each caller kind of the sweep. */
@@ -335,6 +346,32 @@ describe('§1.1 roles: every route and every caller gets exactly what allowed() 
     // the owner's settings call above ended with ai_for_members=true; the table says an editor may now use AI, a reviewer never
     assert.equal(allowed(principalFor('editor'), 'ai', { aiForMembers: true }), true);
     assert.equal(allowed(principalFor('reviewer'), 'ai', { aiForMembers: true }), false);
+  });
+
+  test('class self (own workspace): every member role and a limited member is allowed, a share and a signed-out caller are not, over HTTP too', async () => {
+    for (const who of ['viewer', 'reviewer', 'editor', 'owner']) assert.equal(allowed(principalFor(who), 'self', {}), true, who);
+    assert.equal(allowed({ ...principalFor('viewer'), books: { [BOOK]: 'viewer' } }, 'self', {}), true, 'a member limited to some books');
+    assert.equal(allowed(principalFor('share'), 'self', {}), false);
+    assert.equal(allowed(principalFor('exportShare'), 'self', {}), false);
+    assert.equal(allowed(null, 'self', {}), false);
+    assert.equal(WRITE_CLASSES['me-workspace-save'], 'self');
+    assert.equal(classifyRead('/api/me/workspace').cls, 'self');
+    const t = await boot();
+    const before = await libSnapshot(t);
+    for (const who of PRINCIPALS) {
+      const want = who !== 'share' && who !== 'exportShare' && who !== 'anonymous';
+      const put = await t.call('PUT', '/api/me/workspace', { cookie: cookieFor(t, who), body: { v: 1, who } });
+      const get = await t.call('GET', '/api/me/workspace', { cookie: cookieFor(t, who) });
+      if (want) {
+        assert.equal(put.status, 200, `${who} PUT: ${put.text}`);
+        assert.deepEqual(get.json, { workspace: { v: 1, who } }, `${who} GET`);
+      } else {
+        const code = who === 'anonymous' ? 401 : 403;
+        assert.equal(put.status, code, `${who} PUT: ${put.text}`);
+        assert.equal(get.status, code, `${who} GET: ${get.text}`);
+      }
+    }
+    assert.deepEqual(await libSnapshot(t), before);
   });
 
   test('GET routes by class: each caller gets what allowed() predicts; a refused read leaks no private data', async () => {

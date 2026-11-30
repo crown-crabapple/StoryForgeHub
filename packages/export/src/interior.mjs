@@ -277,8 +277,10 @@ export function renderInterior(m, layout, options = {}) {
   const year = /^\d{4}/.exec(m.modified)?.[0] ?? '';
   const defaultCopyright = `Copyright \u00a9 ${[year, m.author].filter((x) => x !== '').join(' ')}. All rights reserved.`;
   const copyright = L.frontMatter.copyright.trim() !== '' ? L.frontMatter.copyright : defaultCopyright;
-  body.push(`<section class="front copyright-page">\n${textParagraphs(copyright)}</section>\n`);
+  const details = [m.edition, m.isbn !== '' ? `ISBN ${m.isbn}` : ''].filter((x) => x !== '').join('\n\n');
+  body.push(`<section class="front copyright-page">\n${textParagraphs(copyright)}${textParagraphs(details)}</section>\n`);
   scanGlyphs(copyright, '');
+  scanGlyphs(details, '');
   if (L.frontMatter.dedication.trim() !== '') {
     body.push(`<section class="front dedication">\n${textParagraphs(L.frontMatter.dedication)}</section>\n`);
     scanGlyphs(L.frontMatter.dedication, '');

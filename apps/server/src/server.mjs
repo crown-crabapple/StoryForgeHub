@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { createKeystore } from '@storyforge/ai';
 import { createLibraryHost, runAs } from '@storyforge/core';
-import { isAccessToken } from '@storyforge/shared';
+import { isAccessToken, openAiRuns, openExtensionApprovals, openWorkspaces } from '@storyforge/shared';
 import { userConfigDir } from '@storyforge/store';
 import { handlePluginRequest } from './api-v1.mjs';
 import { createAiService } from './ai-routes.mjs';
@@ -157,10 +157,11 @@ function publicOrigin(req) {
  *   `profile` is the name of the profile this run uses (M07-J04; the CLI takes it from --profile or STORYFORGE_PROFILE); the switcher in Settings changes it for the run.
  *   `shared.dir` (M08-J02) is the shared-data folder: shared mode keeps plugin tokens and webhook subscriptions there (personal mode keeps them in the user config folder).
  *   `database` (Phase 1, `serve --database`) is an async function returning `{ kind, library_id, files }` for GET /api/status; absent in file mode.
+ *   `safeMode` (V3-P7) is read once at start (the CLI takes it from --safe-mode or STORYFORGE_SAFE_MODE=1): no extension contributes anything; GET /api/status says so.
  *   `integrations` (M08-J02) is a test seam for webhook delivery ({ deliver, backoffMs, timeoutMs, now, sleep }); production never sets it.
  * @returns {import('node:http').Server} not yet listening; callers bind it to 127.0.0.1 (personal mode) or the shared-mode host
  */
-export function createServer({ repository, host, webRoot, recoverReport, instance, maxRestoreBytes = MAX_RESTORE_BYTES, shared = null, profile = 'default', integrations, database }) {
+export function createServer({ repository, host, webRoot, recoverReport, instance, maxRestoreBytes = MAX_RESTORE_BYTES, shared = null, profile = 'default', integrations, database, safeMode = false }) {
   const gate = shared ? shared.gate : null;
   /** Classes whose calls are audited (contract M07-J03 section 4). */
   const AUDITED = new Set(['write', 'suggest', 'comment', 'admin', 'ai']);
@@ -176,11 +177,39 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
   }
   // M08-J03: ONE key store for every secret of this process (AI keys, webhook signing secrets): in the user config folder, or the shared-data folder in shared mode
   const keystore = createKeystore({ dir: shared?.dir ?? userConfigDir() });
+  // v3 ADR 0007: each person's workspace state (mode, tabs, recent places): the shared-data folder in shared mode (one entry per account; database
+  // mode stores it in shared_doc), the user config folder in personal mode (one entry, "local"). Opened on first use; a damaged file never stops the server.
+  /** @type {ReturnType<typeof openWorkspaces> | null} */
+  let workspacesP = null;
+  const workspaces = () => (workspacesP ??= openWorkspaces(shared?.dir ?? userConfigDir()).catch((e) => {
+    workspacesP = null;
+    throw e;
+  }));
+  /** Whose workspace a request reaches: the signed-in account in shared mode (never anything the request names), "local" in personal mode. */
+  const workspaceOwner = (/** @type {any} */ who) => (gate ? (who?.kind === 'user' ? who.id : null) : 'local');
+  // v3 Phase 5: the AI run history (ai-runs.json), kept beside the workspaces and opened on first use the same way
+  /** @type {ReturnType<typeof openAiRuns> | null} */
+  let aiRunsP = null;
+  const aiRuns = () => (aiRunsP ??= openAiRuns(shared?.dir ?? userConfigDir()).catch((e) => {
+    aiRunsP = null;
+    throw e;
+  }));
+  // V3-P7: the owner's approvals of declarative extensions (extensions.json), kept beside the workspaces and opened on first use the same way
+  /** @type {ReturnType<typeof openExtensionApprovals> | null} */
+  let extensionsP = null;
+  const extensions = () => (extensionsP ??= openExtensionApprovals(shared?.dir ?? userConfigDir()).catch((e) => {
+    extensionsP = null;
+    throw e;
+  }));
   const state = {
     lastRecover: recoverReport ?? { completed: [], rolledBack: [], needsAttention: [] },
     instance: instance ?? { pid: process.pid, started_at: new Date().toISOString(), lock: 'none' },
     host: libraryHost,
     ai: createAiService({ settings: { keystore } }), // optional AI workshop (M05-J04): profiles, session keys and stored previews live in this process only
+    aiRuns,
+    extensions,
+    safeMode: safeMode === true,
+    runOwner: workspaceOwner,
     presence: createPresence(), // advisory "also in this scene" (M07-J03b): in memory only, expires after 60 s, never blocks a save
     profile,
     database: database ?? null,
@@ -388,10 +417,36 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
           const who = await gate.principalOf(req);
           const base = shared.publicUrl ? new URL(shared.publicUrl).origin : `http://${req.headers.host}`;
           const { status, body } = await handleSharedWrite(sharedMatch, parsed, { data: shared.data, settings: shared.settings, audit: shared.audit, actor: who?.id ?? 'system', base });
+          // a removed member's workspace state goes with them (it is theirs, and their next account would have a new id)
+          if (sharedMatch.route === 'shared-member-remove' && status === 200 && typeof sharedMatch.id === 'string') {
+            await aiRuns().then((r) => r.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: ai run cleanup failed: ${e?.message ?? e}\n`));
+            await workspaces().then((w) => w.remove(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: workspace cleanup failed: ${e?.message ?? e}
+`));
+          }
           return sendJson(res, status, body);
         }
         const match = matchWriteRoute(req.method ?? '', pathname);
         if (!match) return sendJson(res, 405, { error: 'read_only' });
+        // v3 ADR 0007: the caller's own workspace state; the account comes from the session, never from the request
+        if (match.route === 'me-workspace-save') {
+          if (!hasWriteHeaders(req)) return sendJson(res, 403, { error: 'forbidden' });
+          const owner = workspaceOwner(principal);
+          if (!owner) {
+            req.resume();
+            return sendJson(res, 403, { error: 'forbidden', code: 'ROLE' });
+          }
+          const read = await readBody(req);
+          if (read.tooLarge) return sendJson(res, 413, { error: 'too_large' });
+          let parsed;
+          try {
+            parsed = JSON.parse(read.buffer.toString('utf8'));
+          } catch {
+            return sendJson(res, 400, { error: 'bad_request', message: 'body is not valid JSON' });
+          }
+          const r = await (await workspaces()).set(owner, parsed);
+          if (r.ok) return sendJson(res, 200, { ok: true });
+          return sendJson(res, r.code === 'BAD_ARGS' ? 400 : r.code === 'FULL' ? 507 : 503, { error: r.code === 'BAD_ARGS' ? 'bad_request' : 'unavailable', code: r.code, message: r.message });
+        }
         // the OAuth consent page's answer (owner only in shared mode; the gate decided that above). It needs the issuer, which only this file knows.
         if (match.route === 'oauth-approve' || match.route === 'oauth-deny') {
           if (!hasWriteHeaders(req)) return sendJson(res, 403, { error: 'forbidden' });
@@ -457,6 +512,13 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
         void hookEvents.afterWrite(current(), match, status, body, parsed, principal?.kind === 'user' ? { name: String(principal.display_name ?? principal.id) } : null).catch(() => {});
         return sendJson(res, status, body);
       }
+      if (pathname === '/api/me/workspace') {
+        const owner = workspaceOwner(principal);
+        if (!owner) return sendJson(res, 403, { error: 'forbidden', code: 'ROLE' });
+        const r = (await workspaces()).get(owner);
+        if (r.ok) return sendJson(res, 200, { workspace: r.workspace });
+        return sendJson(res, r.code === 'BAD_ARGS' ? 400 : 503, { error: 'unavailable', code: r.code, message: r.message });
+      }
       if (pathname === '/api/oauth/request') {
         const { status, body } = await handleOAuthRequestInfo(new URLSearchParams(queryString), { repository: current(), service: state.integrations, issuer: issuerOf(req) });
         return sendJson(res, status, body);
@@ -465,7 +527,7 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
         // per-book access (book-scope.mjs): a member limited to some books sees only those books in the reads that cover the library
         const scope = gate ? scopeRead(principal, pathname, new URLSearchParams(queryString)) : { ok: /** @type {const} */ (true), narrow: null };
         if (!scope.ok) return sendJson(res, scope.status, scope.body);
-        const answer = await handleApi(current(), pathname, state, new URLSearchParams(queryString));
+        const answer = await handleApi(current(), pathname, state, new URLSearchParams(queryString), { principal });
         const { status, raw } = answer;
         const body = scope.narrow && status === 200 && !raw ? scope.narrow(answer.body) : answer.body;
         if (raw) {
