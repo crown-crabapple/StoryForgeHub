@@ -130,7 +130,7 @@ describe('route labels and tracking', () => {
 describe('viewKeyForRoute', () => {
   const mode = (id) => ({ name: 'mode', bookId: BOOK, mode: id });
   test('every mode shows the first visible view of that mode', () => {
-    const expected = { home: 'overview', develop: 'notes', world: 'codex', plan: 'structure', write: 'manuscript', revise: 'queue', publish: 'preflight' };
+    const expected = { home: 'overview', develop: 'studio', world: 'codex', plan: 'structure', write: 'manuscript', revise: 'queue', publish: 'preflight' };
     for (const [id, key] of Object.entries(expected)) assert.equal(m.viewKeyForRoute(mode(id), allOn), key, id);
   });
   test('with modules off the next visible view is shown, or none', () => {

@@ -44,7 +44,7 @@ const text = (n) => (n.tag ? n.children.map(text).join(' ') : n.text).replace(/\
 const ws = (over = {}) => ({ ...m.emptyWorkspace(), ...over });
 
 /** The built-in view keys, in the order of packages/format BUILTIN_VIEW_KEYS (src/extensions.mjs). Hardcoded here so this test fails when either side changes alone. */
-const EXPECTED_VIEW_KEYS = ['overview', 'insights', 'notes', 'ideas', 'workspace', 'codex', 'places', 'graph', 'structure', 'plan', 'board', 'outline', 'threads', 'timeline', 'series', 'manuscript', 'queue', 'continuity', 'style', 'tasks', 'preflight', 'interior'];
+const EXPECTED_VIEW_KEYS = ['overview', 'insights', 'studio', 'notes', 'ideas', 'workspace', 'codex', 'places', 'graph', 'structure', 'plan', 'board', 'outline', 'threads', 'timeline', 'series', 'manuscript', 'queue', 'continuity', 'style', 'tasks', 'preflight', 'interior'];
 
 describe('the registry', () => {
   test('MODE_ICONS are the twelve icons of the contract, and every one is drawn', () => {

@@ -1,6 +1,7 @@
 // The Ideas page, presentational (V3 Phase 4): the capture form, the inbox as cards, the explorer filters and the Promote dialog. IdeasView fetches and writes.
 import { useState } from 'react';
 import { codexHref } from '../codex/model.js';
+import { tintFor } from '../develop/model.js';
 import { ShellExplorer, useInStudio } from '../platform/regions.jsx';
 import { RefLink } from '../platform/RefPreview.jsx';
 import { Link } from '../router.jsx';
@@ -18,8 +19,8 @@ function Filters({ bookId, show, counts }) {
   ));
 }
 
-/** "New idea": a title and optional text. `onSubmit` resolves true when the idea was saved (the form then clears). @param {{ busy: boolean, error: string | null, onSubmit: (v: { title: string, text: string }) => Promise<boolean> }} props */
-export function CaptureForm({ busy, error, onSubmit }) {
+/** "New idea": a title and optional text. `onSubmit` resolves true when the idea was saved (the form then clears). `compact` (the Studio inbox) is the title field alone, with no heading or text. @param {{ busy: boolean, error: string | null, onSubmit: (v: { title: string, text: string }) => Promise<boolean>, compact?: boolean }} props */
+export function CaptureForm({ busy, error, onSubmit, compact = false }) {
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   async function submit(e) {
@@ -31,20 +32,22 @@ export function CaptureForm({ busy, error, onSubmit }) {
     }
   }
   return (
-    <form className="ideas-capture" aria-label="New idea" onSubmit={submit}>
-      <h2>New idea</h2>
+    <form className={compact ? 'ideas-capture ideas-capture-compact' : 'ideas-capture'} aria-label="New idea" onSubmit={submit}>
+      {!compact && <h2>New idea</h2>}
       <div className="form-row">
         <label>
           <span className="form-label">Title</span>
           <input type="text" value={title} required maxLength={300} onChange={(e) => setTitle(e.target.value)} />
         </label>
       </div>
-      <div className="form-row">
-        <label>
-          <span className="form-label">Text (optional)</span>
-          <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
-        </label>
-      </div>
+      {!compact && (
+        <div className="form-row">
+          <label>
+            <span className="form-label">Text (optional)</span>
+            <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+          </label>
+        </div>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -58,7 +61,7 @@ export function CaptureForm({ busy, error, onSubmit }) {
 }
 
 /** The links of an idea: entries as preview links, other targets as plain text. @param {{ bookId: string, links: any[] }} props */
-function IdeaLinks({ bookId, links }) {
+export function IdeaLinks({ bookId, links }) {
   if (links.length === 0) return null;
   return (
     <ul className="note-chips ideas-links" aria-label="Links">
@@ -77,7 +80,7 @@ export function IdeaCard({ bookId, note, busy, handlers }) {
   const promoted = isPromoted(note);
   const tags = otherTags(note);
   return (
-    <li className="ideas-card" data-parked={parked ? 'true' : undefined} data-promoted={promoted ? 'true' : undefined}>
+    <li className="ideas-card" style={{ background: tintFor(note.id).background }} data-parked={parked ? 'true' : undefined} data-promoted={promoted ? 'true' : undefined}>
       <h3 className="ideas-card-title">{note.title}</h3>
       <p className="muted ideas-card-meta">
         {updatedLabel(note.updated_at)}
@@ -185,6 +188,26 @@ export function PromoteDialog({ bookId, note, types, phase, busy, error, entry, 
         </div>
       )}
     </Dialog>
+  );
+}
+
+/** The Promote dialog while one is open, from useIdeaWrites(). @param {{ bookId: string, writes: ReturnType<typeof import('./useIdeaWrites.js').useIdeaWrites>, types: any }} props `types`: GET /codex/types */
+export function PromoteHost({ bookId, writes, types }) {
+  const { promo } = writes;
+  if (!promo) return null;
+  return (
+    <PromoteDialog
+      key={promo.note.id}
+      bookId={bookId}
+      note={promo.note}
+      types={Array.isArray(types) ? types : []}
+      phase={promo.phase}
+      busy={writes.busy}
+      error={promo.error}
+      entry={promo.entry}
+      onSubmit={(v) => writes.promote(promo.note, v)}
+      onClose={() => writes.setPromo(null)}
+    />
   );
 }
 

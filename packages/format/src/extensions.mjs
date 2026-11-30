@@ -15,7 +15,7 @@ export const EXTENSION_API_MAJOR = 1;
 /** The view keys of the built-in modes (apps/web/src/platform/mode-registry.js MODES); a test in apps/web keeps this list equal to the registry. */
 export const BUILTIN_VIEW_KEYS = Object.freeze([
   'overview', 'insights',
-  'notes', 'ideas', 'workspace',
+  'studio', 'notes', 'ideas', 'workspace',
   'codex', 'places', 'graph',
   'structure', 'plan', 'board', 'outline', 'threads', 'timeline', 'series',
   'manuscript',

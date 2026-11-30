@@ -28,10 +28,11 @@ export const STUDIO_TABS = [
   { key: 'preflight', label: 'Preflight', path: '/preflight' },
   { key: 'series', label: 'Series', path: '/series' },
   { key: 'structure', label: 'Structure', path: '/structure' },
+  { key: 'studio', label: 'Studio', path: '/studio' },
 ];
 
 /** The module a project tab belongs to (M07-J04): with the module off the tab disappears. `insights` and `tasks` are J02's pages, gated by id so they follow once they exist. */
-const TAB_MODULES = { plan: 'planner', timeline: 'timeline', continuity: 'continuity', notes: 'research', insights: 'insights', tasks: 'tasks', workspace: 'workspace', ideas: 'research', structure: 'planner' };
+const TAB_MODULES = { plan: 'planner', timeline: 'timeline', continuity: 'continuity', notes: 'research', insights: 'insights', tasks: 'tasks', workspace: 'workspace', ideas: 'research', structure: 'planner', studio: 'research' };
 /** @param {string} tab a PROJECT_TABS key @returns {string | null} */
 export const tabModule = (tab) => TAB_MODULES[tab] ?? null;
 
