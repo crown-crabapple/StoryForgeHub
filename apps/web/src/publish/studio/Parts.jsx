@@ -2,10 +2,14 @@
 // The one exception is PreviewCard, which asks for a preview snapshot when the author presses its button (the same request the Book interior page makes).
 import { useEffect, useRef, useState } from 'react';
 import { BookCover } from '../../platform/BookCover.jsx';
+import { abilities } from '../../collab/model.js';
+import { chooseImage, uploadAsset } from '../../notes/upload.js';
+import { useSession } from '../../shared/session.jsx';
 import { Link } from '../../router.jsx';
 import { CoverDraftsButton } from '../../ai/CoverDrafts.jsx';
 import { createSnapshot, interiorUrls } from '../../interior/requests.js';
 import { LEVELS } from '../checks.js';
+import { detailsUrls, saveDetails } from '../details.js';
 import { ANCHORS, EXPORT_BUTTONS, checkSummary, timeText } from './model.js';
 
 /** Scroll a card of this page into view and move focus to it. @param {string} id */
@@ -143,9 +147,9 @@ export function IncludedContentCard({ content }) {
 /**
  * The live preview: the interior preview in the same sandboxed frame the Book interior page uses, made when the author presses the button (a snapshot of the book as it is).
  * The settings, the report and the layout summary stay on the Book interior page.
- * @param {{ bookId: string, interiorTo: string, initialSnapshotId?: string | null }} props
+ * @param {{ bookId: string, interiorTo: string, initialSnapshotId?: string | null, edition?: string | null }} props `edition` is the slug of the edition to lay out (none: the primary).
  */
-export function PreviewCard({ bookId, interiorTo, initialSnapshotId = null }) {
+export function PreviewCard({ bookId, interiorTo, initialSnapshotId = null, edition = null }) {
   const [snapshotId, setSnapshotId] = useState(/** @type {string | null} */ (initialSnapshotId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(/** @type {string | null} */ (null));
@@ -159,7 +163,7 @@ export function PreviewCard({ bookId, interiorTo, initialSnapshotId = null }) {
   async function make() {
     setBusy(true);
     setError(null);
-    const r = await createSnapshot(bookId);
+    const r = await createSnapshot(bookId, undefined, edition);
     if (!alive.current) return;
     setBusy(false);
     if (r.ok) setSnapshotId(r.snapshotId);
@@ -187,18 +191,94 @@ export function PreviewCard({ bookId, interiorTo, initialSnapshotId = null }) {
   );
 }
 
-/** The cover card. @param {{ book: any }} props */
-export function CoverCard({ book }) {
+/** The sha256 of the book's book.md as it is now, or null when it cannot be read. @param {string} bookId */
+async function readBookSha(bookId) {
+  try {
+    const res = await fetch(detailsUrls(bookId).raw, { headers: { accept: 'application/json' } });
+    const json = res.ok ? await res.json() : null;
+    return typeof json?.sha256 === 'string' ? json.sha256 : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The cover card: the cover, "Upload cover…" (an image goes to the book's assets, then book.md names it) and "Remove cover". The card shows the new cover itself; `onChanged` tells the page that book.md changed.
+ * @param {{ book: any, onChanged?: () => void }} props
+ */
+export function CoverCard({ book, onChanged = undefined }) {
+  const readOnly = abilities(useSession()).readOnly;
+  const [override, setOverride] = useState(/** @type {{ cover_state: string, cover_url: string | null } | null} */ (null));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(/** @type {string | null} */ (null));
+  const [note, setNote] = useState(/** @type {string | null} */ (null));
   if (!book) return null;
-  const image = book.cover_state === 'image';
+  const shown = override ? { ...book, ...override } : book;
+  const image = shown.cover_state === 'image';
+  const hasCover = shown.cover_state !== 'none' && shown.cover_state !== undefined;
+
+  /** Point book.md at `path` (null: no cover) and show the result. */
+  async function setCover(path) {
+    const sha = await readBookSha(book.id);
+    if (sha === null) return 'The book could not be read, so the cover was not changed.';
+    const r = await saveDetails(book.id, { cover: path }, sha);
+    if (!r.ok) return r.message;
+    setOverride(path === null ? { cover_state: 'none', cover_url: null } : { cover_state: 'image', cover_url: `/api/books/${encodeURIComponent(book.id)}/cover?v=${Date.now()}` });
+    onChanged?.();
+    return null;
+  }
+
+  async function onPick(/** @type {File} */ file) {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    const up = await uploadAsset(book.id, file, 'cover');
+    const failure = up.ok ? await setCover(up.path) : up.message;
+    setBusy(false);
+    if (failure) setError(failure);
+    else setNote('The cover was changed.');
+  }
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    const failure = await setCover(null);
+    setBusy(false);
+    if (failure) setError(failure);
+    else setNote('The cover was removed.');
+  }
+
   return (
     <Card title="Cover" id={ANCHORS.cover}>
       <div className="studio-cover">
         <div aria-hidden={image ? undefined : 'true'}>
-          <BookCover book={book} width={110} height={150} />
+          <BookCover book={shown} width={110} height={150} />
         </div>
         <div className="studio-cover-text">
           <p>{image ? 'A cover image is set.' : 'No cover image yet. A cover is drawn from the title.'}</p>
+          {!readOnly && (
+            <p className="studio-cover-actions">
+              <button type="button" className="btn" disabled={busy} onClick={() => chooseImage(onPick)}>
+                {busy ? 'Working…' : 'Upload cover…'}
+              </button>{' '}
+              {hasCover && (
+                <button type="button" className="btn btn-quiet" disabled={busy} onClick={remove}>
+                  Remove cover
+                </button>
+              )}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="field-error">
+              {error}
+            </p>
+          )}
+          {note && (
+            <p role="status" className="secondary">
+              {note}
+            </p>
+          )}
           <CoverDraftsButton book={book} />
         </div>
       </div>

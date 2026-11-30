@@ -82,12 +82,12 @@ describe('studio model', () => {
   });
   test('tab counts follow the filters; tab items; tab from the URL', () => {
     const md = model();
-    assert.deepEqual(m.tabCounts(md), { open: 5, resolved: 4, all: 9 });
-    assert.deepEqual(m.tabCounts(md, { source: ['suggestion'] }), { open: 2, resolved: 2, all: 4 });
+    assert.deepEqual(m.tabCounts(md), { open: 5, deferred: 0, resolved: 4, all: 9 });
+    assert.deepEqual(m.tabCounts(md, { source: ['suggestion'] }), { open: 2, deferred: 0, resolved: 2, all: 4 });
     assert.equal(m.tabItems(md, 'resolved').length, 4);
     assert.equal(m.tabItems(md, 'all').length, 9);
     assert.equal(m.normalizeTab('bogus'), 'open');
-    assert.deepEqual(m.parseQueueSearch('?item=suggestion%3Asug_1&tab=resolved'), { source: [], severity: [], item: 'suggestion:sug_1', tab: 'resolved' });
+    assert.deepEqual(m.parseQueueSearch('?item=suggestion%3Asug_1&tab=resolved'), { source: [], severity: [], item: 'suggestion:sug_1', tab: 'resolved', pass: null, inPass: true });
     assert.equal(m.parseQueueSearch('?item=bogus:x').item, null);
     assert.equal(m.queueSearch({ item: 'task:tsk_1', tab: 'all' }), '?item=task%3Atsk_1&tab=all');
     assert.equal(m.queueSearch({ tab: 'open' }), '');
@@ -142,11 +142,11 @@ describe('studio page', () => {
     assert.match(markup, /Continuity findings, suggested changes and tasks in one place\./);
     assert.deepEqual(
       all.filter((n) => n.tag === 'li' && n.attrs['data-tile']).map((n) => n.attrs['data-tile']),
-      ['open', 'suggestion', 'continuity', 'task', 'resolved'],
+      ['open', 'suggestion', 'continuity', 'task', 'deferred', 'resolved'],
     );
     assert.deepEqual(
       all.filter((n) => n.tag === 'a' && n.attrs.class?.includes('rq-tab')).map(text),
-      ['Open (5)', 'Resolved (4)', 'All (9)'],
+      ['Open (5)', 'Deferred (0)', 'Resolved (4)', 'All (9)'],
     );
     assert.match(markup, /Batch actions:/);
     assert.deepEqual(audit(markup, { landmarks: ['main'] }), []);
@@ -222,9 +222,9 @@ describe('studio page', () => {
     assert.ok(!buttons(markup).some((b) => ['Accept', 'Decline', 'Dismiss', 'Mark done', 'Apply & next'].includes(b)));
     assert.match(markup, /Accepted/);
   });
-  test('the existing batch actions are still the only batch actions', () => {
+  test('the batch actions are accept, decline and defer', () => {
     const markup = view({ selected: ['sug_1'] });
-    assert.deepEqual(buttons(markup).filter((b) => b.endsWith('selected')), ['Accept selected', 'Decline selected']);
+    assert.deepEqual(buttons(markup).filter((b) => b.endsWith('selected')), ['Accept selected', 'Decline selected', 'Defer selected']);
   });
 });
 

@@ -26,6 +26,7 @@ export function pickerGroups(targets, objects, query) {
   const asItems = (rows) => filterObjects(rows, query).map((o) => ({ ...o, ref: o.link.replace(/^\[\[|\]\]$/g, '') }));
   const groups = [{ key: 'book', title: 'This book', items: asItems(targets.book ?? []) }];
   if (targets.series) groups.push({ key: 'series', title: `Series: ${targets.series.title ?? targets.series.slug} (shared)`, items: asItems(targets.series.items) });
+  if (targets.universe) groups.push({ key: 'universe', title: `Universe: ${targets.universe.title ?? targets.universe.slug} (shared)`, items: asItems(targets.universe.items ?? []) });
   for (const b of targets.books ?? []) groups.push({ key: `book:${b.slug}`, title: `Other book: ${b.title ?? b.slug}`, items: asItems(b.items) });
   return groups.filter((g) => g.items.length > 0);
 }

@@ -129,11 +129,11 @@ async function call(url, init, fetchImpl) {
 
 /**
  * Start checking the EPUB of a book with the options the dialog has.
- * @param {string} bookId @param {{ sceneTitles?: boolean, excludeStatuses?: string[] }} options @param {typeof fetch} [fetchImpl]
+ * @param {string} bookId @param {{ sceneTitles?: boolean, excludeStatuses?: string[], edition?: string | null }} options `edition` is an edition slug: the check is of that edition; without it, of the primary. @param {typeof fetch} [fetchImpl]
  * @returns {Promise<{ ok: true, id: string } | { ok: false, message: string }>}
  */
 export async function startValidation(bookId, options, fetchImpl = defaultFetch) {
-  const body = { sceneTitles: options.sceneTitles === true, excludeStatuses: options.excludeStatuses ?? [], include: 'manuscript' };
+  const body = { sceneTitles: options.sceneTitles === true, excludeStatuses: options.excludeStatuses ?? [], include: 'manuscript', ...(typeof options.edition === 'string' && options.edition !== '' ? { edition: options.edition } : {}) };
   const r = await call(validationUrls(bookId).start, { method: 'POST', headers: WRITE_HEADERS, body: JSON.stringify(body) }, fetchImpl);
   if (r.status === 202 && typeof r.json?.validationId === 'string') return { ok: true, id: r.json.validationId };
   return { ok: false, message: explainValidationFailure(r.status, r.json) };

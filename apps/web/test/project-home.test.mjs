@@ -192,9 +192,9 @@ describe('ProjectHome page', () => {
     assert.equal(all.filter((n) => n.tag === 'h1').length, 1);
     assert.ok(markup.includes('The Salt Orchard'));
     const sections = all.filter((n) => n.tag === 'section');
-    assert.equal(sections.length, 10); // 6 cards + 4 inspector sections
+    assert.equal(sections.length, 12); // 8 cards (incl. Milestone progress and Activity) + 4 inspector sections
     for (const s of sections) assert.ok(s.attrs['aria-labelledby'], 'section has a label');
-    for (const t of ['Resume Workspace', 'Manuscript Progress', 'Today', 'Priorities / Next actions', 'Open Questions', 'Goals', 'Project Inspector']) assert.ok(markup.includes(`>${t}</h2>`), t);
+    for (const t of ['Resume Workspace', 'Manuscript Progress', 'Milestone progress', 'Today', 'Priorities / Next actions', 'Open Questions', 'Goals', 'Activity', 'Project Inspector']) assert.ok(markup.includes(`>${t}</h2>`), t);
     for (const t of ['Needs attention', 'Project health', 'Key links']) assert.ok(markup.includes(`>${t}</h3>`), t);
     assert.ok(markup.includes('Attention summary'));
     assert.deepEqual(audit(markup, { landmarks: ['main'] }), []);
@@ -238,5 +238,20 @@ describe('ProjectHome page', () => {
     const onlySug = render(wrap(ALL), { off: ['continuity'] });
     assert.ok(onlySug.includes('>Suggestions</a>') && !onlySug.includes('>Continuity</a>'));
     assert.ok(noTasks.includes('>Resume Workspace</h2>') && noTasks.includes('>Key links</h3>'));
+  });
+});
+
+describe('ProjectHome Phase 9 M1', () => {
+  test('priority pill in Priorities, planned totals in Manuscript Progress, the milestone stepper', () => {
+    const task = (id, priority) => ({ id, slug: id, title: `Task ${id}`, created: '2026-01-01', priority });
+    const planned = { ...book, planned_chapters: 28, planned_scenes: 90, milestones: { outline: { done: true, done_at: '2026-01-05' } } };
+    const ins = { ...insights, manuscript: { ...insights.manuscript, chapters: Array.from({ length: 12 }, () => ({})) }, book: { ...insights.book, scenes: 24 } };
+    const markup = render(wrap({ ...ALL, book: planned, insights: ins, doing: { tasks: [] }, open: { tasks: [task('t1', 'high')] } }));
+    assert.ok(markup.includes('★ High'));
+    assert.ok(markup.includes('>Milestone progress</h2>'));
+    assert.ok(markup.includes('12 / 28') && markup.includes('24 / 90'));
+    assert.ok(markup.includes('data-state="done"') && markup.includes('aria-current="step"'));
+    const plain = render(wrap(ALL));
+    assert.ok(!plain.includes('★') && !plain.includes('12 / 28'));
   });
 });

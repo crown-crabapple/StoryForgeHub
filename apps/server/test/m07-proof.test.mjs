@@ -67,6 +67,7 @@ const SAMPLES = {
   'activity-session': ['POST', `${b}/activity/session`],
   archive: ['POST', `${S}/archive`],
   'attachment-upload': ['POST', `${b}/attachments?name=x.txt`],
+  'asset-upload': ['POST', `${b}/assets?for=cover&name=x.png`],
   body: ['PUT', `${S}/body`],
   'chapter-archive': ['POST', `${b}/chapters/1/archive`],
   'chapter-create': ['POST', `${b}/chapters`],
@@ -197,6 +198,22 @@ const SAMPLES = {
   'goal-remove': ['DELETE', `${b}/goals/goal_X`],
   'task-create': ['POST', `${b}/tasks`],
   'task-status': ['POST', `${b}/tasks/task_X/status`],
+  'task-priority': ['POST', `${b}/tasks/task_X/priority`],
+  'decision-create': ['POST', `${b}/decisions`],
+  'decision-update': ['POST', `${b}/decisions/x`],
+  'decision-archive': ['POST', `${b}/decisions/x/archive`],
+  'edition-create': ['POST', `${b}/editions`],
+  'edition-init': ['POST', `${b}/editions/init`],
+  'edition-update': ['POST', `${b}/editions/x`],
+  'edition-primary': ['POST', `${b}/editions/x/primary`],
+  'edition-archive': ['POST', `${b}/editions/x/archive`],
+  'inspiration-note': ['POST', `${b}/inspiration/note`],
+  'inspiration-archive': ['POST', `${b}/inspiration/archive`],
+  'pass-create': ['POST', `${b}/passes`],
+  'pass-update': ['POST', `${b}/passes/x`],
+  'pass-archive': ['POST', `${b}/passes/x/archive`],
+  'review-defer': ['POST', `${b}/review/defer`],
+  'review-reopen': ['POST', `${b}/review/reopen`],
   'profile-save': ['PUT', '/api/profile'],
   'profile-switch': ['POST', '/api/profile/switch'],
   'profile-delete': ['DELETE', '/api/profiles/proof-x'],
@@ -239,6 +256,9 @@ const SAMPLES = {
   'book-title': ['POST', `${b}/title`],
   'book-metadata': ['PUT', `${b}/metadata`],
   'series-create': ['POST', '/api/series'],
+  'universe-create': ['POST', '/api/universes'],
+  'universe-update': ['POST', '/api/universes/north-realm'],
+  'universe-series': ['POST', '/api/universes/north-realm/series'],
   'book-move-to-series': ['POST', `${b}/move-to-series`],
   'book-detach-from-series': ['POST', `${b}/detach-from-series`],
   'canon-create': ['POST', `${b}/canon`],
@@ -247,6 +267,7 @@ const SAMPLES = {
   'webhook-revoke': ['DELETE', '/api/webhooks/whk_X'],
   // v3 ADR 0007: a member's own workspace state (class `self`: every signed-in member, never a share)
   'me-workspace-save': ['PUT', '/api/me/workspace'],
+  'me-notifications-read': ['POST', '/api/me/notifications/read'],
 };
 const matchOf = (method, url) => {
   const p = url.split('?')[0];
@@ -257,7 +278,7 @@ const bodyFor = (route) => (route === 'body' || route === 'scene-raw' || route =
 /** GET paths per class (the class is what classifyRead says; the sample lists are what the sweep covers). */
 const GET_SAMPLES = {
   read: [
-    '/api/health', '/api/status', '/api/library', '/api/books', '/api/search?q=ferry', '/api/templates', '/api/preferences', '/api/prompts', '/api/index/status', '/api/extensions', '/api/extensions/active',
+    '/api/health', '/api/status', '/api/library', '/api/universes', '/api/books', '/api/search?q=ferry', '/api/templates', '/api/preferences', '/api/prompts', '/api/index/status', '/api/extensions', '/api/extensions/active',
     b, `${b}/cover`, `${S}`, `${b}/diagnostics`, `${b}/continuity`, `${b}/threads`, `${b}/timeline`, `${b}/graph`, `${b}/codex/entries`, `${b}/mentions`,
     // private project data: members only, never a share (DECISIONS 12)
     `${b}/receipts`, `${b}/receipts/verify`, `${b}/suggestions`, `${b}/comments`, `${b}/notes`, `${b}/scene-notes`, `${S}/revisions`, `${b}/activity`,

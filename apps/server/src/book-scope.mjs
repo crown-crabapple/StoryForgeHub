@@ -8,10 +8,32 @@
 import { isLimited, roleOnBook } from './policy.mjs';
 
 const FORBIDDEN = { status: 403, body: { error: 'forbidden', code: 'BOOK_ACCESS', message: 'you do not have access to that book' } };
+const UNIVERSE_ONLY_ALL = { status: 403, body: { error: 'forbidden', code: 'UNIVERSE_ACCESS', message: 'universe data changes every book of every series in the universe; only a member with access to all books can change it' } };
 const SERIES_ONLY_ALL = { status: 403, body: { error: 'forbidden', code: 'SERIES_ACCESS', message: 'shared series data changes every book of the series; only a member with access to all books can change it' } };
 
 /** @param {any} p @param {unknown} id */
 const has = (p, id) => typeof id === 'string' && roleOnBook(p, id) !== null;
+
+/**
+ * v3 Phase 9 M6 (ADR 0014): a universe row for a limited member: the series slugs they cannot see (no book of that series is theirs) are dropped, and a universe with none left
+ * is dropped. `visible` is the set of series slugs the member has a book in (from the same member's /api/library series rows).
+ * @param {any} universes @param {Set<string>} visible
+ */
+export const narrowUniverses = (universes, visible) =>
+  (Array.isArray(universes) ? universes : [])
+    .map((/** @type {any} */ u) => ({ ...u, series: (u?.series ?? []).filter((/** @type {string} */ s) => visible.has(s)) }))
+    .filter((/** @type {any} */ u) => u.series.length > 0);
+
+/**
+ * GET /api/universes for one principal: everything for an owner or a member with every book; for a limited member, narrowUniverses over the series they have a book in.
+ * @param {any} principal @param {any} repository @param {any[]} rows
+ */
+export async function universesFor(principal, repository, rows) {
+  if (!isLimited(principal)) return rows;
+  const info = await repository.libraryInfo();
+  const visible = new Set((info.series ?? []).filter((/** @type {any} */ s) => (s?.book_ids ?? []).some((/** @type {unknown} */ id) => has(principal, id))).map((/** @type {any} */ s) => s.slug));
+  return narrowUniverses(rows, visible);
+}
 
 /** The reads about no book that a limited member may make, and how each answer is narrowed. */
 const NARROW = {
@@ -30,7 +52,11 @@ const NARROW = {
     series: (body?.series ?? [])
       .map((/** @type {any} */ s) => ({ ...s, book_ids: (s?.book_ids ?? []).filter((/** @type {unknown} */ id) => has(p, id)) }))
       .filter((/** @type {any} */ s) => s.book_ids.length > 0),
+    // the universes that still list a series the member has a book in, with only those series
+    universes: narrowUniverses(body?.universes, new Set((body?.series ?? []).filter((/** @type {any} */ s) => (s?.book_ids ?? []).some((/** @type {unknown} */ id) => has(p, id))).map((/** @type {any} */ s) => s.slug))),
   }),
+  /** GET /api/universes: narrowed by the router (it needs the library's series rows; see universesFor) */
+  '/api/universes': null,
   // library settings, prompt components, templates and the health probe carry no book content
   '/api/preferences': null,
   '/api/prompts': null,
@@ -104,10 +130,15 @@ export function scopeRead(principal, pathname, params) {
 export async function guardSeriesWrite(principal, match, body, repository) {
   if (!isLimited(principal) || !match.bookId) return null;
   const b = body !== null && typeof body === 'object' ? body : {};
-  const isSharedEntry = async (/** @type {unknown} */ id) => {
-    if (typeof id !== 'string' || id === '') return false;
+  const entryOf = async (/** @type {unknown} */ id) => {
+    if (typeof id !== 'string' || id === '') return null;
     const e = await repository.getEntry(match.bookId, id);
-    return Boolean(e && e.shared);
+    return e && e.shared ? e : null;
+  };
+  // v3 Phase 9 M6 (ADR 0014): a universe entry reaches every book of every member series, so it needs the same access as a series entry does (every book): a limited member is refused
+  const refusalFor = async (/** @type {unknown} */ id) => {
+    const e = await entryOf(id);
+    return e ? (e.scope === 'universe' ? UNIVERSE_ONLY_ALL : SERIES_ONLY_ALL) : null;
   };
   switch (match.route) {
     case 'entry-move-to-series':
@@ -116,7 +147,7 @@ export async function guardSeriesWrite(principal, match, body, repository) {
       return SERIES_ONLY_ALL;
     case 'entry-create':
     case 'codex-type-create':
-      return b.where !== undefined && b.where !== 'book' ? SERIES_ONLY_ALL : null;
+      return b.where === 'universe' ? UNIVERSE_ONLY_ALL : b.where !== undefined && b.where !== 'book' ? SERIES_ONLY_ALL : null;
     case 'labels-set':
       return b.scope !== undefined && b.scope !== 'book' ? SERIES_ONLY_ALL : null;
     case 'entry-restore':
@@ -126,19 +157,20 @@ export async function guardSeriesWrite(principal, match, body, repository) {
     case 'entry-slug':
     case 'entry-archive':
     case 'entry-body':
-      return (await isSharedEntry(match.entryId)) ? SERIES_ONLY_ALL : null;
+      return refusalFor(match.entryId);
     case 'suggestion-create':
-      return (await isSharedEntry(b.target)) ? SERIES_ONLY_ALL : null;
+      return refusalFor(b.target);
     case 'suggestion-decide':
     case 'suggestion-hunk-decide': {
       const got = await repository.getSuggestion(match.bookId, match.suggestionId);
-      return got?.ok && (await isSharedEntry(got.suggestion?.target)) ? SERIES_ONLY_ALL : null;
+      return got?.ok ? refusalFor(got.suggestion?.target) : null;
     }
     case 'suggestion-batch': {
       for (const id of Array.isArray(b.ids) ? b.ids.slice(0, 50) : []) {
         if (typeof id !== 'string') continue;
         const got = await repository.getSuggestion(match.bookId, id);
-        if (got?.ok && (await isSharedEntry(got.suggestion?.target))) return SERIES_ONLY_ALL;
+        const refusal = got?.ok ? await refusalFor(got.suggestion?.target) : null;
+        if (refusal) return refusal;
       }
       return null;
     }

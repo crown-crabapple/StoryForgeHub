@@ -1,0 +1,29 @@
+/* the interior presets panel: tokens only */
+.interior-presets {
+  margin-top: var(--s5);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--divider);
+}
+.interior-presets-h {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-15);
+}
+.interior-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s2) 0;
+}
+.interior-presets-row input[type='text'],
+.interior-presets-row select {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.interior-presets-confirm {
+  margin: var(--s2) 0;
+  padding: var(--s3);
+  background: var(--active-bg);
+  border: 1px solid var(--active-border);
+  border-radius: var(--r-control);
+}

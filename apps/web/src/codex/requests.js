@@ -8,14 +8,14 @@ const base = (bookId) => `/api/books/${enc(bookId)}`;
  * New entry. For a type that does not exist yet (`newType`), the type file is created first and the entry gets the type's default field
  * labels with empty values (what the server would take from the type file).
  * @param {string} bookId
- * `where: 'series'` (M07-J01b) makes a shared entry in the book's series (and, for a new type, the type file in the series); the default is the book.
+ * `where: 'series'` (M07-J01b) makes a shared entry in the book's series (and, for a new type, the type file in the series); `where: 'universe'` (ADR 0014) does the same in the book's universe; the default is the book.
  * Fields of a new type are labels, or typed items `{ label, kind, choices? }`; the entry starts with each label empty.
- * @param {{ type: string, name: string, slug?: string, status?: string, where?: 'book' | 'series', newType?: { name: string, plural?: string, fields: (string | { label: string })[] } | null }} f
+ * @param {{ type: string, name: string, slug?: string, status?: string, where?: 'book' | 'series' | 'universe', newType?: { name: string, plural?: string, fields: (string | { label: string })[] } | null }} f
  * @returns {{ method: 'POST', url: string, body: Record<string, unknown> }[]}
  */
 export function newEntryRequests(bookId, { type, name, slug, status = 'seed', where = 'book', newType = null }) {
   const out = [];
-  const here = where === 'series' ? { where: 'series' } : {};
+  const here = where === 'series' || where === 'universe' ? { where } : {};
   if (newType) {
     out.push({
       method: /** @type {const} */ ('POST'),

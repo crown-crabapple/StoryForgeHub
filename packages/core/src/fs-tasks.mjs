@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { checkContinuity } from '@storyforge/continuity';
 import { extractDocs, validate } from '@storyforge/format';
-import { editFrontMatterLine, slugify, ulid } from '@storyforge/manuscript';
+import { editFrontMatterLine, removeFrontMatterLine, slugify, ulid } from '@storyforge/manuscript';
 import { openStore } from '@storyforge/store';
 import { parseFrontMatter } from './fm.mjs';
 import { isoSecond } from './sessions.mjs';
@@ -14,6 +14,8 @@ export const TASKS_DIR = 'planning/tasks';
 export const TASK_STATUSES = ['open', 'doing', 'done', 'dropped'];
 /** M12 W3: who a task is for. A task without the `for` line is for the author. */
 export const TASK_FOR = ['ai', 'author'];
+/** v3 Phase 9 M1: a task's optional priority. */
+export const TASK_PRIORITIES = ['high', 'medium', 'low'];
 const TASK_SCHEMA = 'storyforge.task/v1';
 const CONTROL_RE = new RegExp(`[\x00-\x1f\x7f]`);
 const fail = (code, extra = {}) => ({ ok: false, code, ...extra });
@@ -36,6 +38,7 @@ function summarise(rel, file) {
     title: typeof fm.title === 'string' ? fm.title : path.posix.basename(rel, '.md'),
     status: TASK_STATUSES.includes(fm.status) ? fm.status : 'open',
     for: fm.for === 'ai' ? 'ai' : 'author',
+    priority: TASK_PRIORITIES.includes(fm.priority) ? fm.priority : null,
     source: source ? { kind: typeof source.kind === 'string' ? source.kind : 'manual', code: typeof source.code === 'string' ? source.code : null, fingerprint: typeof source.fingerprint === 'string' ? source.fingerprint : null } : { kind: 'manual', code: null, fingerprint: null },
     targets: (Array.isArray(fm.targets) ? fm.targets : []).filter((t) => isMap(t) && typeof t.id === 'string').map((t) => ({
       id: t.id, line: Number.isInteger(t.line) ? t.line : null, quote: typeof t.quote === 'string' ? t.quote : null, sha256: typeof t.sha256 === 'string' ? t.sha256 : null,
@@ -316,5 +319,31 @@ export function createTaskMethods({ root, afterWrite = () => {}, reconcile, now 
     return { ok: true, code: 'OK', id: task.id, slug: task.slug, status, for: opts?.for ?? task.for, path: task.path, sha256: after?.sha256 ?? null };
   }
 
-  return { listTasks, getTask, createTask, setTaskStatus };
+  /**
+   * v3 Phase 9 M1: set a task's priority (high, medium, low), or remove it with null. A single-line front-matter edit of that one file; `baseSha256` (optional) is the
+   * file the author saw (a stale one is CONFLICT). Refusals: BAD_ARGS, NOT_FOUND, CONFLICT, REFUSED_UNSIMPLE_FIELD.
+   * @param {string} bookId @param {string} ref the task's id or slug @param {string | null} priority @param {{ baseSha256?: string }} [opts]
+   */
+  async function setTaskPriority(bookId, ref, priority, opts = {}) {
+    if (priority !== null && !TASK_PRIORITIES.includes(priority)) return fail('BAD_ARGS', { message: `priority must be one of ${TASK_PRIORITIES.join(', ')}, or null` });
+    const found = await findBook(bookId);
+    if (!found || typeof ref !== 'string') return fail('NOT_FOUND');
+    const store = await openStore(bookRootOf(found.book), { recover: false });
+    const task = (await readTasks(store)).find((t) => t.id === ref || t.slug === ref);
+    if (!task) return fail('NOT_FOUND');
+    const cur = await store.read(task.path);
+    if (!cur) return fail('NOT_FOUND');
+    if (opts.baseSha256 !== undefined && opts.baseSha256 !== cur.sha256) return fail('CONFLICT', { current: null });
+    const edit = priority === null ? removeFrontMatterLine(cur.bytes, 'priority') : editFrontMatterLine(cur.bytes, 'priority', priority, { plain: true, anchors: ['status'] });
+    if (!edit.ok) return fail(edit.code, { message: edit.message });
+    if (edit.changed) {
+      const r = await store.write(task.path, edit.buf, { baseSha256: cur.sha256 });
+      if (!r.ok) return r.code === 'CONFLICT' ? fail('CONFLICT', { current: null }) : fail(r.code, r.message ? { message: r.message } : {});
+      await refresh(found.book);
+    }
+    const after = await store.read(task.path);
+    return { ok: true, code: 'OK', id: task.id, slug: task.slug, priority, path: task.path, sha256: after?.sha256 ?? null };
+  }
+
+  return { listTasks, getTask, createTask, setTaskStatus, setTaskPriority };
 }

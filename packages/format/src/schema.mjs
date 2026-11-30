@@ -1,7 +1,7 @@
 // Per-kind field tables (spec sections 4-7 and 11.1) and the E102 / I401 / E103 checks.
 import path from 'node:path';
 import { isValidId, isValidSlug } from './ids.mjs';
-import { checkPreferences, STYLE_RULE_IDS } from './preferences.mjs';
+import { checkPreferences, preferenceProblems, STYLE_RULE_IDS } from './preferences.mjs';
 
 /**
  * Field type codes: str, int (>= 0), int1 (>= 1), num, bool, list, map, any, slug,
@@ -19,6 +19,12 @@ export const KINDS = {
     required: ['slug', 'title', 'status'],
     fields: { slug: 'slug', title: 'str', status: ['planned', 'active', 'complete', 'archived'], previous_slugs: 'list' },
   },
+  // v3 Phase 9 M6 (ADR 0014, additive within v1): a library-level record above series, at _universes/<slug>/universe.md
+  universe: {
+    prefix: 'universe',
+    required: ['slug', 'title'],
+    fields: { slug: 'slug', title: 'str', series: 'list', previous_slugs: 'list' },
+  },
   book: {
     prefix: 'book',
     required: ['slug', 'title', 'profile', 'status'],
@@ -28,6 +34,8 @@ export const KINDS = {
       profile: ['fiction', 'nonfiction', 'memoir', 'selfhelp'],
       status: ['planning', 'drafting', 'revising', 'complete', 'archived'],
       genre: 'list', word_target: 'int', daily_word_goal: 'int1', cover: 'str', cover_color: 'hex', language: 'str', previous_slugs: 'list', preferences: 'map',
+      // v3 Phase 9 M1 (additive within v1): planned totals, the author's draft version, and the fixed milestone track.
+      planned_chapters: 'int1', planned_scenes: 'int1', draft_version: 'str', milestones: 'map',
     },
   },
   act: {
@@ -38,7 +46,8 @@ export const KINDS = {
   chapter: {
     prefix: 'chap',
     required: ['chapter'],
-    fields: { chapter: 'int', label: 'str', title: 'str', status: 'str', summary: 'str' },
+    // image: v3 Phase 9 M3 (additive within v1), a book-relative image path (E103 if it escapes the book)
+    fields: { chapter: 'int', label: 'str', title: 'str', status: 'str', summary: 'str', image: 'str' },
   },
   scene: {
     prefix: 'scene',
@@ -56,6 +65,8 @@ export const KINDS = {
     fields: {
       slug: 'slug', type: 'str', name: 'str', aliases: 'list', status: ['seed', 'sketch', 'canon'],
       role: 'str', first_appearance: 'str', image: 'str', fields: 'map', related: 'list', previous_slugs: 'list',
+      // v3 Phase 9 M3 (additive within v1): canon level (separate from status), confirmed facts and named states over chapters
+      canon_level: ['primary', 'secondary', 'tentative'], facts: 'list', states: 'list',
     },
   },
   thread: {
@@ -107,7 +118,8 @@ export const KINDS = {
   'asset-note': {
     prefix: 'note',
     required: ['asset', 'created', 'sha256'],
-    fields: { asset: 'str', prompt: 'str', provider: 'str', model: 'str', locality: ['local', 'cloud'], created: 'any', sha256: 'str' },
+    // caption, tags, links: v3 Phase 9 M3 (additive within v1), for inspiration images under assets/inspiration/
+    fields: { asset: 'str', prompt: 'str', provider: 'str', model: 'str', locality: ['local', 'cloud'], created: 'any', sha256: 'str', caption: 'str', tags: 'list', links: 'list' },
   },
   // Added 2026-11-02, M05-J06 (additive within v1): a proposed change to a canonical file, under suggestions/<YYYY>/. Never story text or canon.
   suggestion: {
@@ -146,7 +158,8 @@ export const KINDS = {
   task: {
     prefix: 'note',
     required: ['slug', 'title', 'status'],
-    fields: { slug: 'slug', title: 'str', status: ['open', 'doing', 'done', 'dropped'], source: 'map', targets: 'list', created: 'any', for: ['ai', 'author'] },
+    // priority: v3 Phase 9 M1 (additive within v1).
+    fields: { slug: 'slug', title: 'str', status: ['open', 'doing', 'done', 'dropped'], source: 'map', targets: 'list', created: 'any', for: ['ai', 'author'], priority: ['high', 'medium', 'low'] },
   },
   // Added 2026-11-05, Story Planner M1 (ADR 0003, additive within v1): one causal link between two scenes, under planning/links/. Never story text or canon.
   link: {
@@ -217,10 +230,35 @@ export const KINDS = {
     // M12 W2 (additive within v1): a workspace doc (planning/workspace/, planning/state/chapter-NN/, planning/development/) says which kind it is; `chapter` is the state doc's chapter.
     fields: { title: 'str', locked: 'bool', workspace: ['book', 'style', 'state', 'other'], chapter: 'int' },
   },
+  // Added v3 Phase 9 M4 (ADR 0012, additive within v1): one edition of the book, under publish/editions/. The body is notes. Never story text.
+  edition: {
+    prefix: 'note',
+    required: ['slug', 'name', 'format'],
+    fields: { slug: 'slug', name: 'str', format: ['print', 'ebook', 'hardcover'], primary: 'bool', isbn: 'str', version: 'str', interior: 'map', include: 'map', cover: 'str', distribution: 'map', created: 'any' },
+  },
+  // Added v3 Phase 9 M3 (additive within v1): a story decision with its alternatives, under planning/decisions/. The body is the rationale. Never story text or canon.
+  decision: {
+    prefix: 'note',
+    required: ['slug', 'title', 'status'],
+    fields: { slug: 'slug', title: 'str', question: 'str', status: ['open', 'decided'], alternatives: 'list', chosen: 'str', implications: 'list', links: 'list', created: 'any' },
+  },
+  // Added v3 Phase 9 M2 (additive within v1): a named editorial pass, under planning/passes/. `items` are review refs (REVIEW_REF_RE). Never story text or canon.
+  pass: {
+    prefix: 'note',
+    required: ['slug', 'title', 'status'],
+    fields: { slug: 'slug', title: 'str', status: ['active', 'done'], goals: 'list', chapters_reviewed: 'list', items: 'list', created: 'any' },
+  },
+  // Added v3 Phase 9 M2 (additive within v1): the book's deferred review items, one file at planning/review/deferred.md. Never story text or canon.
+  'review-state': {
+    prefix: 'note',
+    required: [],
+    fields: { deferred: 'list' },
+  },
   research: {
     prefix: 'note',
     required: ['title'],
-    fields: { title: 'str', tags: 'list', canon: 'bool', sources: 'list', links: 'list' },
+    // stage, priority: v3 Phase 9 M1 (additive within v1); they mean something only on a note tagged `idea`.
+    fields: { title: 'str', tags: 'list', canon: 'bool', sources: 'list', links: 'list', stage: ['idea', 'explore', 'refine', 'decide'], priority: ['high', 'medium', 'low'] },
   },
   source: {
     prefix: 'note',
@@ -233,7 +271,7 @@ export const KINDS = {
 };
 
 // Added 2026-11-02, M07-J01 (additive within v1): `labels` on book/series (definitions) and on documents (names).
-for (const k of ['series', 'book', 'act', 'chapter', 'scene', 'entry', 'thread', 'event', 'doc', 'task']) KINDS[k].fields.labels = 'list';
+for (const k of ['series', 'universe', 'book', 'act', 'chapter', 'scene', 'entry', 'thread', 'event', 'doc', 'task', 'pass', 'decision']) KINDS[k].fields.labels = 'list';
 
 /** Kinds of a typed field in a codex type file (spec 5.1). */
 export const FIELD_KINDS = ['text', 'number', 'date', 'link', 'choice', 'list'];
@@ -288,6 +326,51 @@ export function isValidIsbn(value) {
 
 /** Longest `edition` text, in characters. */
 export const EDITION_MAX = 80;
+/** v3 Phase 9 M1: the longest `draft_version` (one line). */
+export const DRAFT_VERSION_MAX = 32;
+/** v3 Phase 9 M1: the fixed milestone stages of a book, in order. */
+export const MILESTONE_KEYS = ['outline', 'first_draft', 'revision', 'beta_read', 'final_edit', 'publish'];
+/** v3 Phase 9 M2: a review item: a suggestion id, a task id or a continuity fingerprint, with its source. */
+export const REVIEW_REF_RE = /^(suggestion|task|continuity):[A-Za-z0-9_-]{1,80}$/;
+/** v3 Phase 9 M2: limits of an editorial pass and of the deferred list. */
+/** v3 Phase 9 M3: limits of decisions, entry facts and states, and inspiration notes. */
+export const M3_LIMITS = Object.freeze({ alternatives: 20, altKey: 40, altText: 300, altNote: 1000, question: 500, implications: 30, implication: 300, links: 100, facts: 100, factText: 500, states: 50, stateName: 80, stateNote: 500, caption: 300, tags: 30 });
+/** v3 Phase 9 M4 (ADR 0012): edition formats, include lists and limits. */
+export const EDITION_FORMATS = Object.freeze(['print', 'ebook', 'hardcover']);
+export const EDITION_FRONT = Object.freeze(['title', 'copyright', 'dedication']);
+export const EDITION_BACK = Object.freeze(['about-author']);
+export const EDITION_STATUSES = Object.freeze(['outline', 'drafting', 'revised', 'final']);
+export const EDITION_LIMITS = Object.freeze({ name: 80, version: 80, bisac: 10, keywords: 50, keyword: 100, publisher: 200, amountMax: 100000 });
+export const BISAC_RE = /^[A-Z]{3}[0-9]{6}$/;
+export const CURRENCY_RE = /^[A-Z]{3}$/;
+export const PASS_LIMITS = Object.freeze({ title: 120, goals: 30, goalText: 200, chapters: 1000, items: 2000, deferred: 2000 });
+const MILESTONE_FIELDS = ['done', 'done_at', 'target'];
+
+/**
+ * The milestone map of book.md: only the fixed keys, each { done: bool, done_at?: YYYY-MM-DD, target?: YYYY-MM-DD }.
+ * @param {Record<string, any>} m @param {string} file @param {(code:string,file:string,loc:string,msg:string)=>void} add
+ */
+function checkMilestones(m, file, add) {
+  for (const [key, v] of Object.entries(m)) {
+    const loc = `milestones.${key}`;
+    if (!MILESTONE_KEYS.includes(key)) {
+      add('E102', file, loc, `milestone must be one of ${MILESTONE_KEYS.join(', ')}`);
+      continue;
+    }
+    if (!isPlainMap(v)) {
+      add('E102', file, loc, 'milestone must be a mapping with done, and optionally done_at and target');
+      continue;
+    }
+    if (typeof v.done !== 'boolean') add('E102', file, `${loc}.done`, 'done must be true or false');
+    for (const k of ['done_at', 'target']) {
+      if (isAbsent(v[k])) continue;
+      if (!(typeof v[k] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v[k]) && isIsoDate(v[k]))) add('E102', file, `${loc}.${k}`, `${k} must be a date YYYY-MM-DD`);
+    }
+    for (const k of Object.keys(v)) {
+      if (!MILESTONE_FIELDS.includes(k)) add('E102', file, `${loc}.${k}`, 'unknown milestone key');
+    }
+  }
+}
 
 /** @param {any} v */
 const isInt =(v) => typeof v === 'number' && Number.isInteger(v);
@@ -409,7 +492,7 @@ function checkCast(cast, file, add) {
  */
 function checkLabels(doc, add) {
   const { fm, file } = doc;
-  if (doc.kind === 'book' || doc.kind === 'series') {
+  if (doc.kind === 'book' || doc.kind === 'series' || doc.kind === 'universe') {
     const seen = new Set();
     fm.labels.forEach((l, i) => {
       if (!isPlainMap(l)) {
@@ -496,6 +579,180 @@ const isDueDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) 
  * @param {{fm:any, file:string}} doc
  * @param {(code:string,file:string,loc:string,msg:string)=>void} add
  */
+const ONE_LINE_BAD = /[\x00-\x1f\x7f]/;
+/** @param {unknown} v @param {number} max a one-line string of 1..max characters */
+const isLine = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max && !ONE_LINE_BAD.test(v);
+
+/** v3 Phase 9 M4 (ADR 0012): an edition's name, isbn, version, interior (the preferences.interior rules), include lists, cover and distribution. */
+function checkEdition(doc, add) {
+  const { fm, file } = doc;
+  const L = EDITION_LIMITS;
+  if (typeof fm.name === 'string' && !isLine(fm.name, L.name)) add('E102', file, 'name', `name must be one line of 1 to ${L.name} characters`);
+  if (!isAbsent(fm.isbn) && !isValidIsbn(fm.isbn)) add('E102', file, 'isbn', 'isbn must be a valid ISBN-10 or ISBN-13 (the check digit must match; hyphens are fine)');
+  if (!isAbsent(fm.version) && !isLine(fm.version, L.version)) add('E102', file, 'version', `version must be one line of 1 to ${L.version} characters`);
+  if (isPlainMap(fm.interior)) {
+    for (const p of preferenceProblems('interior', fm.interior)) add('E102', file, p.location, p.message);
+  }
+  if (isPlainMap(fm.include)) {
+    for (const [k, v] of Object.entries(fm.include)) {
+      const allowed = k === 'front' ? EDITION_FRONT : k === 'back' ? EDITION_BACK : k === 'exclude_statuses' ? EDITION_STATUSES : null;
+      if (!allowed) {
+        add('E102', file, `include.${k}`, `unknown include setting ${k} (front, back, exclude_statuses)`);
+        continue;
+      }
+      if (!Array.isArray(v) || v.some((x) => !allowed.includes(x)) || new Set(v).size !== v.length) add('E102', file, `include.${k}`, `${k} must be a list of distinct values from ${allowed.join(', ')}`);
+    }
+  }
+  if (!isAbsent(fm.cover) && !(typeof fm.cover === 'string' && fm.cover.startsWith('assets/') && fm.cover.length <= 300)) add('E102', file, 'cover', 'cover must be a path under assets/');
+  if (isPlainMap(fm.distribution)) {
+    const d = fm.distribution;
+    for (const k of Object.keys(d)) {
+      if (!['bisac', 'keywords', 'price', 'publication_date', 'publisher'].includes(k)) add('E102', file, `distribution.${k}`, `unknown distribution setting ${k}`);
+    }
+    if (!isAbsent(d.bisac) && !(Array.isArray(d.bisac) && d.bisac.length <= L.bisac && d.bisac.every((c) => typeof c === 'string' && BISAC_RE.test(c)))) add('E102', file, 'distribution.bisac', `bisac must be a list of at most ${L.bisac} codes like FIC009000`);
+    if (!isAbsent(d.keywords) && !(Array.isArray(d.keywords) && d.keywords.length <= L.keywords && d.keywords.every((w) => isLine(w, L.keyword)))) add('E102', file, 'distribution.keywords', `keywords must be a list of at most ${L.keywords} one-line keywords of 1 to ${L.keyword} characters`);
+    if (!isAbsent(d.price)) {
+      const p = d.price;
+      const ok = isPlainMap(p) && Object.keys(p).every((k) => k === 'amount' || k === 'currency') && typeof p.amount === 'number' && Number.isFinite(p.amount) && p.amount >= 0 && p.amount <= L.amountMax && Math.round(p.amount * 100) === p.amount * 100 && typeof p.currency === 'string' && CURRENCY_RE.test(p.currency);
+      if (!ok) add('E102', file, 'distribution.price', 'price must be { amount (0 or more, at most 2 decimals), currency (3 capital letters, e.g. USD) }');
+    }
+    if (!isAbsent(d.publication_date) && !isDueDate(d.publication_date)) add('E102', file, 'distribution.publication_date', 'publication_date must be a date YYYY-MM-DD');
+    if (!isAbsent(d.publisher) && !isLine(d.publisher, L.publisher)) add('E102', file, 'distribution.publisher', `publisher must be one line of 1 to ${L.publisher} characters`);
+  }
+}
+
+/**
+ * v3 Phase 9 M4 (ADR 0012): across one book's live edition files, slugs are unique and exactly one is primary.
+ * @param {{file:string, kind:string, archived:boolean, fm:any}[]} docs
+ * @param {(code:string,file:string,loc:string,msg:string)=>void} add
+ */
+export function checkEditions(docs, add) {
+  const eds = docs.filter((d) => d.kind === 'edition' && !d.archived);
+  if (eds.length === 0) return;
+  const bySlug = new Map();
+  for (const d of eds) if (typeof d.fm.slug === 'string') bySlug.set(d.fm.slug, [...(bySlug.get(d.fm.slug) ?? []), d]);
+  for (const [slug, list] of bySlug) if (list.length > 1) for (const d of list) add('E102', d.file, 'slug', `edition slug ${slug} is used twice`);
+  const primaries = eds.filter((d) => d.fm.primary === true);
+  if (primaries.length === 0) for (const d of eds) add('E102', d.file, 'primary', 'exactly one edition must be primary; none is');
+  if (primaries.length > 1) for (const d of primaries) add('E102', d.file, 'primary', 'exactly one edition must be primary; more than one is');
+}
+
+/** v3 Phase 9 M3: alternatives [{ key (slug), text, note? }] with unique keys; chosen names one of them; decided needs a choice. */
+function checkDecision(doc, add) {
+  const { fm, file } = doc;
+  if (fm.question !== undefined && fm.question !== null && !(typeof fm.question === 'string' && fm.question.length <= M3_LIMITS.question)) add('E102', file, 'question', `question must be text of at most ${M3_LIMITS.question} characters`);
+  const keys = new Set();
+  if (Array.isArray(fm.alternatives)) {
+    if (fm.alternatives.length > M3_LIMITS.alternatives) add('E102', file, 'alternatives', `at most ${M3_LIMITS.alternatives} alternatives`);
+    fm.alternatives.forEach((a, i) => {
+      if (!isPlainMap(a)) {
+        add('E102', file, `alternatives[${i}]`, 'alternative must be a mapping with key and text');
+        return;
+      }
+      if (typeof a.key !== 'string' || a.key.length > M3_LIMITS.altKey || !isValidSlug(a.key)) add('E102', file, `alternatives[${i}].key`, 'key must be a slug (a-z, 0-9, hyphens)');
+      else if (keys.has(a.key)) add('E102', file, `alternatives[${i}].key`, `key ${a.key} is used twice`);
+      else keys.add(a.key);
+      if (!isLine(a.text, M3_LIMITS.altText)) add('E102', file, `alternatives[${i}].text`, `text must be one line of 1 to ${M3_LIMITS.altText} characters`);
+      if (!isAbsent(a.note) && !(typeof a.note === 'string' && a.note.length <= M3_LIMITS.altNote)) add('E102', file, `alternatives[${i}].note`, `note must be text of at most ${M3_LIMITS.altNote} characters`);
+    });
+  }
+  if (typeof fm.chosen === 'string' && fm.chosen !== '' && !keys.has(fm.chosen)) add('E102', file, 'chosen', 'chosen must be the key of one of the alternatives');
+  if (fm.status === 'decided' && (typeof fm.chosen !== 'string' || fm.chosen === '')) add('E102', file, 'chosen', 'a decided decision needs a chosen alternative');
+  if (Array.isArray(fm.implications)) {
+    if (fm.implications.length > M3_LIMITS.implications) add('E102', file, 'implications', `at most ${M3_LIMITS.implications} implications`);
+    fm.implications.forEach((t, i) => {
+      if (!isLine(t, M3_LIMITS.implication)) add('E102', file, `implications[${i}]`, `implication must be one line of 1 to ${M3_LIMITS.implication} characters`);
+    });
+  }
+  if (Array.isArray(fm.links)) {
+    if (fm.links.length > M3_LIMITS.links) add('E102', file, 'links', `at most ${M3_LIMITS.links} links`);
+    fm.links.forEach((l, i) => {
+      if (typeof l !== 'string' || l === '' || l.length > 120 || ONE_LINE_BAD.test(l)) add('E102', file, `links[${i}]`, 'link must be an id or slug');
+    });
+  }
+}
+
+/** v3 Phase 9 M3: facts [{ text, scene? }], states [{ name, from?, to?, note? }] (from/to: chapter ids). */
+function checkEntryM3(doc, add) {
+  const { fm, file } = doc;
+  if (Array.isArray(fm.facts)) {
+    if (fm.facts.length > M3_LIMITS.facts) add('E102', file, 'facts', `at most ${M3_LIMITS.facts} facts`);
+    fm.facts.forEach((f, i) => {
+      if (!isPlainMap(f) || !isLine(f.text, M3_LIMITS.factText)) add('E102', file, `facts[${i}].text`, `fact text must be one line of 1 to ${M3_LIMITS.factText} characters`);
+      else if (!isAbsent(f.scene) && !isValidId(f.scene, 'scene')) add('E102', file, `facts[${i}].scene`, 'scene must be a scene id');
+    });
+  }
+  if (Array.isArray(fm.states)) {
+    if (fm.states.length > M3_LIMITS.states) add('E102', file, 'states', `at most ${M3_LIMITS.states} states`);
+    fm.states.forEach((st, i) => {
+      if (!isPlainMap(st) || !isLine(st.name, M3_LIMITS.stateName)) {
+        add('E102', file, `states[${i}].name`, `state name must be one line of 1 to ${M3_LIMITS.stateName} characters`);
+        return;
+      }
+      for (const k of ['from', 'to']) if (!isAbsent(st[k]) && !isValidId(st[k], 'chap')) add('E102', file, `states[${i}].${k}`, `${k} must be a chapter id`);
+      if (!isAbsent(st.note) && !(typeof st.note === 'string' && st.note.length <= M3_LIMITS.stateNote)) add('E102', file, `states[${i}].note`, `note must be text of at most ${M3_LIMITS.stateNote} characters`);
+    });
+  }
+}
+
+/** v3 Phase 9 M3: an inspiration note's caption (one line), tags (words) and links (ids or slugs). */
+function checkAssetNoteM3(doc, add) {
+  const { fm, file } = doc;
+  if (!isAbsent(fm.caption) && !(typeof fm.caption === 'string' && fm.caption.length <= M3_LIMITS.caption && !ONE_LINE_BAD.test(fm.caption))) add('E102', file, 'caption', `caption must be one line of at most ${M3_LIMITS.caption} characters`);
+  if (Array.isArray(fm.tags)) {
+    if (fm.tags.length > M3_LIMITS.tags) add('E102', file, 'tags', `at most ${M3_LIMITS.tags} tags`);
+    fm.tags.forEach((t, i) => {
+      if (!isLine(t, 40)) add('E102', file, `tags[${i}]`, 'tag must be one line of 1 to 40 characters');
+    });
+  }
+  if (Array.isArray(fm.links)) {
+    fm.links.forEach((l, i) => {
+      if (typeof l !== 'string' || l === '' || l.length > 120 || ONE_LINE_BAD.test(l)) add('E102', file, `links[${i}]`, 'link must be an id or slug');
+    });
+  }
+}
+
+/** v3 Phase 9 M2: goals [{ text, done }], chapters_reviewed [chapter ids], items [review refs], a one-line title within limits. */
+function checkPass(doc, add) {
+  const { fm, file } = doc;
+  if (typeof fm.title === 'string' && (fm.title.length > PASS_LIMITS.title || /[\x00-\x1f\x7f]/.test(fm.title))) add('E102', file, 'title', `title must be one line of at most ${PASS_LIMITS.title} characters`);
+  if (Array.isArray(fm.goals)) {
+    if (fm.goals.length > PASS_LIMITS.goals) add('E102', file, 'goals', `a pass has at most ${PASS_LIMITS.goals} goals`);
+    fm.goals.forEach((g, i) => {
+      if (!isPlainMap(g) || typeof g.text !== 'string' || g.text.trim() === '' || g.text.length > PASS_LIMITS.goalText || /[\x00-\x1f\x7f]/.test(g.text)) add('E102', file, `goals[${i}].text`, `goal text must be one line of 1 to ${PASS_LIMITS.goalText} characters`);
+      else if (typeof g.done !== 'boolean') add('E102', file, `goals[${i}].done`, 'done must be true or false');
+    });
+  }
+  if (Array.isArray(fm.chapters_reviewed)) {
+    if (fm.chapters_reviewed.length > PASS_LIMITS.chapters) add('E102', file, 'chapters_reviewed', `at most ${PASS_LIMITS.chapters} chapters`);
+    fm.chapters_reviewed.forEach((c, i) => {
+      if (!isValidId(c, 'chap')) add('E102', file, `chapters_reviewed[${i}]`, 'must be a chapter id (chap_ and a 26-character ULID)');
+    });
+  }
+  if (Array.isArray(fm.items)) {
+    if (fm.items.length > PASS_LIMITS.items) add('E102', file, 'items', `at most ${PASS_LIMITS.items} items`);
+    fm.items.forEach((r, i) => {
+      if (typeof r !== 'string' || !REVIEW_REF_RE.test(r)) add('E102', file, `items[${i}]`, 'item must look like suggestion:<id>, task:<id> or continuity:<fingerprint>');
+    });
+  }
+}
+
+/** v3 Phase 9 M2: deferred [{ ref, at, by? }]. */
+function checkReviewState(doc, add) {
+  const { fm, file } = doc;
+  if (!Array.isArray(fm.deferred)) return;
+  if (fm.deferred.length > PASS_LIMITS.deferred) add('E102', file, 'deferred', `at most ${PASS_LIMITS.deferred} deferred items`);
+  fm.deferred.forEach((d, i) => {
+    if (!isPlainMap(d)) {
+      add('E102', file, `deferred[${i}]`, 'deferred item must be a mapping with ref and at');
+      return;
+    }
+    if (typeof d.ref !== 'string' || !REVIEW_REF_RE.test(d.ref)) add('E102', file, `deferred[${i}].ref`, 'ref must look like suggestion:<id>, task:<id> or continuity:<fingerprint>');
+    if (typeof d.at !== 'string' || Number.isNaN(Date.parse(d.at))) add('E102', file, `deferred[${i}].at`, 'at must be a date and time');
+    if (!isAbsent(d.by) && typeof d.by !== 'string') add('E102', file, `deferred[${i}].by`, 'by must be a string');
+  });
+}
+
 function checkTask(doc, add) {
   const { fm, file } = doc;
   if (isPlainMap(fm.source)) {
@@ -632,6 +889,11 @@ export function checkFields(doc, ctx, add) {
       else if (!isValidSlug(p.slug)) add('E102', file, `pen_names[${i}].slug`, 'pen name slug must be a valid slug');
     });
   }
+  if (doc.kind === 'universe' && Array.isArray(fm.series)) {
+    fm.series.forEach((s, i) => {
+      if (!isValidSlug(s)) add('E102', file, `series[${i}]`, 'list item must be a series slug');
+    });
+  }
   if (doc.kind === 'entry' && Array.isArray(fm.related)) {
     fm.related.forEach((r, i) => {
       if (!isPlainMap(r) || typeof r.to !== 'string') add('E102', file, `related[${i}].to`, 'related item needs a string `to`');
@@ -641,6 +903,8 @@ export function checkFields(doc, ctx, add) {
   if (doc.kind === 'book') {
     if (typeof fm.isbn === 'string' && !isValidIsbn(fm.isbn)) add('E102', file, 'isbn', 'isbn must be a valid ISBN-10 or ISBN-13 (the check digit must match; hyphens are fine)');
     if (typeof fm.edition === 'string' && (fm.edition.length > EDITION_MAX || /[\x00-\x1f\x7f]/.test(fm.edition))) add('E102', file, 'edition', `edition must be one line of at most ${EDITION_MAX} characters`);
+    if (typeof fm.draft_version === 'string' && (fm.draft_version.length > DRAFT_VERSION_MAX || /[\x00-\x1f\x7f]/.test(fm.draft_version))) add('E102', file, 'draft_version', `draft_version must be one line of at most ${DRAFT_VERSION_MAX} characters`);
+    if (isPlainMap(fm.milestones)) checkMilestones(fm.milestones, file, add);
   }
 
   if ((doc.kind === 'library' || doc.kind === 'book') && fm.preferences !== undefined) checkPreferences(doc, add); // M07-J04
@@ -703,6 +967,12 @@ export function checkFields(doc, ctx, add) {
   if (Object.hasOwn(fm, 'by') && isPlainMap(fm.by) && (doc.kind === 'suggestion' || doc.kind === 'receipt' || doc.kind === 'comment')) checkBy(fm.by, file, add);
   if (doc.kind === 'goals' && Array.isArray(fm.goals)) checkGoals(fm.goals, file, add);
   if (doc.kind === 'task') checkTask(doc, add);
+  if (doc.kind === 'pass') checkPass(doc, add);
+  if (doc.kind === 'decision') checkDecision(doc, add);
+  if (doc.kind === 'edition') checkEdition(doc, add);
+  if (doc.kind === 'entry') checkEntryM3(doc, add);
+  if (doc.kind === 'asset-note') checkAssetNoteM3(doc, add);
+  if (doc.kind === 'review-state') checkReviewState(doc, add);
 
   for (const key of ['cover', 'image']) {
     if (Object.hasOwn(spec.fields, key) && typeof fm[key] === 'string' && escapesRoot(fm[key])) {

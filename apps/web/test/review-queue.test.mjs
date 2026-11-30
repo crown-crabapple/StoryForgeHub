@@ -96,7 +96,7 @@ describe('queue model', () => {
     assert.deepEqual(m.buildQueue(B, {}), []);
   });
   test('filter state round-trips through the query string', () => {
-    assert.deepEqual(m.parseQueueSearch('?source=task&source=continuity&severity=error&severity=bogus'), { source: ['continuity', 'task'], severity: ['error'], item: null, tab: 'open' });
+    assert.deepEqual(m.parseQueueSearch('?source=task&source=continuity&severity=error&severity=bogus'), { source: ['continuity', 'task'], severity: ['error'], item: null, tab: 'open', pass: null, inPass: true });
     assert.equal(m.queueSearch({ source: ['task'], severity: [] }), '?source=task');
     assert.equal(m.queueSearch({ source: m.SOURCES, severity: m.SEVERITIES }), '');
     assert.deepEqual(m.toggleValue([], m.SOURCES, 'task', false), ['continuity', 'suggestion']);

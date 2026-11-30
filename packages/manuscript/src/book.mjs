@@ -3,7 +3,7 @@
 // because a single-book validation cannot see the series' shared entries: every bare link to one would read as E301.
 // The result is then shown from the book's own point of view: paths relative to the book root, only this book's diagnostics.
 import path from 'node:path';
-import { extractDocs, extractLinks, extractShared, isFile, validate } from '@storyforge/format';
+import { extractDocs, extractLinks, extractShared, extractUniverses, isFile, validate } from '@storyforge/format';
 
 /** Strip the `<folder>/` a series-root validation puts in front of a book's paths. */
 const strip = (prefix, p) => (typeof p === 'string' && p.startsWith(prefix) ? p.slice(prefix.length) : p);
@@ -70,6 +70,28 @@ export async function loadSeries(seriesRoot) {
   const shared = first ? extractShared(result, first.path) : null;
   if (!shared) return { error: { code: 'REFUSED_NOT_A_SERIES', message: `${seriesRoot} is not a series folder with books in it (series.md missing)` } };
   return { root, diagnostics: result.diagnostics, docs: shared.docs, links: shared.links, series: shared.series, books: result.books };
+}
+
+/**
+ * The universe-wide world of the universe whose folder is `universeRoot` (<library>/_universes/<slug>), validated with its library (a change to a universe
+ * entry can break a link in any member book). `diagnostics` are the library's, `file` relative to the library; `docs` / `links` are the universe's entries
+ * and type files and their links (`rel` relative to the universe folder).
+ * @param {string} universeRoot
+ * @returns {Promise<{root:string, diagnostics:object[], docs:any[], links:any[], universe:any, books:any[]} | {error:{code:string, message:string}}>}
+ */
+export async function loadUniverse(universeRoot) {
+  if (typeof universeRoot !== 'string' || universeRoot === '') return { error: { code: 'REFUSED_NOT_A_UNIVERSE', message: 'universeRoot must be a path' } };
+  const root = path.resolve(universeRoot);
+  const library = path.dirname(path.dirname(root));
+  let result;
+  try {
+    result = await validate(library);
+  } catch (e) {
+    return { error: { code: 'REFUSED_NOT_A_UNIVERSE', message: String(e?.message ?? e) } };
+  }
+  const universe = path.basename(path.dirname(root)) === '_universes' ? extractUniverses(result).find((u) => u.path === `_universes/${path.basename(root)}`) : undefined;
+  if (!universe) return { error: { code: 'REFUSED_NOT_A_UNIVERSE', message: `${universeRoot} is not a universe folder (_universes/<slug>/universe.md missing)` } };
+  return { root, diagnostics: result.diagnostics, docs: universe.docs, links: universe.links, universe, books: result.books };
 }
 
 /** Rule 5: errors E1xx/E2xx on files under manuscript/ (optionally excluding some codes). */

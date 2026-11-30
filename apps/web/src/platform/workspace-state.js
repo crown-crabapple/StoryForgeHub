@@ -15,6 +15,8 @@ export const LIMITS = Object.freeze({ tabsPerBook: 12, recent: 50, books: 200, u
 /** The limits of the custom modes (Phase 7): how many, the label length, the views in one. */
 export const MODE_LIMITS = Object.freeze({ modes: 6, label: 40, views: 8 });
 export const MAX_BYTES = 64 * 1024;
+/** The limits of the library (Phase 9): pinned books, collections, books in one collection, a name, saved interior presets. */
+export const LIBRARY_LIMITS = Object.freeze({ pins: 50, collections: 50, booksPerCollection: 500, name: 60, presets: 30 });
 
 /** Widths (px) of the studio's explorer and inspector: the resize range, the key step and the default. */
 export const PANEL_RANGES = Object.freeze({
@@ -117,7 +119,7 @@ export function normalizeWorkspace(raw) {
       return { value: emptyWorkspace(), problems };
     }
     const value = emptyWorkspace();
-    const known = ['v', 'shell', 'density', 'explorer', 'inspector', 'books', 'recent', 'customModes'];
+    const known = ['v', 'shell', 'density', 'explorer', 'inspector', 'books', 'recent', 'customModes', 'library', 'interiorPresets'];
     for (const k of Object.keys(raw)) {
       if (known.includes(k) || FORBIDDEN_KEYS.includes(k)) continue;
       const c = plainCopy(raw[k]);
@@ -147,6 +149,15 @@ export function normalizeWorkspace(raw) {
     if (raw.customModes !== undefined) {
       if (!Array.isArray(raw.customModes)) problems.push('customModes is not an array');
       else value.customModes = normalizeCustomModes(raw.customModes, problems);
+    }
+
+    if (raw.library !== undefined) {
+      if (!isRecord(raw.library)) problems.push('library is not an object');
+      else value.library = normalizeLibrary(raw.library, problems);
+    }
+    if (raw.interiorPresets !== undefined) {
+      if (!Array.isArray(raw.interiorPresets)) problems.push('interiorPresets is not an array');
+      else value.interiorPresets = normalizePresets(raw.interiorPresets, problems);
     }
 
     if (raw.books !== undefined) {
@@ -458,6 +469,213 @@ export function clearBasket(s, bookId) {
   if (basketOf(s, bookId).length === 0) return s;
   const { next, book } = withBook(s, bookId);
   book.basket = [];
+  return next;
+}
+
+// ------------------------------------------------------------------ library: pinned books, collections, interior presets (per user)
+
+/** A collection's or preset's id. */
+const ITEM_ID = /^[A-Za-z0-9_-]{1,40}$/;
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+/** A name as stored: trimmed, 1 to 60 characters, no control characters; null when it is not one. @param {unknown} v */
+const cleanName = (v) => {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  return t.length >= 1 && t.length <= LIBRARY_LIMITS.name && !CONTROL.test(t) ? t : null;
+};
+/** The unique valid book ids of a list, at most `max`. @param {unknown} list @param {number} max */
+const bookIdList = (list, max) => (Array.isArray(list) ? [...new Set(list.filter(isBookKey))].slice(0, max) : []);
+
+/**
+ * @param {Record<string, any>} raw @param {string[]} problems
+ * @returns {{ pins: string[], collections: { id: string, name: string, books: string[] }[] }}
+ */
+function normalizeLibrary(raw, problems) {
+  if (raw.pins !== undefined && !Array.isArray(raw.pins)) problems.push('library pins is not an array');
+  const pins = bookIdList(raw.pins, LIBRARY_LIMITS.pins);
+  if (Array.isArray(raw.pins) && raw.pins.length > pins.length) problems.push('library pins: invalid, duplicate or extra entries dropped');
+  const collections = [];
+  if (raw.collections !== undefined && !Array.isArray(raw.collections)) problems.push('library collections is not an array');
+  for (const c of Array.isArray(raw.collections) ? raw.collections : []) {
+    if (collections.length >= LIBRARY_LIMITS.collections) {
+      problems.push('too many collections; extra dropped');
+      break;
+    }
+    const name = isRecord(c) ? cleanName(c.name) : null;
+    if (!isRecord(c) || typeof c.id !== 'string' || !ITEM_ID.test(c.id) || name === null || collections.some((x) => x.id === c.id)) {
+      problems.push('dropped invalid collection');
+      continue;
+    }
+    collections.push({ id: c.id, name, books: bookIdList(c.books, LIBRARY_LIMITS.booksPerCollection) });
+  }
+  return { pins, collections };
+}
+
+/** The interior settings a preset holds: the look of the pages. The texts (copyright, dedication, about the author) belong to one book and are not part of it. */
+export const PRESET_KEYS = Object.freeze(['trim', 'font', 'fontSize', 'lineHeight', 'margins', 'chapterStart', 'sceneBreak', 'runningHeads', 'pageNumbers']);
+const MARGIN_KEYS = ['inside', 'outside', 'top', 'bottom'];
+const inRange = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+
+/** A valid preset interior (every PRESET_KEYS key, in range), copied; null when anything is missing or out of range. @param {unknown} raw */
+export function normalizePresetInterior(raw) {
+  if (!isRecord(raw)) return null;
+  const m = raw.margins;
+  if (!isRecord(m) || !MARGIN_KEYS.every((k) => inRange(m[k], 0.25, 1.5))) return null;
+  if (!['6x9', '5.5x8.5'].includes(raw.trim) || !['literata', 'inter'].includes(raw.font)) return null;
+  if (!inRange(raw.fontSize, 9, 14) || !Number.isInteger(raw.fontSize * 2) || !inRange(raw.lineHeight, 1.1, 1.8)) return null;
+  if (!['right', 'any'].includes(raw.chapterStart) || !['asterisks', 'ornament', 'blank'].includes(raw.sceneBreak)) return null;
+  if (typeof raw.runningHeads !== 'boolean' || typeof raw.pageNumbers !== 'boolean') return null;
+  return {
+    trim: raw.trim,
+    font: raw.font,
+    fontSize: raw.fontSize,
+    lineHeight: raw.lineHeight,
+    margins: Object.fromEntries(MARGIN_KEYS.map((k) => [k, m[k]])),
+    chapterStart: raw.chapterStart,
+    sceneBreak: raw.sceneBreak,
+    runningHeads: raw.runningHeads,
+    pageNumbers: raw.pageNumbers,
+  };
+}
+
+/** @param {unknown[]} list @param {string[]} [problems] @returns {{ id: string, name: string, interior: Record<string, any> }[]} */
+export function normalizePresets(list, problems = []) {
+  const out = [];
+  for (const p of list) {
+    if (out.length >= LIBRARY_LIMITS.presets) {
+      problems.push('too many interior presets; extra dropped');
+      break;
+    }
+    const name = isRecord(p) ? cleanName(p.name) : null;
+    const interior = isRecord(p) ? normalizePresetInterior(p.interior) : null;
+    if (!isRecord(p) || typeof p.id !== 'string' || !ITEM_ID.test(p.id) || name === null || interior === null || out.some((x) => x.id === p.id)) {
+      problems.push('dropped invalid interior preset');
+      continue;
+    }
+    out.push({ id: p.id, name, interior });
+  }
+  return out;
+}
+
+/** @param {Workspace} s @returns {string[]} the pinned book ids */
+export const pinnedBooks = (s) => (Array.isArray(s?.library?.pins) ? s.library.pins : []);
+/** @param {Workspace} s @returns {{ id: string, name: string, books: string[] }[]} */
+export const collectionsOf = (s) => (Array.isArray(s?.library?.collections) ? s.library.collections : []);
+/** @param {Workspace} s @returns {{ id: string, name: string, interior: Record<string, any> }[]} */
+export const presetsOf = (s) => (Array.isArray(s?.interiorPresets) ? s.interiorPresets : []);
+/** @param {Workspace} s @param {string} bookId */
+export const isPinned = (s, bookId) => pinnedBooks(s).includes(bookId);
+
+/** A copy of the state with a library object to change. */
+function withLibrary(s) {
+  const next = clone(s);
+  next.library = { pins: pinnedBooks(s).slice(), collections: collectionsOf(s).map((c) => ({ ...c, books: c.books.slice() })) };
+  return next;
+}
+
+/** An id not used by `list`. */
+function freshId(prefix, list) {
+  let id;
+  do id = `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  while (list.some((x) => x.id === id));
+  return id;
+}
+
+/** The next state when it still fits the size limit, else the old one. */
+const ifFits = (s, next) => (fitsSize(next) ? next : s);
+
+/** Pin a book (at the end; at most LIBRARY_LIMITS.pins; a duplicate or an invalid id changes nothing). @param {Workspace} s @param {string} bookId @returns {Workspace} */
+export function pinBook(s, bookId) {
+  if (!isBookKey(bookId) || isPinned(s, bookId) || pinnedBooks(s).length >= LIBRARY_LIMITS.pins) return s;
+  const next = withLibrary(s);
+  next.library.pins.push(bookId);
+  return ifFits(s, next);
+}
+
+/** @param {Workspace} s @param {string} bookId @returns {Workspace} */
+export function unpinBook(s, bookId) {
+  if (!isPinned(s, bookId)) return s;
+  const next = withLibrary(s);
+  next.library.pins = next.library.pins.filter((b) => b !== bookId);
+  return next;
+}
+
+/** @param {Workspace} s @param {string} bookId @returns {Workspace} */
+export const togglePin = (s, bookId) => (isPinned(s, bookId) ? unpinBook(s, bookId) : pinBook(s, bookId));
+
+/** Make a collection with this name (at most LIBRARY_LIMITS.collections). @param {Workspace} s @param {string} name @param {string} [id] a given id (tests); default a new one @returns {Workspace} */
+export function createCollection(s, name, id) {
+  const clean = cleanName(name);
+  const list = collectionsOf(s);
+  if (clean === null || list.length >= LIBRARY_LIMITS.collections) return s;
+  const newId = id ?? freshId('c', list);
+  if (!ITEM_ID.test(newId) || list.some((c) => c.id === newId)) return s;
+  const next = withLibrary(s);
+  next.library.collections.push({ id: newId, name: clean, books: [] });
+  return ifFits(s, next);
+}
+
+/** @param {Workspace} s @param {string} id @param {string} name @returns {Workspace} */
+export function renameCollection(s, id, name) {
+  const clean = cleanName(name);
+  const cur = collectionsOf(s).find((c) => c.id === id);
+  if (clean === null || !cur || cur.name === clean) return s;
+  const next = withLibrary(s);
+  next.library.collections.find((c) => c.id === id).name = clean;
+  return ifFits(s, next);
+}
+
+/** @param {Workspace} s @param {string} id @returns {Workspace} */
+export function deleteCollection(s, id) {
+  if (!collectionsOf(s).some((c) => c.id === id)) return s;
+  const next = withLibrary(s);
+  next.library.collections = next.library.collections.filter((c) => c.id !== id);
+  return next;
+}
+
+/** @param {Workspace} s @param {string} id @param {string} bookId @returns {Workspace} */
+export function addToCollection(s, id, bookId) {
+  const cur = collectionsOf(s).find((c) => c.id === id);
+  if (!cur || !isBookKey(bookId) || cur.books.includes(bookId) || cur.books.length >= LIBRARY_LIMITS.booksPerCollection) return s;
+  const next = withLibrary(s);
+  next.library.collections.find((c) => c.id === id).books.push(bookId);
+  return ifFits(s, next);
+}
+
+/** @param {Workspace} s @param {string} id @param {string} bookId @returns {Workspace} */
+export function removeFromCollection(s, id, bookId) {
+  const cur = collectionsOf(s).find((c) => c.id === id);
+  if (!cur || !cur.books.includes(bookId)) return s;
+  const next = withLibrary(s);
+  const c = next.library.collections.find((x) => x.id === id);
+  c.books = c.books.filter((b) => b !== bookId);
+  return next;
+}
+
+/**
+ * Save the interior settings of a book as a named preset (the PRESET_KEYS of `interior`; at most LIBRARY_LIMITS.presets). A name already used replaces that preset.
+ * @param {Workspace} s @param {string} name @param {Record<string, any>} interior @param {string} [id] @returns {Workspace}
+ */
+export function savePreset(s, name, interior, id) {
+  const clean = cleanName(name);
+  const settings = normalizePresetInterior(interior);
+  const list = presetsOf(s);
+  if (clean === null || settings === null) return s;
+  const same = list.find((p) => p.name.toLowerCase() === clean.toLowerCase());
+  if (!same && list.length >= LIBRARY_LIMITS.presets) return s;
+  const newId = same?.id ?? id ?? freshId('p', list);
+  if (!ITEM_ID.test(newId)) return s;
+  const next = clone(s);
+  next.interiorPresets = same ? list.map((p) => (p.id === same.id ? { id: p.id, name: clean, interior: settings } : clone(p))) : [...list.map((p) => clone(p)), { id: newId, name: clean, interior: settings }];
+  return ifFits(s, next);
+}
+
+/** @param {Workspace} s @param {string} id @returns {Workspace} */
+export function deletePreset(s, id) {
+  if (!presetsOf(s).some((p) => p.id === id)) return s;
+  const next = clone(s);
+  next.interiorPresets = presetsOf(s).filter((p) => p.id !== id);
   return next;
 }
 

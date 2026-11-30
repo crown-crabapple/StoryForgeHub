@@ -420,8 +420,8 @@ describe('the Book details card', () => {
     const form = all.find((n) => n.tag === 'form' && n.attrs['aria-label'] === 'Book details and edition');
     assert.ok(form);
     const inputs = [...walk(form)].filter((n) => n.tag === 'input');
-    assert.deepEqual(inputs.map((n) => n.attrs.id), ['preflight-subtitle', 'preflight-pen_name', 'preflight-genre', 'preflight-language', 'preflight-edition', 'preflight-isbn']);
-    assert.deepEqual(inputs.map((n) => n.attrs.value), [VALUES.subtitle, VALUES.pen_name, VALUES.genre, VALUES.language, VALUES.edition, VALUES.isbn]);
+    assert.deepEqual(inputs.map((n) => n.attrs.id), ['preflight-subtitle', 'preflight-pen_name', 'preflight-genre', 'preflight-language', 'preflight-edition', 'preflight-isbn', 'preflight-draft_version', 'preflight-word_target', 'preflight-planned_chapters', 'preflight-planned_scenes']);
+    assert.deepEqual(inputs.slice(0, 6).map((n) => n.attrs.value), [VALUES.subtitle, VALUES.pen_name, VALUES.genre, VALUES.language, VALUES.edition, VALUES.isbn]);
     for (const label of ['Subtitle', 'Pen name', 'Genre', 'Language', 'Edition', 'ISBN']) assert.ok(markup.includes(`>${label}</label>`), label);
     for (const n of inputs) assert.ok(markup.includes(`id="${n.attrs.id}-help"`) && n.attrs['aria-describedby'].includes(`${n.attrs.id}-help`), n.attrs.id);
     assert.match(markup, /<button type="submit"[^>]*disabled=""[^>]*>Save book details<\/button>/, 'nothing to save yet');

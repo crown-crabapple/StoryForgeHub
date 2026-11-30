@@ -211,3 +211,52 @@
     flex-basis: auto;
   }
 }
+.st-chapter-art {
+  display: block;
+  width: 100%;
+  height: 64px;
+  object-fit: cover;
+  border-radius: var(--r-sm, 4px);
+}
+.st-insp-art {
+  display: block;
+  width: 100%;
+  max-height: 160px;
+  object-fit: cover;
+  border-radius: var(--r-sm, 4px);
+  margin-bottom: var(--s2);
+}
+.st-art-actions,
+.st-dep-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.st-warn {
+  color: var(--warning, var(--text-2));
+  font-size: var(--fs-13);
+}
+.st-deps,
+.st-dep-warnings {
+  list-style: none;
+  margin: 0 0 var(--s2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.st-dep-h {
+  margin: var(--s2) 0 var(--s1);
+  font-size: var(--fs-13);
+  color: var(--text-2);
+}
+.st-dep-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.st-dep-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}

@@ -17,11 +17,11 @@ export {
   restoreOp,
   opUndoable,
 } from './structure.mjs';
-export { createEntry, setEntryFields, changeEntrySlug, archiveEntry, restoreEntry, createCodexType, replaceFrontMatterBlock, entryFolder, fieldLabels, ENTRY_STATUSES } from './codex.mjs';
-export { setLabels } from './labels.mjs';
-export { loadSeries } from './book.mjs';
+export { createEntry, setEntryFields, changeEntrySlug, archiveEntry, restoreEntry, createCodexType, replaceFrontMatterBlock, entryFolder, fieldLabels, ENTRY_STATUSES, isAssetImagePath, CANON_LEVELS } from './codex.mjs';
+export { setLabels, normaliseLabels, labelLines } from './labels.mjs';
+export { loadSeries, loadUniverse } from './book.mjs';
 export { createThread, setThreadFields, THREAD_STATUSES, THREAD_KINDS, THREAD_LISTS } from './threads.mjs';
-export { editFrontMatterLine } from './frontmatter.mjs';
+export { editFrontMatterLine, removeFrontMatterLine, formatYamlString } from './frontmatter.mjs';
 export { setSceneCast, recordEventState, STATE_KINDS, stateEventSlug, stateEventTitle } from './ledger.mjs';
 export { unifiedDiff } from './diff.mjs';
 export { rebuildIndex, readIndex } from './indexfile.mjs';

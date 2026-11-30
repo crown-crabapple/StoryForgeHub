@@ -5,6 +5,7 @@
 // Receipts are never edited or deleted here. No filesystem access: reads and writes use the store.
 import path from 'node:path';
 import { extractDocs, validate } from '@storyforge/format';
+import { formatRef } from '@storyforge/format/story-ref';
 import { ulid } from '@storyforge/manuscript';
 import { blame as blameLines, buildReceipt, compareReceipts, lineDiff, lineage, objectPath, parseReceipt, receiptPath, sha256Hex, verifyChain } from '@storyforge/receipts';
 import { openStore } from '@storyforge/store';
@@ -55,6 +56,27 @@ async function scanReceipts(store) {
   }
   return out.sort((a, b) => compareReceipts(a.receipt, b.receipt));
 }
+
+/** Receipts of one writer on one target closer together than this are one activity row. */
+const FEED_FOLD_MS = 30 * 60 * 1000;
+const FEED_ID_KINDS = [['scene_', 'scene'], ['entry_', 'entry'], ['thread_', 'thread'], ['event_', 'event'], ['chap_', 'chapter'], ['book_', 'book']];
+/** Kinds `resolveRefs` can give a title for. */
+const FEED_TITLED = new Set(['scene', 'entry', 'thread', 'event', 'note', 'task']);
+
+/** What a receipt's target is: from the id prefix, else from where the file lives. @param {string} id @param {string} rel */
+function feedKind(id, rel) {
+  for (const [prefix, kind] of FEED_ID_KINDS) if (id.startsWith(prefix)) return kind;
+  if (rel === 'book.md') return 'book';
+  if (rel.startsWith('planning/tasks/')) return 'task';
+  if (rel.startsWith('planning/threads/')) return 'thread';
+  if (rel.startsWith('planning/timeline/')) return 'event';
+  if (rel.startsWith('notes/') || rel.startsWith('research/')) return 'note';
+  if (rel.startsWith('codex/')) return 'entry';
+  if (rel.startsWith('manuscript/')) return /(^|\/)chapter\.md$/.test(rel) ? 'chapter' : /(^|\/)act\.md$/.test(rel) ? 'file' : 'scene';
+  return 'file';
+}
+/** The file name without its extension. @param {string} rel */
+const feedNameOf = (rel) => (rel.split('/').pop() ?? '').replace(/\.[^.]*$/, '');
 
 const hashOf = (bytes) => sha256Hex(bytes);
 
@@ -443,6 +465,55 @@ export function createReceiptEngine({ root, now = () => Date.now(), readValidate
   }
 
   const methods = {
+    /**
+     * The activity feed of a book: receipts folded into rows, newest first. A row never carries text (no summary, diff or prompt).
+     * `resolveRefs` (the repository's) gives titles; without it, or where it knows no title, the label is the file name. Null for an unknown book.
+     * @param {string} bookId @param {{ limit?: number }} [opts] @param {((bookId: string, refs: { kind: string, id: string }[]) => Promise<any[] | null>) | null} [resolveRefs]
+     */
+    async listActivityFeed(bookId, { limit = 50 } = {}, resolveRefs = null) {
+      const found = await findBook(bookId, true);
+      if (!found) return null;
+      const max = Math.min(200, Math.max(1, Number.isInteger(limit) ? limit : 50));
+      const store = await openStore(found.bookRoot, { recover: false });
+      const newest = (await scanReceipts(store)).reverse();
+      const rows = [];
+      let lastMs = 0;
+      for (const { rel, receipt: r } of newest) {
+        if (r.operation === 'baseline') continue; // the snapshot taken before a file's first tracked change: not a change anyone made
+        const ms = Date.parse(r.at);
+        const who = { id: r.by?.id ?? null, name: r.by?.name ?? null };
+        const tid = r.target.id;
+        const path = r.target.path || rel;
+        const row = rows.at(-1);
+        if (row && row.who.id === who.id && row.who.name === who.name && row.actor === r.actor && row.action === r.operation && (row.target.id || row.target.path) === (tid || path) && lastMs - ms <= FEED_FOLD_MS) {
+          row.at = r.at;
+          row.count += 1;
+        } else {
+          if (rows.length >= max) break;
+          rows.push({ id: r.id, at: r.at, last_at: r.at, count: 1, who, actor: r.actor, action: r.operation, workflow: r.workflow, target: { kind: feedKind(tid, path), id: tid, label: feedNameOf(path) || tid, path } });
+        }
+        lastMs = ms;
+      }
+      if (resolveRefs) {
+        const askable = (/** @type {any} */ x) => {
+          try {
+            formatRef({ kind: x.target.kind, id: x.target.id });
+            return true;
+          } catch {
+            return false; // an id that is not a StoryRef (it would fail the whole batch)
+          }
+        };
+        const want = [...new Map(rows.filter((x) => x.target.id !== '' && FEED_TITLED.has(x.target.kind) && askable(x)).map((x) => [`${x.target.kind}:${x.target.id}`, { kind: x.target.kind, id: x.target.id }])).values()];
+        const titles = new Map();
+        if (want.length > 0) {
+          const got = await resolveRefs(bookId, want).catch(() => null);
+          for (const g of got ?? []) if (g && g.state !== 'missing' && typeof g.title === 'string' && g.title !== '' && g.title !== g.id) titles.set(`${g.kind}:${g.id}`, g.title);
+        }
+        for (const x of rows) x.target.label = titles.get(`${x.target.kind}:${x.target.id}`) ?? x.target.label;
+      }
+      return rows;
+    },
+
     /** @param {string} bookId */
     async verifyReceipts(bookId) {
       const found = await findBook(bookId, true);

@@ -16,6 +16,27 @@ export function labelLines(labels) {
 }
 
 /**
+ * Check a labels list: up to 100 { name, color }, names unique ignoring case, colours #RRGGBB.
+ * @param {unknown} labels
+ * @returns {{ ok: true, labels: { name: string, color: string }[] } | { ok: false, message: string }}
+ */
+export function normaliseLabels(labels) {
+  if (!Array.isArray(labels) || labels.length > 100) return { ok: false, message: 'labels must be a list of up to 100 { name, color }' };
+  const seen = new Set();
+  const clean = [];
+  for (const l of labels) {
+    if (l === null || typeof l !== 'object' || Array.isArray(l) || typeof l.name !== 'string' || typeof l.color !== 'string') return { ok: false, message: 'each label needs a name and a colour' };
+    const name = l.name.trim();
+    if (name === '' || name.length > 60 || CONTROL_RE.test(name)) return { ok: false, message: 'a label name is 1 to 60 characters without control characters' };
+    if (!COLOR_RE.test(l.color)) return { ok: false, message: `the colour of "${name}" must be written #RRGGBB` };
+    if (seen.has(name.toLowerCase())) return { ok: false, message: `the label "${name}" is listed twice (names are compared ignoring case)` };
+    seen.add(name.toLowerCase());
+    clean.push({ name, color: l.color });
+  }
+  return { ok: true, labels: clean };
+}
+
+/**
  * Replace the labels of book.md (`scope: 'book'`, `root` a book folder) or series.md (`scope: 'series'`, `root` a series folder).
  * Names are unique ignoring case; a colour is #RRGGBB. Documents that name a label that is no longer defined get W311 (a warning, never a refusal).
  * @param {string} root
@@ -25,18 +46,9 @@ export function setLabels(root, args = {}) {
   return guarded(async () => {
     const { scope = 'book', labels, dryRun = false, baseSha256 } = args ?? {};
     if (scope !== 'book' && scope !== 'series') return fail('REFUSED_BAD_ARGS', "scope must be 'book' or 'series'");
-    if (!Array.isArray(labels) || labels.length > 100) return fail('REFUSED_BAD_ARGS', 'labels must be a list of up to 100 { name, color }');
-    const seen = new Set();
-    const clean = [];
-    for (const l of labels) {
-      if (l === null || typeof l !== 'object' || Array.isArray(l) || typeof l.name !== 'string' || typeof l.color !== 'string') return fail('REFUSED_BAD_ARGS', 'each label needs a name and a colour');
-      const name = l.name.trim();
-      if (name === '' || name.length > 60 || CONTROL_RE.test(name)) return fail('REFUSED_BAD_ARGS', 'a label name is 1 to 60 characters without control characters');
-      if (!COLOR_RE.test(l.color)) return fail('REFUSED_BAD_ARGS', `the colour of "${name}" must be written #RRGGBB`);
-      if (seen.has(name.toLowerCase())) return fail('REFUSED_BAD_ARGS', `the label "${name}" is listed twice (names are compared ignoring case)`);
-      seen.add(name.toLowerCase());
-      clean.push({ name, color: l.color });
-    }
+    const norm = normaliseLabels(labels);
+    if (!norm.ok) return fail('REFUSED_BAD_ARGS', norm.message);
+    const clean = norm.labels;
     const prep = await prepareCodex(root, scope);
     if (prep.result) return prep.result;
     const { lb, store } = prep;

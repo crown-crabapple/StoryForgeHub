@@ -37,9 +37,33 @@ export function blurbOf(body) {
  *   `seriesFm`: front matter of the book's series.md (null for a standalone book); `libraryFm`: of library.md.
  * @returns {{ subtitle: string | null, pen_name: string | null, pen_name_display: string | null, genre: string[],
  *   word_target: number | null, language: string | null, series_title: string | null, archived: boolean,
- *   cover_color: string | null, cover: string | null, blurb: string }}
+ *   cover_color: string | null, cover: string | null, blurb: string,
+ *   draft_version: string | null, planned_chapters: number | null, planned_scenes: number | null, milestones: Record<string, any> | null }}
+ *   `draft_version`, `planned_*`, `milestones`: v3 Phase 9 M1.
  *   `cover` is the raw `cover` field; what it resolves to (cover_state, cover_url) is decided on read.
  */
+/** A whole number of at least 1, else null. @param {unknown} v */
+const posInt = (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : null);
+
+const MILESTONE_KEYS = ['outline', 'first_draft', 'revision', 'beta_read', 'final_edit', 'publish'];
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * The book's milestone map as stored, keeping only the known stages and fields with the right types (the validator reports the rest). Null when there is none.
+ * @param {unknown} m @returns {Record<string, { done: boolean, done_at?: string, target?: string }> | null}
+ */
+function milestonesOf(m) {
+  if (m === null || typeof m !== 'object' || Array.isArray(m)) return null;
+  /** @type {Record<string, any>} */
+  const out = {};
+  for (const key of MILESTONE_KEYS) {
+    const v = /** @type {any} */ (m)[key];
+    if (v === null || typeof v !== 'object' || Array.isArray(v) || typeof v.done !== 'boolean') continue;
+    out[key] = { done: v.done };
+    for (const k of ['done_at', 'target']) if (typeof v[k] === 'string' && DAY_RE.test(v[k])) out[key][k] = v[k];
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 export function bookFacts({ fm, body, seriesFm, libraryFm }) {
   const penName = str(fm.pen_name);
   const penNames = Array.isArray(libraryFm?.pen_names) ? libraryFm.pen_names : [];
@@ -57,5 +81,9 @@ export function bookFacts({ fm, body, seriesFm, libraryFm }) {
     cover_color: color !== null && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : null,
     cover: str(fm.cover),
     blurb: blurbOf(body),
+    draft_version: str(fm.draft_version),
+    planned_chapters: posInt(fm.planned_chapters),
+    planned_scenes: posInt(fm.planned_scenes),
+    milestones: milestonesOf(fm.milestones),
   };
 }

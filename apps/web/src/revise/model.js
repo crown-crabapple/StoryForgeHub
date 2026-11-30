@@ -21,8 +21,8 @@ export const PRIORITY_LABEL = { error: 'High', warning: 'Medium', info: 'Low' };
 /** The short prefix of an item's derived id label. */
 export const ID_PREFIX = { continuity: 'C', suggestion: 'S', task: 'T' };
 /** The tabs of the list, in order. */
-export const TABS = ['open', 'resolved', 'all'];
-export const TAB_LABEL = { open: 'Open', resolved: 'Resolved', all: 'All' };
+export const TABS = ['open', 'deferred', 'resolved', 'all'];
+export const TAB_LABEL = { open: 'Open', deferred: 'Deferred', resolved: 'Resolved', all: 'All' };
 /** Plain-text icons (the page draws them aria-hidden next to the word, so severity never relies on colour alone). */
 export const SEVERITY_ICON = { error: '✖', warning: '▲', info: '●' };
 /** The words used when a source cannot be loaded. */
@@ -33,6 +33,7 @@ export const styleHref = (bookId) => `/books/${enc(bookId)}/style`;
 /** The Review queue page of a book. @param {string} bookId */
 export const queuePath = (bookId) => `/books/${enc(bookId)}/queue`;
 
+const PASS_SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SEVERITY_RANK = { error: 0, warning: 1, info: 2 };
 const text = (v) => (typeof v === 'string' ? v : '');
 
@@ -204,16 +205,30 @@ export function buildQueue(bookId, { continuity, suggestions, tasks } = {}) {
   return sortItems([...(continuity ? continuityItems(bookId, continuity) : []), ...(suggestions ? suggestionItems(bookId, suggestions) : []), ...(tasks ? taskItems(bookId, ...tasks) : [])]);
 }
 
+/** The keys that are deferred, from GET /review/deferred (`{ deferred: [{ ref }] }`, or a plain list of refs). A ref is an item key (`<source>:<id>`). @param {any} deferred */
+export function deferredKeys(deferred) {
+  const list = Array.isArray(deferred) ? deferred : (deferred?.deferred ?? []);
+  return new Set(list.map((d) => (typeof d === 'string' ? d : d?.ref)).filter((r) => typeof r === 'string' && r !== ''));
+}
+
+/** Split the open items into those still open and those that are deferred (a deferred ref that matches no item is ignored). @param {any[]} items @param {any} deferred */
+export function splitDeferred(items, deferred) {
+  const keys = deferredKeys(deferred);
+  return { open: items.filter((i) => !keys.has(i.key)), deferred: items.filter((i) => keys.has(i.key)).map((i) => ({ ...i, deferred: true })) };
+}
+
 /**
  * Open and resolved items together, each with its derived id label (C-1, S-3, T-4: the prefix of its source and its place among all items of that source, oldest first,
  * open and resolved alike, so a label does not change when the item is resolved). A source that is not given adds nothing; a source that cannot list its resolved items
  * simply has none there (suggestions: ?state=decided, findings: the `suppressed` list of GET /continuity, tasks: ?status=done).
  * @param {string} bookId
- * @param {{ continuity?: any, suggestions?: any, tasks?: any[], decided?: any, done?: any }} sources
- * @returns {{ open: any[], resolved: any[], all: any[] }}
+ * Open items that are deferred (`deferred`: GET /review/deferred) leave `open` and are listed in `deferred`.
+ * @param {{ continuity?: any, suggestions?: any, tasks?: any[], decided?: any, done?: any, deferred?: any }} sources
+ * @returns {{ open: any[], deferred: any[], resolved: any[], all: any[] }}
  */
-export function buildQueueModel(bookId, { continuity, suggestions, tasks, decided, done } = {}) {
-  const open = buildQueue(bookId, { continuity, suggestions, tasks });
+export function buildQueueModel(bookId, { continuity, suggestions, tasks, decided, done, deferred } = {}) {
+  const split = splitDeferred(buildQueue(bookId, { continuity, suggestions, tasks }), deferred);
+  const open = [...split.open, ...split.deferred];
   const resolved = sortItems([...(continuity ? dismissedItems(bookId, continuity) : []), ...(decided ? decidedSuggestionItems(bookId, decided) : []), ...(done ? doneTaskItems(bookId, done) : [])]);
   const labels = new Map();
   for (const source of SOURCES) {
@@ -221,24 +236,27 @@ export function buildQueueModel(bookId, { continuity, suggestions, tasks, decide
     mine.forEach((i, n) => labels.set(i.key, `${ID_PREFIX[source]}-${n + 1}`));
   }
   const label = (i) => ({ ...i, label: labels.get(i.key) });
-  const o = open.map(label);
+  const o = split.open.map(label);
+  const d = split.deferred.map(label);
   const r = resolved.map(label);
-  return { open: o, resolved: r, all: [...o, ...r] };
+  return { open: o, deferred: d, resolved: r, all: [...o, ...d, ...r] };
 }
 
 /** The items of one tab. @param {{ open: any[], resolved: any[] }} model @param {string} tab 'open' | 'resolved' | 'all' */
 export function tabItems(model, tab) {
-  return tab === 'resolved' ? model.resolved : tab === 'all' ? [...model.open, ...model.resolved] : model.open;
+  const deferred = model.deferred ?? [];
+  return tab === 'resolved' ? model.resolved : tab === 'deferred' ? deferred : tab === 'all' ? [...model.open, ...deferred, ...model.resolved] : model.open;
 }
 
 /** The tab named by the URL's ?tab= (open when absent or unknown). @param {string | null | undefined} v */
 export const normalizeTab = (v) => (TABS.includes(/** @type {string} */ (v)) ? /** @type {string} */ (v) : 'open');
 
-/** The tab counts of the list ("Open (N)", "Resolved (N)", "All (N)") for the items a filter keeps. @param {{ open: any[], resolved: any[] }} model @param {{ source?: string[], severity?: string[] }} [filter] */
+/** The tab counts of the list ("Open (N)", "Deferred (N)", "Resolved (N)", "All (N)") for the items a filter keeps. @param {{ open: any[], deferred?: any[], resolved: any[] }} model @param {{ source?: string[], severity?: string[] }} [filter] */
 export function tabCounts(model, filter = {}) {
   const open = filterItems(model.open, filter).length;
+  const deferred = filterItems(model.deferred ?? [], filter).length;
   const resolved = filterItems(model.resolved, filter).length;
-  return { open, resolved, all: open + resolved };
+  return { open, deferred, resolved, all: open + deferred + resolved };
 }
 
 /**
@@ -255,6 +273,7 @@ export function statTiles(model, active = SOURCES) {
   if (active.includes('suggestion')) tiles.push({ key: 'suggestion', label: 'Suggestions open', value: c.bySource.suggestion, meta: 'waiting for a decision' });
   if (active.includes('continuity')) tiles.push({ key: 'continuity', label: 'Findings open', value: c.bySource.continuity, meta: `${plural(c.bySeverity.error, 'error', 'errors')}, ${plural(c.bySeverity.warning, 'warning', 'warnings')}` });
   if (active.includes('task')) tiles.push({ key: 'task', label: 'Tasks open', value: c.bySource.task, meta: `${doing} in progress` });
+  tiles.push({ key: 'deferred', label: 'Deferred', value: (model.deferred ?? []).length, meta: 'set aside for later' });
   tiles.push({ key: 'resolved', label: 'Resolved', value: model.resolved.length, meta: `${plural(resolvedBy.suggestion, 'suggestion', 'suggestions')}, ${plural(resolvedBy.continuity, 'finding', 'findings')}, ${plural(resolvedBy.task, 'task', 'tasks')}` });
   return tiles;
 }
@@ -339,21 +358,25 @@ export function summaryText(items) {
   return `${c.total} ${c.total === 1 ? 'item' : 'items'}${parts.length ? `: ${parts.join(', ')}` : ''}`;
 }
 
-/** @param {string} search the query string @returns {{ source: string[], severity: string[], item: string | null, tab: string }} known values only, in a fixed order; `item` is `<source>:<id>` */
+/** @param {string} search the query string @returns {{ source: string[], severity: string[], item: string | null, tab: string, pass: string | null, inPass: boolean }} known values only, in a fixed order; `item` is `<source>:<id>`; `pass` is the selected pass's slug; `inPass` is the "In pass" filter (on unless ?inpass=0) */
 export function parseQueueSearch(search = '') {
   const q = new URLSearchParams(search);
   const pick = (name, known) => known.filter((k) => q.getAll(name).flatMap((v) => v.split(',')).includes(k));
   const item = q.get('item') ?? '';
-  return { source: pick('source', SOURCES), severity: pick('severity', SEVERITIES), item: SOURCES.some((s) => item.startsWith(`${s}:`) && item.length > s.length + 1) ? item : null, tab: normalizeTab(q.get('tab')) };
+  return { source: pick('source', SOURCES), severity: pick('severity', SEVERITIES), item: SOURCES.some((s) => item.startsWith(`${s}:`) && item.length > s.length + 1) ? item : null, tab: normalizeTab(q.get('tab')), pass: PASS_SLUG.test(q.get('pass') ?? '') ? q.get('pass') : null, inPass: q.get('inpass') !== '0' };
 }
 
-/** The query string (with "?", or "") for a filter, the selected item and the tab; a list that is empty or holds everything is left out, and so is the open tab. @param {{ source?: string[], severity?: string[], item?: string | null, tab?: string }} filter */
-export function queueSearch({ source = [], severity = [], item = null, tab = 'open' } = {}) {
+/** The query string (with "?", or "") for a filter, the selected item and the tab; a list that is empty or holds everything is left out, and so is the open tab. The selected pass is `pass=<slug>`, and `inpass=0` turns the "In pass" filter off. @param {{ source?: string[], severity?: string[], item?: string | null, tab?: string, pass?: string | null, inPass?: boolean }} filter */
+export function queueSearch({ source = [], severity = [], item = null, tab = 'open', pass = null, inPass = true } = {}) {
   const p = new URLSearchParams();
   if (source.length > 0 && source.length < SOURCES.length) for (const s of SOURCES.filter((k) => source.includes(k))) p.append('source', s);
   if (severity.length > 0 && severity.length < SEVERITIES.length) for (const s of SEVERITIES.filter((k) => severity.includes(k))) p.append('severity', s);
   if (item) p.set('item', item);
   if (normalizeTab(tab) !== 'open') p.set('tab', normalizeTab(tab));
+  if (pass) {
+    p.set('pass', pass);
+    if (!inPass) p.set('inpass', '0');
+  }
   const s = p.toString();
   return s ? `?${s}` : '';
 }
@@ -398,3 +421,89 @@ export function contextSource(item) {
 
 /** POST: accept or decline several suggestions, each on its own. @param {string} bookId @param {string[]} ids @param {'accept' | 'decline'} decision */
 export const batchRequest = (bookId, ids, decision) => ({ method: /** @type {const} */ ('POST'), url: `/api/books/${enc(bookId)}/suggestions/batch`, body: { ids, decision } });
+
+// ---- Deferring (POST /review/defer and /review/reopen) ----
+
+/** GET: the deferred refs ({ deferred: [{ ref, at, by? }] }). @param {string} bookId */
+export const deferredUrl = (bookId) => `/api/books/${enc(bookId)}/review/deferred`;
+/** POST: set an item aside. @param {string} bookId @param {string} ref the item key */
+export const deferRequest = (bookId, ref) => ({ method: /** @type {const} */ ('POST'), url: `/api/books/${enc(bookId)}/review/defer`, body: { ref } });
+/** POST: bring a deferred item back to Open. @param {string} bookId @param {string} ref the item key */
+export const reopenRequest = (bookId, ref) => ({ method: /** @type {const} */ ('POST'), url: `/api/books/${enc(bookId)}/review/reopen`, body: { ref } });
+
+// ---- Editorial passes (GET/POST /passes) ----
+
+/** GET: the passes of a book. @param {string} bookId */
+export const passesUrl = (bookId) => `/api/books/${enc(bookId)}/passes`;
+/** POST: a new pass. @param {string} bookId @param {string} title @param {string[]} [goals] */
+export const createPassRequest = (bookId, title, goals) => ({ method: /** @type {const} */ ('POST'), url: passesUrl(bookId), body: { title, ...(goals && goals.length > 0 ? { goals } : {}) } });
+/** POST: change a pass (each list given replaces the old one); `baseSha` is the sha256 the change was made from. @param {string} bookId @param {string} slug @param {{ title?: string, status?: string, goals?: { text: string, done: boolean }[], chapters_reviewed?: string[], items?: string[] }} patch @param {string} [baseSha] */
+export const updatePassRequest = (bookId, slug, patch, baseSha) => ({ method: /** @type {const} */ ('POST'), url: `${passesUrl(bookId)}/${enc(slug)}`, body: { ...patch, ...(baseSha ? { base_sha256: baseSha } : {}) } });
+/** POST: archive a pass. @param {string} bookId @param {string} slug */
+export const archivePassRequest = (bookId, slug) => ({ method: /** @type {const} */ ('POST'), url: `${passesUrl(bookId)}/${enc(slug)}/archive`, body: {} });
+
+/** The passes of GET /passes: those in progress, and those that are done. @param {any} result */
+export function splitPasses(result) {
+  const list = Array.isArray(result?.passes) ? result.passes : [];
+  return { active: list.filter((p) => p.status !== 'done'), done: list.filter((p) => p.status === 'done') };
+}
+
+/** The chapters of the outline that can be reviewed (those with an id): [{ id, label, title }]. @param {any} book GET /api/books/:id */
+export function outlineChapters(book) {
+  return (book?.acts ?? []).flatMap((a) => (a.chapters ?? []).filter((c) => typeof c.id === 'string' && c.id !== '').map((c) => ({ id: c.id, label: text(c.label) || `Chapter ${c.chapter}`, title: text(c.title) })));
+}
+
+/** Pass progress: the reviewed chapters that are in the outline, of the chapters with an id. @param {{ chapters_reviewed?: string[] } | null} pass @param {{ id: string }[]} chapters @returns {{ done: number, total: number, percent: number }} */
+export function passProgress(pass, chapters) {
+  const ids = new Set(chapters.map((c) => c.id));
+  const done = new Set((pass?.chapters_reviewed ?? []).filter((id) => ids.has(id))).size;
+  const total = ids.size;
+  return { done, total, percent: total === 0 ? 0 : Math.round((done / total) * 100) };
+}
+
+/** The items whose key is in the pass. @param {any[]} items @param {{ items?: string[] } | null} pass */
+export function passItemFilter(items, pass) {
+  const keys = new Set(pass?.items ?? []);
+  return items.filter((i) => keys.has(i.key));
+}
+
+/** The model with only the pass's items (the "In pass" filter); the model itself when there is no pass or the filter is off. @param {{ open: any[], deferred?: any[], resolved: any[] }} model @param {any} pass @param {boolean} on */
+export function scopeModel(model, pass, on) {
+  if (!pass || !on) return model;
+  const open = passItemFilter(model.open, pass);
+  const deferred = passItemFilter(model.deferred ?? [], pass);
+  const resolved = passItemFilter(model.resolved, pass);
+  return { open, deferred, resolved, all: [...open, ...deferred, ...resolved] };
+}
+
+/** Whether an item is in the pass. @param {{ items?: string[] } | null} pass @param {{ key: string }} item */
+export const inPass = (pass, item) => (pass?.items ?? []).includes(item.key);
+
+/** The pass's item list with `key` added (once) or removed. @param {string[]} items @param {string} key @param {boolean} on */
+export const withItem = (items, key, on) => (on ? (items.includes(key) ? items : [...items, key]) : items.filter((k) => k !== key));
+
+/** The chapter list with `id` added (once) or removed. @param {string[]} ids @param {string} id @param {boolean} on */
+export const withChapter = (ids, id, on) => (on ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter((k) => k !== id));
+
+/** @param {{ text: string, done: boolean }[]} goals @param {number} i */
+export const toggleGoal = (goals, i) => goals.map((g, n) => (n === i ? { ...g, done: !g.done } : g));
+/** A new goal at the end; empty text adds nothing. @param {{ text: string, done: boolean }[]} goals @param {string} t */
+export const addGoal = (goals, t) => (t.trim() === '' ? goals : [...goals, { text: t.trim(), done: false }]);
+/** New text for one goal; empty text keeps the old one. @param {{ text: string, done: boolean }[]} goals @param {number} i @param {string} t */
+export const editGoal = (goals, i, t) => (t.trim() === '' ? goals : goals.map((g, n) => (n === i ? { ...g, text: t.trim() } : g)));
+/** @param {{ text: string, done: boolean }[]} goals @param {number} i */
+export const removeGoal = (goals, i) => goals.filter((_, n) => n !== i);
+
+/**
+ * The stat tiles of a selected pass: Pass progress (with a bar), Findings in pass (open items in it), Resolved in pass, Chapters reviewed.
+ * @param {{ open: any[], resolved: any[] }} model the full (unscoped) model @param {any} pass @param {{ id: string }[]} chapters
+ */
+export function passTiles(model, pass, chapters) {
+  const p = passProgress(pass, chapters);
+  return [
+    { key: 'pass-progress', label: 'Pass progress', value: `${p.percent}%`, meta: `Chapters reviewed ${p.done} / ${p.total} (${p.percent}%)`, progress: p.percent },
+    { key: 'pass-findings', label: 'Findings in pass', value: passItemFilter(model.open, pass).length, meta: 'open' },
+    { key: 'pass-resolved', label: 'Resolved in pass', value: passItemFilter(model.resolved, pass).length, meta: 'decided or dismissed' },
+    { key: 'pass-chapters', label: 'Chapters reviewed', value: `${p.done} / ${p.total}`, meta: `${p.percent}% of the chapters` },
+  ];
+}

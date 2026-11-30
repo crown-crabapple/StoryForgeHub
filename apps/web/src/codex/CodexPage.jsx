@@ -4,9 +4,13 @@ import { ShellExplorer, ShellInspector, useInStudio } from '../platform/regions.
 import { researchForEntry } from '../notes/model.js';
 import { LabelFilter } from '../world/LabelChip.jsx';
 import { SCOPES } from '../world/model.js';
+import { CanonCard } from '../world/entry/CanonCard.jsx';
+import { chapterIdOfSelection, outlineChapters, outlineScenes } from '../world/entry/canon-model.js';
 import { EntryHeader } from '../world/entry/EntryHeader.jsx';
 import { NarrativeInspector } from '../world/entry/NarrativeInspector.jsx';
 import { RelationshipsCard } from '../world/entry/RelationshipsCard.jsx';
+import { TimelineCard } from '../world/entry/TimelineCard.jsx';
+import { useSelection } from '../platform/selection.js';
 import { WorldExplorer } from '../world/entry/WorldExplorer.jsx';
 import { CodexCard } from './CodexCard.jsx';
 import { EntryInspector } from './EntryInspector.jsx';
@@ -29,7 +33,7 @@ import { SORTS, STATUS_FILTERS, filterEntries, headerCounts, nextCardIndex, next
  *   onNewEntry?: () => void, onNewType?: () => void,
  *   resolve?: (ref: string) => { id: string } | null,
  *   linkOf?: (ref: string) => { href: string, name?: string | null } | null, // where a cross-book [[link]] in an entry leads (it opens that book on that entry)
- *   actions?: ((entry: any) => { onEdit?: () => void, onEditText?: () => void, onChangeSlug?: () => void, onArchive?: () => void, onRestore?: () => void, onMoveToSeries?: () => void, onCopyIntoBook?: () => void }) | null, // the inspector's buttons for the entry it shows
+ *   actions?: ((entry: any) => { onEdit?: () => void, onEditText?: () => void, onChangeSlug?: () => void, onArchive?: () => void, onRestore?: () => void, onMoveToSeries?: () => void, onCopyIntoBook?: () => void, onPortrait?: (file: File | null) => Promise<string | null>, onSaveFields?: (patch: Record<string, unknown>) => Promise<string | null> }) | null, // the inspector's buttons for the entry it shows
  *   editor?: import('react').ReactNode,  // replaces the header and the grid while an entry's text is being edited
  *   notes?: any[] | null,                 // GET /notes `notes` (M04-J04): the inspector then shows each entry's Research section
  *   lockedType?: string | null,           // the Places tab: only this type's tab is drawn and the page is titled "Places"
@@ -40,6 +44,7 @@ import { SORTS, STATUS_FILTERS, filterEntries, headerCounts, nextCardIndex, next
  *   suggestionsPanel?: ((entry: any) => import('react').ReactNode) | null, // the Suggestions section under the entry's tabs (the page gives it when the suggestions module is on)
  *   pendingByEntry?: Record<string, number> | null, // pending suggestions per entry id: the badge on the cards
  *   bookTitle?: string | null,            // the studio explorer's heading: "World (<title>)"
+ *   outline?: any | null,                 // GET /api/books/:id: its chapters and scenes feed the state ranges, the fact sources and the arc stepper
  *   arcPanel?: ((entry: any) => import('react').ReactNode) | null, // Story Planner: the Arc section under the inspector (the page gives it for a live entry; the callback decides which types)
  * }} props
  */
@@ -77,11 +82,15 @@ export function CodexPage({
   onLabel,
   banner = null,
   arcPanel = null,
+  outline = null,
   suggestionsPanel = null,
   pendingByEntry = null,
   bookTitle = null,
 }) {
   const inStudio = useInStudio();
+  const selection = useSelection();
+  const stateChapters = outlineChapters(outline);
+  const currentChapterId = chapterIdOfSelection(selection, outline);
   const gridRef = useRef(null);
   const tabsRef = useRef(null);
   const rows = sidebarRows(types, entries).filter((r) => lockedType === null || r.key === lockedType);
@@ -214,9 +223,16 @@ export function CodexPage({
                 onRestore={openEntry.archived ? act.onRestore : undefined}
                 onMoveToSeries={!openEntry.archived ? act.onMoveToSeries : undefined}
                 onCopyIntoBook={!openEntry.archived ? act.onCopyIntoBook : undefined}
+                onPortrait={!openEntry.archived ? act.onPortrait : undefined}
+                stateChapters={stateChapters}
+                currentChapterId={currentChapterId}
               />
               <div className="entry-page-cols">
-                <div className="entry-page-main">{detail}</div>
+                <div className="entry-page-main">
+                  {detail}
+                  <CanonCard key={`canon:${openEntry.id}`} bookId={bookId} entry={openEntry} scenes={outlineScenes(outline)} onSave={!openEntry.archived ? act.onSaveFields : undefined} />
+                  <TimelineCard key={`states:${openEntry.id}`} entry={openEntry} chapters={stateChapters} onSave={!openEntry.archived ? act.onSaveFields : undefined} />
+                </div>
                 <div className="entry-page-side">
                   <RelationshipsCard key={openEntry.id} bookId={bookId} entry={openEntry} entries={entries} onAdd={!openEntry.archived ? act.onEdit : undefined} />
                 </div>

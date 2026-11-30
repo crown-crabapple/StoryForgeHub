@@ -1,3 +1,4 @@
+import { plannedText } from '../home/plan-model.js';
 import { Link } from '../router.jsx';
 import { BookCover } from './BookCover.jsx';
 import { modeHref } from './mode-registry.js';
@@ -9,6 +10,7 @@ const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 /**
  * The explorer's project card: cover, title (a link to Project Home), genre, word progress, status and a stats row. Tiles whose data is missing are left out.
  * Uses the book summary fields title, slug, genre (list), status, word_count, word_target, scene_count and the cover fields (the summary has no chapter count, so a Chapters tile shows only if `chapter_count` ever appears).
+ * Phase 9 M1: `draft_version` replaces the status line ("Draft (v2)"); `planned_chapters` and `planned_scenes` make the Chapters and Scenes tiles read "x of y".
  * @param {{ book: any }} props
  */
 export function ProjectCard({ book }) {
@@ -18,9 +20,10 @@ export function ProjectCard({ book }) {
   const target = typeof book.word_target === 'number' && book.word_target > 0 ? book.word_target : null;
   const percent = words !== null && target !== null ? Math.round((Math.min(words, target) / target) * 100) : null;
   const draftPercent = words !== null && target !== null ? Math.round((words / target) * 100) : null;
+  const draftVersion = typeof book.draft_version === 'string' && book.draft_version.trim() !== '' ? book.draft_version.trim() : null;
   const stats = [
-    typeof book.chapter_count === 'number' ? { label: 'Chapters', value: fmt(book.chapter_count) } : null,
-    typeof book.scene_count === 'number' ? { label: 'Scenes', value: fmt(book.scene_count) } : null,
+    typeof book.chapter_count === 'number' ? { label: 'Chapters', value: plannedText(book.chapter_count, book.planned_chapters) } : null,
+    typeof book.scene_count === 'number' ? { label: 'Scenes', value: plannedText(book.scene_count, book.planned_scenes) } : null,
     draftPercent !== null ? { label: 'Draft', value: `${draftPercent}%` } : null,
   ].filter(Boolean);
   return (
@@ -46,7 +49,7 @@ export function ProjectCard({ book }) {
               <span className="project-card-bar-fill" style={{ width: `${percent}%` }} />
             </span>
           )}
-          {book.status && <p className="project-card-status">{cap(book.status)}</p>}
+          {(draftVersion || book.status) && <p className="project-card-status">{draftVersion ? `Draft (${draftVersion})` : cap(book.status)}</p>}
           {words !== null && <p className="project-card-words">{target !== null ? `${fmt(words)} / ${fmt(target)} words` : `${fmt(words)} words`}</p>}
         </div>
       </div>
