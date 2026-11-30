@@ -34,7 +34,7 @@ const { root: TOKENS } = parseTokens();
 // ---------------------------------------------------------------- fixtures: what GET /api/preferences answers
 
 const ALL_ON = Object.fromEntries(['ai', 'continuity', 'receipts', 'suggestions', 'timeline', 'board', 'threads', 'insights', 'tasks', 'research', 'planner', 'integrations', 'workspace'].map((id) => [id, { on: true, source: 'builtin', locked: false }]));
-const DEFAULTS = { theme: 'dark', typography: { family: 'serif', size: 18, lineHeight: 1.7, paragraphSpacing: 0, letterSpacing: 0, measure: 72 }, layout: { name: 'Writing' }, shortcuts: {}, modules: {}, labels: {}, export: {} };
+const DEFAULTS = { theme: 'dark', typography: { family: 'serif', size: 18, lineHeight: 1.7, paragraphSpacing: 0, letterSpacing: 0, measure: 72, paper: 'cream' }, layout: { name: 'Writing' }, shortcuts: {}, modules: {}, labels: {}, export: {} };
 /** A preferences answer for `effective` overrides, modules off, and the profile's own parts. */
 function prefs({ effective = {}, off = [], profile = {}, locked = [] } = {}) {
   const modules = Object.fromEntries(Object.entries(ALL_ON).map(([id, v]) => [id, off.includes(id) ? { on: false, source: locked.includes(id) ? 'book' : 'profile', locked: locked.includes(id) } : v]));
@@ -458,3 +458,45 @@ describe('keyboard walk: every control is reachable and named', () => {
   });
 });
 
+// ---------------------------------------------------------------- writing paper: cream (the reference) or dark
+
+describe('writing paper', () => {
+  const PAPER = ['--paper-bg', '--paper-text', '--paper-muted', '--paper-selection', '--paper-focus', '--paper-danger', '--paper-warning', '--paper-ok'];
+
+  test("cream is the default: no paper variable is set, so the sheet is the theme's own cream", () => {
+    const v = varsOf(styleOf(html(withPrefs(prefs(), h('p', null, 'x')))));
+    for (const k of PAPER) assert.equal(v[k], undefined, k);
+    for (const theme of ['light', 'high-contrast']) assert.equal(m.cssVariables({ theme, typography: { paper: 'cream' } })['--paper-danger'], undefined, theme);
+  });
+
+  test('dark sets every paper colour, marks included, in every theme; high contrast keeps black and white', () => {
+    const v = varsOf(styleOf(html(withPrefs(prefs({ effective: { typography: { ...DEFAULTS.typography, paper: 'dark' } } }), h('p', null, 'x')))));
+    for (const k of PAPER) assert.equal(v[k], m.DARK_PAPER.warm[k], k);
+    const light = m.cssVariables({ theme: 'light', typography: { paper: 'dark' } });
+    assert.equal(light['--paper-bg'], m.DARK_PAPER.warm['--paper-bg'], "dark paper wins over the light theme's cream");
+    assert.equal(light['--bg'] !== undefined, true, 'the light chrome stays');
+    const hc = m.cssVariables({ theme: 'high-contrast', typography: { paper: 'dark' } });
+    for (const k of PAPER) assert.equal(hc[k], m.DARK_PAPER['high-contrast'][k], k);
+  });
+
+  test('every dark paper pair reads: text and muted 4.5:1, text on the selection 4.5:1, marks 4.5:1, the focus ring 3:1', async () => {
+    const { contrast, rgb } = await import('./color.mjs');
+    for (const [name, p] of Object.entries(m.DARK_PAPER)) {
+      const c = (a, b) => contrast(rgb(p[a]), rgb(p[b]));
+      for (const k of ['--paper-text', '--paper-muted', '--paper-danger', '--paper-warning', '--paper-ok']) assert.ok(c(k, '--paper-bg') >= 4.5, `${name} ${k}: ${c(k, '--paper-bg').toFixed(2)}`);
+      assert.ok(c('--paper-text', '--paper-selection') >= 4.5, `${name} text on selection`);
+      assert.ok(c('--paper-focus', '--paper-bg') >= 3, `${name} focus ring`);
+    }
+  });
+
+  test('Settings > Typography offers Writing paper with Cream and Dark, showing the saved choice', () => {
+    const pick = (markup) => [...walk(parse(markup))].find((n) => n.tag === 'select' && n.attrs.id === 'pref-type-paper');
+    const cream = pick(html(withPrefs(prefs(), h(m.PreferencesSettings, { part: 'appearance' }))));
+    assert.ok(cream, 'the paper select is there');
+    const opts = cream.children.filter((c) => c.tag === 'option');
+    assert.deepEqual(opts.map((o) => o.attrs.value), ['cream', 'dark']);
+    const markup = html(withPrefs(prefs({ effective: { typography: { ...DEFAULTS.typography, paper: 'dark' } } }), h(m.PreferencesSettings, { part: 'appearance' })));
+    assert.match(markup, /<label for="pref-type-paper">Writing paper<\/label>/);
+    assert.match(markup, /<option value="dark" selected="">Dark<\/option>/);
+  });
+});

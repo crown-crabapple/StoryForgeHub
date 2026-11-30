@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useApi } from '../api.js';
 import { checkCustomTheme, exportTheme, importTheme, resolveTheme, THEME_TOKENS, BUILTIN_THEMES } from './themes.js';
-import { FONT_LABELS, FONT_STACKS, INSPECTOR_SECTIONS, LAYOUT_NAMES, SECTION_LABELS, TYPOGRAPHY_RANGES } from './appearance.js';
+import { FONT_LABELS, FONT_STACKS, INSPECTOR_SECTIONS, LAYOUT_NAMES, PAPER_LABELS, SECTION_LABELS, TYPOGRAPHY_RANGES } from './appearance.js';
 import { MODULES, usePrefs } from './PrefsContext.jsx';
 import { ShortcutSettings } from './ShortcutSettings.jsx';
 
@@ -196,7 +196,7 @@ function ThemeSection() {
 function TypographySection() {
   const { effective, save, layers } = usePrefs();
   const t = effective.typography;
-  const [draft, setDraft] = useState({ ...t, measureFull: t.measure === 'full' });
+  const [draft, setDraft] = useState({ ...t, paper: t.paper === 'dark' ? 'dark' : 'cream', measureFull: t.measure === 'full' });
   const [status, setStatus] = useState(/** @type {string | null} */ (null));
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const field = (k, label, r) => (
@@ -216,6 +216,7 @@ function TypographySection() {
       paragraphSpacing: Number(draft.paragraphSpacing),
       letterSpacing: Number(draft.letterSpacing),
       measure: draft.measureFull ? 'full' : Number(draft.measure === 'full' ? 72 : draft.measure),
+      paper: draft.paper,
     };
     setStatus(said(await save({ typography: value }), 'Typography saved.'));
   }
@@ -232,6 +233,19 @@ function TypographySection() {
             </option>
           ))}
         </select>
+      </div>
+      <div className="field">
+        <label htmlFor="pref-type-paper">Writing paper</label>
+        <select id="pref-type-paper" value={draft.paper} onChange={set('paper')} aria-describedby="pref-type-paper-hint">
+          {Object.keys(PAPER_LABELS).map((k) => (
+            <option key={k} value={k}>
+              {PAPER_LABELS[k]}
+            </option>
+          ))}
+        </select>
+        <p id="pref-type-paper-hint" className="muted">
+          The sheet behind the manuscript while you write and review. Dark keeps the page dark in every theme.
+        </p>
       </div>
       {field('size', 'Size', TYPOGRAPHY_RANGES.size)}
       {field('lineHeight', 'Line height', TYPOGRAPHY_RANGES.lineHeight)}

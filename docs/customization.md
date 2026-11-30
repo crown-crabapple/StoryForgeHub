@@ -96,6 +96,7 @@ Settings > Typography changes the manuscript text only, and only through CSS var
 | Space between paragraphs | 0 to 2 em |
 | Letter spacing | 0 to 0.12 em |
 | Line length | 50 to 100 characters, or full width |
+| Writing paper (`paper`) | `cream` (the reference) or `dark`: the sheet behind the manuscript in Write, the Review queue, the reference panel and Develop. Dark replaces every paper colour, comment and check marks included, in every theme (high contrast gets black and white) |
 
 Fonts are system fonts only; nothing is downloaded.
 
