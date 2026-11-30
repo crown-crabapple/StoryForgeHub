@@ -9,6 +9,7 @@ import { useModule } from '../../prefs/PrefsContext.jsx';
 import { Link } from '../../router.jsx';
 import { StatusChip } from '../../codex/CodexCard.jsx';
 import { sceneHref } from '../../codex/model.js';
+import { CanonChip } from './CanonChip.jsx';
 import { APPEARS_SHOWN, appearsIn, capItems, findingsForEntry, outlinkGroups, relatedScenes, typeLine } from './entry-model.js';
 
 function Section({ title, count = null, children }) {
@@ -46,6 +47,7 @@ export function NarrativeInspectorView({ bookId, entry, types = [], chapters = [
           <span className="narrative-mini-chips">
             <span className="sf-chip">{typeLine(entry, types)}</span>
             {(entry.status || entry.archived) && <StatusChip entry={entry} />}
+            <CanonChip level={entry.canon_level} />
           </span>
         </div>
         {onEdit && (

@@ -185,6 +185,14 @@
  *   createTask(bookId: string, args: Record<string, any>): Promise<WriteResult & Record<string, any>>,
  *   setTaskStatus(bookId: string, ref: string, status: string, opts?: { for?: string }): Promise<WriteResult & Record<string, any>>,
  *   setTaskPriority(bookId: string, ref: string, priority: string | null, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   listDecisions(bookId: string): Promise<any[] | null>,  (v3 Phase 9 M3)
+ *   createDecision(bookId: string, args: Record<string, unknown>): Promise<WriteResult & Record<string, any>>,
+ *   updateDecision(bookId: string, slug: string, patch: Record<string, unknown>, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   archiveDecision(bookId: string, slug: string): Promise<WriteResult & Record<string, any>>,
+ *   listInspiration(bookId: string): Promise<any[] | null>,
+ *   setInspirationNote(bookId: string, args: { asset?: unknown, caption?: unknown, tags?: unknown, links?: unknown }): Promise<WriteResult & Record<string, any>>,
+ *   archiveInspiration(bookId: string, asset: string): Promise<WriteResult & Record<string, any>>,
+ *   listChapterImages(bookId: string): Promise<{ id: string, chapter: number, image: string, url: string }[] | null>,
  *   listPasses(bookId: string): Promise<any[] | null>,  (v3 Phase 9 M2)
  *   createPass(bookId: string, args: { title?: unknown, goals?: unknown }): Promise<WriteResult & Record<string, any>>,
  *   updatePass(bookId: string, slug: string, patch: Record<string, unknown>, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,

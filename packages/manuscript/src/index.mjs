@@ -17,7 +17,7 @@ export {
   restoreOp,
   opUndoable,
 } from './structure.mjs';
-export { createEntry, setEntryFields, changeEntrySlug, archiveEntry, restoreEntry, createCodexType, replaceFrontMatterBlock, entryFolder, fieldLabels, ENTRY_STATUSES, isAssetImagePath } from './codex.mjs';
+export { createEntry, setEntryFields, changeEntrySlug, archiveEntry, restoreEntry, createCodexType, replaceFrontMatterBlock, entryFolder, fieldLabels, ENTRY_STATUSES, isAssetImagePath, CANON_LEVELS } from './codex.mjs';
 export { setLabels } from './labels.mjs';
 export { loadSeries } from './book.mjs';
 export { createThread, setThreadFields, THREAD_STATUSES, THREAD_KINDS, THREAD_LISTS } from './threads.mjs';

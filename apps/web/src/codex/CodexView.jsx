@@ -43,6 +43,7 @@ export function CodexView({ bookId, search = '', places = false }) {
   const { data: list, error, loading } = useApi(`${api}/codex/entries`, version);
   const { data: objects } = useApi(`${api}/objects?kinds=entry,thread,event`, version);
   const { data: notesData } = useApi(`${api}/notes`, version);
+  const { data: outline } = useApi(api, version); // the chapters and scenes the canon and state cards name
   const { data: books } = useApi('/api/books'); // the World explorer's heading names the book
   const { data: labelData } = useApi(`${api}/labels`, version); // the label chips and the label filter
   const { data: targets } = useApi(`${api}/link-targets`, version); // where a link into another book leads
@@ -223,6 +224,15 @@ export function CodexView({ bookId, search = '', places = false }) {
           setBump((n) => n + 1);
           return res.status >= 200 && res.status < 300 ? null : explainCodexFailure(res.status, res.json);
         },
+    /** Canon level, facts or states: save the patch (whole lists) at once. Answers an error message, or null when it worked. */
+    onSaveFields: readOnly
+      ? undefined
+      : async (patch) => {
+          const r = fieldsRequest(bookId, entry.id, patch);
+          const res = await track(bookId, () => send(r.url, r.body));
+          setBump((n) => n + 1);
+          return res.status >= 200 && res.status < 300 ? null : explainCodexFailure(res.status, res.json);
+        },
     onArchive: () => startPreview(`Archive ${entry.name}`, [archiveRequest(bookId, entry.id)], { entry: null, type: typeKey }, { shared: entry.shared, entryId: entry.id }),
     onRestore: () => startPreview(`Restore ${entry.name}`, [restoreRequest(bookId, entry.id)], { entry: entry.id, type: entry.type }, { shared: entry.shared, entryId: entry.id }),
     // a book's own entry can move into its series' codex; a shared one can be copied into the book (it then shadows the shared entry, W309)
@@ -276,6 +286,7 @@ export function CodexView({ bookId, search = '', places = false }) {
         notes={notesData?.notes ?? null}
         lockedType={places ? 'location' : null}
         actions={actionsFor}
+        outline={outline && !Array.isArray(outline) ? outline : null}
         suggestionsPanel={
           suggestionsOn
             ? (entry) => (

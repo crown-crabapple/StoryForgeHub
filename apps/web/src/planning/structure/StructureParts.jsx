@@ -1,9 +1,11 @@
 // The cards of the Structure view. Presentational: each takes what planning/structure/model.js worked out and draws a section only when it has data.
+import { useState } from 'react';
 import { Link } from '../../router.jsx';
 import { EntryPortrait } from '../../platform/EntryPortrait.jsx';
 import { viewHref } from '../../platform/mode-registry.js';
 import { timelineHref } from '../../timeline/model.js';
-import { chapterShort } from '../model.js';
+import { chapterShort, sceneHref } from '../model.js';
+import { IMAGE_ACCEPT } from '../../notes/upload.js';
 import { statsText, structureHref } from './model.js';
 import '../../theme/cards.css';
 import './structure.css';
@@ -57,22 +59,31 @@ export function ActsStrip({ bookId, parts, activeKey }) {
 
 const cap = (list, n = 2) => (list.length > n ? [...list.slice(0, n), `+${list.length - n}`] : list);
 
-/** The chapter cards of the selected part, scrolling sideways, with an arrow between them. @param {{ bookId: string, chapters: any[], selected: any, stats: (c: any) => any, badges: (c: any) => { beats: string[], arcs: string[], threads: string[] } }} props */
-export function ChapterRow({ bookId, chapters, selected, stats, badges }) {
+/** The chapter cards of the selected part, scrolling sideways, with an arrow between them. @param {{ bookId: string, chapters: any[], selected: any, stats: (c: any) => any, badges: (c: any) => { beats: string[], arcs: string[], threads: string[] }, art?: (c: any) => { url: string } | null, warnings?: (c: any) => number }} props */
+export function ChapterRow({ bookId, chapters, selected, stats, badges, art = () => null, warnings = () => 0 }) {
   return (
     <section aria-label="Chapters" className="st-chapters">
       <ol className="st-chapter-row">
         {chapters.map((c, i) => {
           const on = selected && c.chapter === selected.chapter && c.act === selected.act;
           const b = badges(c);
+          const image = art(c);
+          const warned = warnings(c);
           return (
             <li key={`${c.act}:${c.chapter}`} className="st-chapter-item">
               <Link to={structureHref(bookId, { ch: c.chapter })} className={`sf-card st-chapter${on ? ' st-chapter-on' : ''}`} aria-current={on ? 'true' : undefined}>
+                {image && <img className="st-chapter-art" src={image.url} alt="" loading="lazy" />}
                 <span className="st-chapter-title">
                   {chapterShort(c.chapter)}
                   {c.title ? ` ${c.title}` : ''}
                 </span>
                 <span className="sf-card-meta">{statsText(stats(c))}</span>
+                {warned > 0 && (
+                  <span className="st-warn" title={`${warned} ${warned === 1 ? 'scene' : 'scenes'} out of order`}>
+                    <span aria-hidden="true">⚠ {warned}</span>
+                    <span className="sr-only">{`${warned} ${warned === 1 ? 'order warning' : 'order warnings'}`}</span>
+                  </span>
+                )}
                 {(b.beats.length > 0 || b.arcs.length > 0 || b.threads.length > 0) && (
                   <span className="st-badges">
                     {cap(b.beats).map((t) => (
@@ -197,11 +208,78 @@ const Section = ({ title, children }) => (
   </section>
 );
 
+/** One scene or beat of the Requires / Enables lists: a link to the scene when it is in the manuscript. */
+function DepItem({ bookId, dep, children }) {
+  return (
+    <li>
+      {children}
+      {dep.inBook ? <Link to={sceneHref(bookId, dep.id)}>{dep.title}</Link> : <span>{dep.title}</span>}
+      {dep.scene && <span className="sf-card-meta">{` (${dep.scene.title || dep.scene.id})`}</span>}
+    </li>
+  );
+}
+
+/** "+ Add dependency": pick a scene of this chapter and a scene it requires. Native controls only. @param {{ own: { id: string, label: string }[], others: { id: string, label: string }[], busy: boolean, onAdd: (v: { scene: string, requires: string }) => Promise<boolean> }} props */
+function AddDependency({ own, others, busy, onAdd }) {
+  const [open, setOpen] = useState(false);
+  const [scene, setScene] = useState('');
+  const [requires, setRequires] = useState('');
+  if (!open) {
+    return (
+      <button type="button" className="btn" onClick={() => setOpen(true)} disabled={own.length === 0}>
+        + Add dependency
+      </button>
+    );
+  }
+  const sceneId = own.some((o) => o.id === scene) ? scene : (own[0]?.id ?? '');
+  const choices = others.filter((o) => o.id !== sceneId);
+  const requiresId = choices.some((o) => o.id === requires) ? requires : (choices[0]?.id ?? '');
+  return (
+    <form
+      className="st-dep-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await onAdd({ scene: sceneId, requires: requiresId })) setOpen(false);
+      }}
+    >
+      <label>
+        <span className="sf-card-meta">Scene in this chapter</span>
+        <select value={sceneId} onChange={(e) => setScene(e.target.value)}>
+          {own.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span className="sf-card-meta">Requires scene</span>
+        <select value={requiresId} onChange={(e) => setRequires(e.target.value)}>
+          {choices.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span className="st-dep-actions">
+        <button type="submit" className="btn btn-primary" disabled={busy || requiresId === ''}>
+          Add
+        </button>
+        <button type="button" className="btn" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </span>
+    </form>
+  );
+}
+
 /**
  * The Narrative inspector for the selected chapter. A section with no data is left out.
- * @param {{ bookId: string, chapter: any, stats: any, purpose: any, characters: any[], clues: any[], placement: { order: number, when: string | null } | null, threads: any[] }} props
+ * `art` is { url } or null; `deps` is { requires, enables, warnings, scenes (every scene as { id, label }) } or null (no planner); `edit` is { busy, error, setImage, removeImage, addDependency } or null for a role that cannot write.
+ * @param {{ bookId: string, chapter: any, stats: any, purpose: any, characters: any[], clues: any[], placement: { order: number, when: string | null } | null, threads: any[], art?: { url: string } | null, deps?: any, edit?: any }} props
  */
-export function NarrativeInspector({ bookId, chapter, stats, purpose, characters, clues, placement, threads }) {
+export function NarrativeInspector({ bookId, chapter, stats, purpose, characters, clues, placement, threads, art = null, deps = null, edit = null }) {
   if (!chapter) return <p className="muted">No chapter selected.</p>;
   return (
     <div className="st-inspector">
@@ -213,6 +291,39 @@ export function NarrativeInspector({ bookId, chapter, stats, purpose, characters
         <p className="sf-card-meta">
           Status: {stats.statuses.map((s) => (stats.statuses.length > 1 ? `${s.count} ${s.status}` : s.status)).join(', ')}
         </p>
+      )}
+      {(art || edit) && (
+        <Section title="Chapter art">
+          {art && <img className="st-insp-art" src={art.url} alt={`Art for ${chapterShort(chapter.chapter)}`} />}
+          {edit && (
+            <div className="st-art-actions">
+              <label className="btn">
+                Upload image…
+                <input
+                  type="file"
+                  className="sr-only"
+                  accept={IMAGE_ACCEPT}
+                  disabled={edit.busy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) edit.setImage(chapter.chapter, file);
+                  }}
+                />
+              </label>
+              {art && (
+                <button type="button" className="btn" disabled={edit.busy} onClick={() => edit.removeImage(chapter.chapter)}>
+                  Remove image
+                </button>
+              )}
+            </div>
+          )}
+          {edit?.error && (
+            <p role="alert" className="error">
+              {edit.error}
+            </p>
+          )}
+        </Section>
       )}
       {purpose && (
         <Section title="Narrative purpose">
@@ -247,6 +358,48 @@ export function NarrativeInspector({ bookId, chapter, stats, purpose, characters
               </li>
             ))}
           </ul>
+        </Section>
+      )}
+      {deps && (
+        <Section title="Dependencies">
+          {deps.warnings.length > 0 && (
+            <ul className="st-dep-warnings" aria-label="Order warnings">
+              {deps.warnings.map((w) => (
+                <li key={w.id} className="st-warn">
+                  <span aria-hidden="true">⚠ </span>
+                  {w.text}
+                </li>
+              ))}
+            </ul>
+          )}
+          <h4 className="st-dep-h">Requires</h4>
+          {deps.requires.length > 0 ? (
+            <ul className="st-deps">
+              {deps.requires.map((d) => (
+                <DepItem key={`${d.id}>${d.scene?.id}`} bookId={bookId} dep={d}>
+                  {d.met === true && (
+                    <span className="sf-chip" title="This comes earlier in the manuscript">
+                      <span aria-hidden="true">✓</span>
+                      <span className="sr-only">Earlier: </span>
+                    </span>
+                  )}
+                </DepItem>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Nothing is required.</p>
+          )}
+          <h4 className="st-dep-h">Enables</h4>
+          {deps.enables.length > 0 ? (
+            <ul className="st-deps">
+              {deps.enables.map((d) => (
+                <DepItem key={`${d.scene?.id}>${d.id}`} bookId={bookId} dep={d} />
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Nothing is enabled.</p>
+          )}
+          {edit && <AddDependency own={chapter.scenes.map((s) => ({ id: s.id, label: s.title || s.id }))} others={deps.scenes} busy={edit.busy} onAdd={edit.addDependency} />}
         </Section>
       )}
       {placement && (

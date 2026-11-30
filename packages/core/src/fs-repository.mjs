@@ -23,6 +23,7 @@ import { createWorldMethods, fieldDefsOf, labelDefsOf, labelsOfDoc } from './fs-
 import { createGoalMethods } from './fs-goals.mjs';
 import { createTaskMethods } from './fs-tasks.mjs';
 import { createPassMethods } from './passes.mjs';
+import { createDecisionMethods } from './decisions.mjs';
 import { createLedgerMethods } from './fs-ledger.mjs';
 import { createContextMethods } from './fs-context.mjs';
 import { createInsightReads } from './fs-insights.mjs';
@@ -89,7 +90,9 @@ const str = (v) => (typeof v === 'string' ? v : null);
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** @param {string} a @param {string} b */
-const BUILTIN_TYPES = ['character', 'location', 'faction', 'object', 'lore'];
+const BUILTIN_TYPES = ['character', 'location', 'faction', 'object', 'lore', 'rule']; // rule: v3 Phase 9 M3 (world rules)
+/** v3 Phase 9 M3: typed fields a built-in type has when the book defines no type file for it. */
+const BUILTIN_FIELDS = { rule: [{ label: 'Statement', kind: 'text' }, { label: 'Scope', kind: 'text' }] };
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 const noop = () => {};
@@ -1070,8 +1073,8 @@ export function createFsRepository(libraryRoot, options = {}) {
           type,
           name,
           plural: str(doc?.fm.plural) ?? (type === 'lore' ? name : `${name}s`),
-          fields: fieldLabels(doc?.fm.fields),
-          field_defs: fieldDefsOf(doc?.fm.fields),
+          fields: fieldLabels(doc?.fm.fields ?? /** @type {any} */ (BUILTIN_FIELDS)[type]),
+          field_defs: fieldDefsOf(doc?.fm.fields ?? /** @type {any} */ (BUILTIN_FIELDS)[type]),
           description: doc ? doc.body.trim() : '',
           builtin: BUILTIN_TYPES.includes(type),
           defined: doc !== undefined,
@@ -1205,6 +1208,10 @@ export function createFsRepository(libraryRoot, options = {}) {
           image,
           image_url: c.state === 'image' ? `/api/books/${encodeURIComponent(bookId)}/entries/${encodeURIComponent(id)}/image?v=${(await coverSha(c)).slice(0, 8)}` : null,
           first_appearance: str(doc.fm.first_appearance),
+          // v3 Phase 9 M3: canon level, confirmed facts and named states (malformed items are left out; the validator reports them)
+          canon_level: ['primary', 'secondary', 'tentative'].includes(doc.fm.canon_level) ? doc.fm.canon_level : null,
+          facts: (Array.isArray(doc.fm.facts) ? doc.fm.facts : []).filter((f) => f && typeof f.text === 'string').map((f) => (typeof f.scene === 'string' ? { text: f.text, scene: f.scene } : { text: f.text })),
+          states: (Array.isArray(doc.fm.states) ? doc.fm.states : []).filter((st) => st && typeof st.name === 'string').map((st) => ({ name: st.name, ...(typeof st.from === 'string' ? { from: st.from } : {}), ...(typeof st.to === 'string' ? { to: st.to } : {}), ...(typeof st.note === 'string' ? { note: st.note } : {}) })),
           path: doc.file,
           archived: doc.archived,
           updated_at: st ? new Date(st.mtimeMs).toISOString() : null,
@@ -1424,6 +1431,7 @@ export function createFsRepository(libraryRoot, options = {}) {
   Object.assign(repository, createGoalMethods({ root, activity, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook }));
   Object.assign(repository, createTaskMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock }));
   Object.assign(repository, createPassMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M2
+  Object.assign(repository, createDecisionMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M3
   Object.assign(repository, createLedgerMethods({ repository, readValidate, activity })); // M12 W3: ledgers, chapter cast, knowledge and state events, AI words
   Object.assign(repository, createContextMethods({ repository })); // M12 W6: the chapter context pack (reads only; every repository method it uses is on `repository` by the time it runs)
   Object.assign(repository, createInsightReads({ root, manager, readValidate, activity, now: options.clock }));

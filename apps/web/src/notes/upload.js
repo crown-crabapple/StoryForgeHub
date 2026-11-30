@@ -46,8 +46,8 @@ export function explainImageFailure(status, json) {
 }
 
 /**
- * Upload one image to the book's assets (POST /api/books/:b/assets?for=cover|entry). The answer holds the path inside the book to store in book.md or the entry.
- * @param {string} bookId @param {File} file @param {'cover' | 'entry'} purpose @param {typeof fetch} [fetchImpl]
+ * Upload one image to the book's assets (POST /api/books/:b/assets?for=cover|entry|inspiration). The answer holds the path inside the book to store in book.md or the entry.
+ * @param {string} bookId @param {File} file @param {'cover' | 'entry' | 'inspiration'} purpose @param {typeof fetch} [fetchImpl]
  * @returns {Promise<{ ok: true, path: string } | { ok: false, message: string }>}
  */
 export async function uploadAsset(bookId, file, purpose, fetchImpl = (...a) => globalThis.fetch(...a)) {

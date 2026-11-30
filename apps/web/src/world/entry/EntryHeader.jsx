@@ -7,6 +7,7 @@ import { StatusChip } from '../../codex/CodexCard.jsx';
 import { explicitScenes, sceneHref } from '../../codex/model.js';
 import { factsStrip, typeLine } from './entry-model.js';
 import { LinkedText } from '../../codex/LinkedText.jsx';
+import { ArcStepper, CanonChip } from './CanonChip.jsx';
 
 /**
  * The portrait with "Change portrait…" and (when it has an image) "Remove portrait". `onPortrait(file | null)` makes the change and answers an error message, or null when it worked.
@@ -49,10 +50,10 @@ function PortraitControl({ bookId, entry, onPortrait }) {
  * its typed fields, and the actions. "Edit" is the fields editor; "⋯" holds the rest of the buttons the page gives (and "Open in manuscript").
  * @param {{ bookId: string, entry: any, types?: any[], labelDefs?: any[] | null, onEdit?: () => void, onEditText?: () => void, onChangeSlug?: () => void, onArchive?: () => void,
  *   onRestore?: () => void, onMoveToSeries?: () => void, onCopyIntoBook?: () => void, onPortrait?: (file: File | null) => Promise<string | null>,
- *   resolve?: (ref: string) => any, linkOf?: (ref: string) => any }} props
- * `resolve` / `linkOf`: as LinkedText, so a fact holding a [[link]] shows the entry's name. `onPortrait`: given, the portrait can be changed or removed (a role that cannot write gets none).
+ *   resolve?: (ref: string) => any, linkOf?: (ref: string) => any, stateChapters?: { id: string, chapter: number }[], currentChapterId?: string | null }} props
+ * `stateChapters` / `currentChapterId`: the outline's chapters and the open chapter, for the arc stepper of the entry's states. `resolve` / `linkOf`: as LinkedText, so a fact holding a [[link]] shows the entry's name. `onPortrait`: given, the portrait can be changed or removed (a role that cannot write gets none).
  */
-export function EntryHeader({ bookId, entry, types = [], labelDefs = null, onEdit, onEditText, onChangeSlug, onArchive, onRestore, onMoveToSeries, onCopyIntoBook, onPortrait, resolve, linkOf }) {
+export function EntryHeader({ bookId, entry, types = [], labelDefs = null, onEdit, onEditText, onChangeSlug, onArchive, onRestore, onMoveToSeries, onCopyIntoBook, onPortrait, resolve, linkOf, stateChapters = [], currentChapterId = null }) {
   const facts = factsStrip(entry);
   const first = entry.archived ? null : explicitScenes(entry)[0];
   const menu = [
@@ -71,6 +72,7 @@ export function EntryHeader({ bookId, entry, types = [], labelDefs = null, onEdi
         <h1 className="entry-header-name">{entry.name}</h1>
         <div className="entry-header-chips">
           {(entry.status || entry.archived) && <StatusChip entry={entry} />}
+          <CanonChip level={entry.canon_level} />
           <LabelChips labels={entry.labels} defs={labelDefs} />
         </div>
         {facts.length > 0 && (
@@ -85,6 +87,7 @@ export function EntryHeader({ bookId, entry, types = [], labelDefs = null, onEdi
             ))}
           </dl>
         )}
+        <ArcStepper states={entry.states} chapters={stateChapters} currentChapterId={currentChapterId} />
       </div>
       <div className="entry-header-actions">
         {onEdit && (

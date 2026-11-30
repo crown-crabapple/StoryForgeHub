@@ -8,7 +8,7 @@
 
 import { hasLabel, inScope } from '../world/model.js';
 
-export const BUILTIN_TYPES = ['character', 'location', 'faction', 'object', 'lore'];
+export const BUILTIN_TYPES = ['character', 'location', 'faction', 'object', 'lore', 'rule']; // rule: v3 Phase 9 M3
 
 export const STATUS_FILTERS = [
   { key: 'all', label: 'All' },

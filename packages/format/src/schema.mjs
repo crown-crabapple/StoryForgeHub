@@ -40,7 +40,8 @@ export const KINDS = {
   chapter: {
     prefix: 'chap',
     required: ['chapter'],
-    fields: { chapter: 'int', label: 'str', title: 'str', status: 'str', summary: 'str' },
+    // image: v3 Phase 9 M3 (additive within v1), a book-relative image path (E103 if it escapes the book)
+    fields: { chapter: 'int', label: 'str', title: 'str', status: 'str', summary: 'str', image: 'str' },
   },
   scene: {
     prefix: 'scene',
@@ -58,6 +59,8 @@ export const KINDS = {
     fields: {
       slug: 'slug', type: 'str', name: 'str', aliases: 'list', status: ['seed', 'sketch', 'canon'],
       role: 'str', first_appearance: 'str', image: 'str', fields: 'map', related: 'list', previous_slugs: 'list',
+      // v3 Phase 9 M3 (additive within v1): canon level (separate from status), confirmed facts and named states over chapters
+      canon_level: ['primary', 'secondary', 'tentative'], facts: 'list', states: 'list',
     },
   },
   thread: {
@@ -109,7 +112,8 @@ export const KINDS = {
   'asset-note': {
     prefix: 'note',
     required: ['asset', 'created', 'sha256'],
-    fields: { asset: 'str', prompt: 'str', provider: 'str', model: 'str', locality: ['local', 'cloud'], created: 'any', sha256: 'str' },
+    // caption, tags, links: v3 Phase 9 M3 (additive within v1), for inspiration images under assets/inspiration/
+    fields: { asset: 'str', prompt: 'str', provider: 'str', model: 'str', locality: ['local', 'cloud'], created: 'any', sha256: 'str', caption: 'str', tags: 'list', links: 'list' },
   },
   // Added 2026-11-02, M05-J06 (additive within v1): a proposed change to a canonical file, under suggestions/<YYYY>/. Never story text or canon.
   suggestion: {
@@ -220,6 +224,12 @@ export const KINDS = {
     // M12 W2 (additive within v1): a workspace doc (planning/workspace/, planning/state/chapter-NN/, planning/development/) says which kind it is; `chapter` is the state doc's chapter.
     fields: { title: 'str', locked: 'bool', workspace: ['book', 'style', 'state', 'other'], chapter: 'int' },
   },
+  // Added v3 Phase 9 M3 (additive within v1): a story decision with its alternatives, under planning/decisions/. The body is the rationale. Never story text or canon.
+  decision: {
+    prefix: 'note',
+    required: ['slug', 'title', 'status'],
+    fields: { slug: 'slug', title: 'str', question: 'str', status: ['open', 'decided'], alternatives: 'list', chosen: 'str', implications: 'list', links: 'list', created: 'any' },
+  },
   // Added v3 Phase 9 M2 (additive within v1): a named editorial pass, under planning/passes/. `items` are review refs (REVIEW_REF_RE). Never story text or canon.
   pass: {
     prefix: 'note',
@@ -249,7 +259,7 @@ export const KINDS = {
 };
 
 // Added 2026-11-02, M07-J01 (additive within v1): `labels` on book/series (definitions) and on documents (names).
-for (const k of ['series', 'book', 'act', 'chapter', 'scene', 'entry', 'thread', 'event', 'doc', 'task', 'pass']) KINDS[k].fields.labels = 'list';
+for (const k of ['series', 'book', 'act', 'chapter', 'scene', 'entry', 'thread', 'event', 'doc', 'task', 'pass', 'decision']) KINDS[k].fields.labels = 'list';
 
 /** Kinds of a typed field in a codex type file (spec 5.1). */
 export const FIELD_KINDS = ['text', 'number', 'date', 'link', 'choice', 'list'];
@@ -311,6 +321,8 @@ export const MILESTONE_KEYS = ['outline', 'first_draft', 'revision', 'beta_read'
 /** v3 Phase 9 M2: a review item: a suggestion id, a task id or a continuity fingerprint, with its source. */
 export const REVIEW_REF_RE = /^(suggestion|task|continuity):[A-Za-z0-9_-]{1,80}$/;
 /** v3 Phase 9 M2: limits of an editorial pass and of the deferred list. */
+/** v3 Phase 9 M3: limits of decisions, entry facts and states, and inspiration notes. */
+export const M3_LIMITS = Object.freeze({ alternatives: 20, altKey: 40, altText: 300, altNote: 1000, question: 500, implications: 30, implication: 300, links: 100, facts: 100, factText: 500, states: 50, stateName: 80, stateNote: 500, caption: 300, tags: 30 });
 export const PASS_LIMITS = Object.freeze({ title: 120, goals: 30, goalText: 200, chapters: 1000, items: 2000, deferred: 2000 });
 const MILESTONE_FIELDS = ['done', 'done_at', 'target'];
 
@@ -547,6 +559,85 @@ const isDueDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) 
  * @param {{fm:any, file:string}} doc
  * @param {(code:string,file:string,loc:string,msg:string)=>void} add
  */
+const ONE_LINE_BAD = /[\x00-\x1f\x7f]/;
+/** @param {unknown} v @param {number} max a one-line string of 1..max characters */
+const isLine = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max && !ONE_LINE_BAD.test(v);
+
+/** v3 Phase 9 M3: alternatives [{ key (slug), text, note? }] with unique keys; chosen names one of them; decided needs a choice. */
+function checkDecision(doc, add) {
+  const { fm, file } = doc;
+  if (fm.question !== undefined && fm.question !== null && !(typeof fm.question === 'string' && fm.question.length <= M3_LIMITS.question)) add('E102', file, 'question', `question must be text of at most ${M3_LIMITS.question} characters`);
+  const keys = new Set();
+  if (Array.isArray(fm.alternatives)) {
+    if (fm.alternatives.length > M3_LIMITS.alternatives) add('E102', file, 'alternatives', `at most ${M3_LIMITS.alternatives} alternatives`);
+    fm.alternatives.forEach((a, i) => {
+      if (!isPlainMap(a)) {
+        add('E102', file, `alternatives[${i}]`, 'alternative must be a mapping with key and text');
+        return;
+      }
+      if (typeof a.key !== 'string' || a.key.length > M3_LIMITS.altKey || !isValidSlug(a.key)) add('E102', file, `alternatives[${i}].key`, 'key must be a slug (a-z, 0-9, hyphens)');
+      else if (keys.has(a.key)) add('E102', file, `alternatives[${i}].key`, `key ${a.key} is used twice`);
+      else keys.add(a.key);
+      if (!isLine(a.text, M3_LIMITS.altText)) add('E102', file, `alternatives[${i}].text`, `text must be one line of 1 to ${M3_LIMITS.altText} characters`);
+      if (!isAbsent(a.note) && !(typeof a.note === 'string' && a.note.length <= M3_LIMITS.altNote)) add('E102', file, `alternatives[${i}].note`, `note must be text of at most ${M3_LIMITS.altNote} characters`);
+    });
+  }
+  if (typeof fm.chosen === 'string' && fm.chosen !== '' && !keys.has(fm.chosen)) add('E102', file, 'chosen', 'chosen must be the key of one of the alternatives');
+  if (fm.status === 'decided' && (typeof fm.chosen !== 'string' || fm.chosen === '')) add('E102', file, 'chosen', 'a decided decision needs a chosen alternative');
+  if (Array.isArray(fm.implications)) {
+    if (fm.implications.length > M3_LIMITS.implications) add('E102', file, 'implications', `at most ${M3_LIMITS.implications} implications`);
+    fm.implications.forEach((t, i) => {
+      if (!isLine(t, M3_LIMITS.implication)) add('E102', file, `implications[${i}]`, `implication must be one line of 1 to ${M3_LIMITS.implication} characters`);
+    });
+  }
+  if (Array.isArray(fm.links)) {
+    if (fm.links.length > M3_LIMITS.links) add('E102', file, 'links', `at most ${M3_LIMITS.links} links`);
+    fm.links.forEach((l, i) => {
+      if (typeof l !== 'string' || l === '' || l.length > 120 || ONE_LINE_BAD.test(l)) add('E102', file, `links[${i}]`, 'link must be an id or slug');
+    });
+  }
+}
+
+/** v3 Phase 9 M3: facts [{ text, scene? }], states [{ name, from?, to?, note? }] (from/to: chapter ids). */
+function checkEntryM3(doc, add) {
+  const { fm, file } = doc;
+  if (Array.isArray(fm.facts)) {
+    if (fm.facts.length > M3_LIMITS.facts) add('E102', file, 'facts', `at most ${M3_LIMITS.facts} facts`);
+    fm.facts.forEach((f, i) => {
+      if (!isPlainMap(f) || !isLine(f.text, M3_LIMITS.factText)) add('E102', file, `facts[${i}].text`, `fact text must be one line of 1 to ${M3_LIMITS.factText} characters`);
+      else if (!isAbsent(f.scene) && !isValidId(f.scene, 'scene')) add('E102', file, `facts[${i}].scene`, 'scene must be a scene id');
+    });
+  }
+  if (Array.isArray(fm.states)) {
+    if (fm.states.length > M3_LIMITS.states) add('E102', file, 'states', `at most ${M3_LIMITS.states} states`);
+    fm.states.forEach((st, i) => {
+      if (!isPlainMap(st) || !isLine(st.name, M3_LIMITS.stateName)) {
+        add('E102', file, `states[${i}].name`, `state name must be one line of 1 to ${M3_LIMITS.stateName} characters`);
+        return;
+      }
+      for (const k of ['from', 'to']) if (!isAbsent(st[k]) && !isValidId(st[k], 'chap')) add('E102', file, `states[${i}].${k}`, `${k} must be a chapter id`);
+      if (!isAbsent(st.note) && !(typeof st.note === 'string' && st.note.length <= M3_LIMITS.stateNote)) add('E102', file, `states[${i}].note`, `note must be text of at most ${M3_LIMITS.stateNote} characters`);
+    });
+  }
+}
+
+/** v3 Phase 9 M3: an inspiration note's caption (one line), tags (words) and links (ids or slugs). */
+function checkAssetNoteM3(doc, add) {
+  const { fm, file } = doc;
+  if (!isAbsent(fm.caption) && !(typeof fm.caption === 'string' && fm.caption.length <= M3_LIMITS.caption && !ONE_LINE_BAD.test(fm.caption))) add('E102', file, 'caption', `caption must be one line of at most ${M3_LIMITS.caption} characters`);
+  if (Array.isArray(fm.tags)) {
+    if (fm.tags.length > M3_LIMITS.tags) add('E102', file, 'tags', `at most ${M3_LIMITS.tags} tags`);
+    fm.tags.forEach((t, i) => {
+      if (!isLine(t, 40)) add('E102', file, `tags[${i}]`, 'tag must be one line of 1 to 40 characters');
+    });
+  }
+  if (Array.isArray(fm.links)) {
+    fm.links.forEach((l, i) => {
+      if (typeof l !== 'string' || l === '' || l.length > 120 || ONE_LINE_BAD.test(l)) add('E102', file, `links[${i}]`, 'link must be an id or slug');
+    });
+  }
+}
+
 /** v3 Phase 9 M2: goals [{ text, done }], chapters_reviewed [chapter ids], items [review refs], a one-line title within limits. */
 function checkPass(doc, add) {
   const { fm, file } = doc;
@@ -798,6 +889,9 @@ export function checkFields(doc, ctx, add) {
   if (doc.kind === 'goals' && Array.isArray(fm.goals)) checkGoals(fm.goals, file, add);
   if (doc.kind === 'task') checkTask(doc, add);
   if (doc.kind === 'pass') checkPass(doc, add);
+  if (doc.kind === 'decision') checkDecision(doc, add);
+  if (doc.kind === 'entry') checkEntryM3(doc, add);
+  if (doc.kind === 'asset-note') checkAssetNoteM3(doc, add);
   if (doc.kind === 'review-state') checkReviewState(doc, add);
 
   for (const key of ['cover', 'image']) {

@@ -334,3 +334,132 @@
   margin: 0;
   font-size: var(--fs-13);
 }
+
+/* ---------- Canon & world integration, Timeline & states, the canon chip and the arc stepper ---------- */
+.canon-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.canon-heading {
+  margin: var(--s2) 0 0;
+  font-size: var(--fs-13);
+  color: var(--muted);
+  font-weight: 600;
+}
+.canon-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: var(--fs-13);
+  color: var(--muted);
+  min-width: 0;
+}
+.canon-field input,
+.canon-field select {
+  font: inherit;
+  color: var(--text);
+}
+.canon-level {
+  max-width: 260px;
+}
+.canon-facts,
+.canon-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.canon-fact,
+.canon-state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+.canon-fact > .canon-form,
+.canon-state > .canon-form {
+  flex: 1 1 auto;
+}
+.canon-check {
+  color: var(--accent);
+}
+.canon-fact-body,
+.canon-state-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.canon-fact-actions {
+  display: flex;
+  gap: var(--s1);
+}
+.canon-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.canon-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+.canon-form-row .canon-field {
+  flex: 1 1 140px;
+}
+.canon-form-actions {
+  display: flex;
+  gap: var(--s2);
+}
+.canon-add {
+  align-self: flex-start;
+}
+.canon-timeline {
+  border-left: 2px solid var(--border);
+  margin-left: var(--s2);
+  padding-left: var(--s4);
+}
+.canon-state {
+  position: relative;
+}
+.canon-state-dot {
+  position: absolute;
+  left: calc(-1 * var(--s4) - 6px);
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.canon-state-name {
+  font-weight: 600;
+}
+.canon-state-range {
+  align-self: flex-start;
+}
+.canon-chip[data-canon='primary'] {
+  background: var(--active-bg);
+  border-color: var(--active-border);
+}
+.arc-stepper {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin: var(--s2) 0 0;
+  padding: 0;
+  font-size: var(--fs-12);
+}
+.arc-step {
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  padding: 1px 10px;
+}
+.arc-step + .arc-step::before {
+  content: '→ ';
+  color: var(--muted);
+}

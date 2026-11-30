@@ -250,6 +250,19 @@ export async function handleApi(repository, pathname, state, params = new URLSea
       const r = await repository.getGoals(b);
       return r.ok ? { status: 200, body: { goals: r.goals, skipped: r.skipped, daily_word_goal: r.daily_word_goal, effective: r.effective } } : NOT_FOUND;
     }
+    // v3 Phase 9 M3: story decisions and the inspiration board (members only: not a share-link read)
+    if (c === 'decisions' && d === undefined) {
+      const decisions = await repository.listDecisions(b);
+      return decisions ? { status: 200, body: { decisions } } : NOT_FOUND;
+    }
+    if (c === 'chapters' && d === 'images' && e === undefined) {
+      const images = await repository.listChapterImages(b);
+      return images ? { status: 200, body: { images } } : NOT_FOUND;
+    }
+    if (c === 'inspiration' && d === undefined) {
+      const images = await repository.listInspiration(b);
+      return images ? { status: 200, body: { images } } : NOT_FOUND;
+    }
     // v3 Phase 9 M2: editorial passes and the deferred review list (members only: not a share-link read)
     if (c === 'passes' && d === undefined) {
       const passes = await repository.listPasses(b);
@@ -867,6 +880,12 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'POST' && c === 'tasks' && d === undefined) return { route: 'task-create', bookId: b };
   if (method === 'POST' && c === 'tasks' && d !== undefined && e === 'status' && f === undefined) return { route: 'task-status', bookId: b, taskId: d };
   if (method === 'POST' && c === 'tasks' && d !== undefined && e === 'priority' && f === undefined) return { route: 'task-priority', bookId: b, taskId: d }; // v3 Phase 9 M1
+  // v3 Phase 9 M3: decisions and inspiration notes
+  if (method === 'POST' && c === 'decisions' && d === undefined) return { route: 'decision-create', bookId: b };
+  if (method === 'POST' && c === 'decisions' && d !== undefined && e === undefined) return { route: 'decision-update', bookId: b, slug: d };
+  if (method === 'POST' && c === 'decisions' && d !== undefined && e === 'archive' && f === undefined) return { route: 'decision-archive', bookId: b, slug: d };
+  if (method === 'POST' && c === 'inspiration' && d === 'note' && e === undefined) return { route: 'inspiration-note', bookId: b };
+  if (method === 'POST' && c === 'inspiration' && d === 'archive' && e === undefined) return { route: 'inspiration-archive', bookId: b };
   // v3 Phase 9 M2: editorial passes and Defer
   if (method === 'POST' && c === 'passes' && d === undefined) return { route: 'pass-create', bookId: b };
   if (method === 'POST' && c === 'passes' && d !== undefined && e === undefined) return { route: 'pass-update', bookId: b, slug: d };
@@ -1402,6 +1421,28 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       const r = await repository.setTaskStatus(bookId, /** @type {string} */ (match.taskId), body.status, body.for !== undefined ? { for: /** @type {string} */ (body.for) } : {});
       return respond(r, 200, (x) => ({ ok: true, id: x.id, slug: x.slug, status: x.status, for: x.for, path: x.path }));
     }
+    case 'decision-create': {
+      const r = await repository.createDecision(bookId, body);
+      return respond(r, 201, (x) => ({ ok: true, id: x.id, slug: x.slug, file: x.file }));
+    }
+    case 'decision-update': {
+      if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
+      const { base_sha256: baseSha256, ...patch } = body;
+      const r = await repository.updateDecision(bookId, /** @type {string} */ (match.slug), patch, baseSha256 !== undefined ? { baseSha256: /** @type {string} */ (baseSha256) } : {});
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, sha256: x.sha256 ?? null, ...(x.unchanged ? { unchanged: true } : {}) }));
+    }
+    case 'decision-archive': {
+      const r = await repository.archiveDecision(bookId, /** @type {string} */ (match.slug));
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, archived: x.archived }));
+    }
+    case 'inspiration-note': {
+      const r = await repository.setInspirationNote(bookId, { asset: body.asset, caption: body.caption, tags: body.tags, links: body.links });
+      return respond(r, 200, (x) => ({ ok: true, asset: x.asset, note_path: x.note_path, ...(x.unchanged ? { unchanged: true } : {}) }));
+    }
+    case 'inspiration-archive': {
+      const r = await repository.archiveInspiration(bookId, /** @type {string} */ (body.asset));
+      return respond(r, 200, (x) => ({ ok: true, asset: x.asset, archived: x.archived }));
+    }
     case 'pass-create': {
       const r = await repository.createPass(bookId, { title: body.title, goals: body.goals });
       return respond(r, 201, (x) => ({ ok: true, id: x.id, slug: x.slug, file: x.file }));
@@ -1752,7 +1793,8 @@ async function handleStructure(repository, match, body, ctx = {}) {
     }
     case 'chapter-fields': {
       if (num === null) return NOT_FOUND;
-      const r = await repository.setChapterFields(bookId, num, { title: body.title, label: body.label, dryRun });
+      if (body.image !== undefined && body.image !== null && typeof body.image !== 'string') return badRequest('image must be a path under assets/ or null');
+      const r = await repository.setChapterFields(bookId, num, { title: body.title, label: body.label, image: body.image, dryRun });
       return respond(r, 200, structureBody);
     }
     case 'chapter-archive': {
@@ -1790,7 +1832,8 @@ async function handleStructure(repository, match, body, ctx = {}) {
       if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
       if (body.first_appearance !== undefined && body.first_appearance !== null && typeof body.first_appearance !== 'string') return badRequest('first_appearance must be a scene id or null');
       if (body.image !== undefined && body.image !== null && typeof body.image !== 'string') return badRequest('image must be a path under assets/ or null');
-      const r = await repository.setEntryFields(bookId, /** @type {string} */ (match.entryId), { name: body.name, status: body.status, role: body.role, aliases: body.aliases, fields: body.fields, related: body.related, labels: body.labels, firstAppearance: body.first_appearance, image: body.image, dryRun, baseSha256: body.base_sha256 });
+      if (body.canon_level !== undefined && body.canon_level !== null && typeof body.canon_level !== 'string') return badRequest('canon_level must be primary, secondary, tentative or null');
+      const r = await repository.setEntryFields(bookId, /** @type {string} */ (match.entryId), { canonLevel: body.canon_level, facts: body.facts, states: body.states, name: body.name, status: body.status, role: body.role, aliases: body.aliases, fields: body.fields, related: body.related, labels: body.labels, firstAppearance: body.first_appearance, image: body.image, dryRun, baseSha256: body.base_sha256 });
       return respond(r, 200, structureBody);
     }
     case 'entry-slug': {
