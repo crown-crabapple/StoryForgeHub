@@ -201,7 +201,7 @@ export { discover } from './library.mjs';
 export { isFile, walkMarkdown, walkSharedMarkdown } from './fs.mjs';
 export { proseLines, REFERENCES, NAMED, WIKI_RE, CITE_RE, MDLINK_RE } from './links.mjs';
 export { ID_PREFIX_RE } from './ids.mjs';
-export { escapesRoot, isValidIsbn, EDITION_MAX, DRAFT_VERSION_MAX, MILESTONE_KEYS, REVIEW_REF_RE, PASS_LIMITS, M3_LIMITS } from './schema.mjs';
+export { escapesRoot, isValidIsbn, EDITION_MAX, DRAFT_VERSION_MAX, MILESTONE_KEYS, REVIEW_REF_RE, PASS_LIMITS, M3_LIMITS, EDITION_FORMATS, EDITION_FRONT, EDITION_BACK, EDITION_STATUSES, EDITION_LIMITS, BISAC_RE, CURRENCY_RE } from './schema.mjs';
 // Building blocks for the continuity engine (@storyforge/continuity). Re-exports only.
 export { readText } from './fs.mjs';
 export { parseText } from './frontmatter.mjs';
@@ -226,3 +226,5 @@ export { CANVAS_SCHEMA, CANVAS_DIR, CANVAS_EXT, CANVAS_NODE_TYPES, CANVAS_KINDS,
 // V3-P6: canon snapshots (<series>/canon/<slug>.md). Additive within v1: validate() does not read them (they sit outside codex/ and archive/).
 export { CANON_SCHEMA, CANON_DIR, CANON_OBJECTS_DIR, canonObjectPath, isCanonSlug, parseCanonSnapshot, serializeCanonSnapshot } from './canon.mjs';
 export { RICH_SCHEMA_VERSION, RichSerializeError, markdownToDoc, docToMarkdown, normalizeDoc, parseInline as parseRichInline } from './rich.mjs';
+// v3 Phase 9 M4 (ADR 0012): a book's editions (pure).
+export { includeOf, virtualEdition, editionOfDoc, editionsOf, pickEdition } from './editions.mjs';

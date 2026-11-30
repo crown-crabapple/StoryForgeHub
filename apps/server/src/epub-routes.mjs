@@ -59,7 +59,7 @@ export async function handleEpubChecksWrite(repository, bookId, body) {
  * @param {Record<string, unknown>} body @returns {{ options: { sceneTitles: boolean, excludeStatuses: string[], include: 'manuscript', sceneIds?: string[] } } | { error: string }}
  */
 function validationOptions(body) {
-  const bad = unknownKey(body, ['sceneTitles', 'excludeStatuses', 'include', 'scenes']);
+  const bad = unknownKey(body, ['sceneTitles', 'excludeStatuses', 'include', 'scenes', 'edition']);
   if (bad) return { error: bad };
   if (body.sceneTitles !== undefined && typeof body.sceneTitles !== 'boolean') return { error: 'sceneTitles must be true or false' };
   if (body.include !== undefined && body.include !== 'manuscript') return { error: 'include must be manuscript: only the manuscript EPUB is checked' };
@@ -67,8 +67,11 @@ function validationOptions(body) {
     return { error: 'excludeStatuses must be a list of status names' };
   }
   if (body.scenes !== undefined && (!Array.isArray(body.scenes) || body.scenes.length > MAX_SCENES || body.scenes.some((x) => typeof x !== 'string' || !SCENE_RE.test(x)))) return { error: 'scenes must be a list of scene ids' };
+  // v3 Phase 9 M4: the edition checked (the primary when absent); without excludeStatuses the edition's own exclude_statuses apply
+  if (body.edition !== undefined && body.edition !== null && !(typeof body.edition === 'string' && body.edition.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.edition))) return { error: 'edition must be an edition slug' };
+  const edition = typeof body.edition === 'string' ? body.edition : undefined;
   const scenes = /** @type {string[] | undefined} */ (body.scenes);
-  return { options: { sceneTitles: body.sceneTitles === true, excludeStatuses: /** @type {string[]} */ (body.excludeStatuses ?? []), include: 'manuscript', ...(scenes && scenes.length > 0 ? { sceneIds: scenes } : {}) } };
+  return { options: { sceneTitles: body.sceneTitles === true, ...(body.excludeStatuses !== undefined ? { excludeStatuses: /** @type {string[]} */ (body.excludeStatuses) } : {}), include: 'manuscript', ...(edition ? { edition } : {}), ...(scenes && scenes.length > 0 ? { sceneIds: scenes } : {}) } };
 }
 
 /**
@@ -105,6 +108,7 @@ export async function handleValidationStart(repository, state, bookId, body) {
   } catch (e) {
     const err = /** @type {any} */ (e);
     if (err instanceof exportPackage.ExportVerificationError) return { status: 500, body: { error: 'export_failed', problems: err.problems } };
+    if (err instanceof exportPackage.ExportError && err.code === 'NO_EDITION') return { status: 404, body: { error: 'not_found', code: 'NO_EDITION', message: err.message } };
     if (err instanceof exportPackage.ExportError) return err.code === 'NOT_A_BOOK' ? NOT_FOUND : badRequest(err.message);
     throw e;
   }

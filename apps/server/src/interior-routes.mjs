@@ -1,8 +1,9 @@
 // The routes of M13-J05 (Book interior preview): the layout settings, snapshots of the rendered interior, the fingerprint that says a preview is out of date, and the preview document.
 // router.mjs hands these the request; policy.mjs classes them.
 //   POST /api/books/:b/interior/layout                        write  { <any interior key> } -> 200 { ok, interior, unchanged? }
-//   POST /api/books/:b/interior/snapshots                     read   { layout? } -> 201 { snapshotId, fingerprint, report }
-//   GET  /api/books/:b/interior/fingerprint                   read   -> { fingerprint }
+//   POST /api/books/:b/interior/snapshots                     read   { layout?, edition? } -> 201 { snapshotId, fingerprint, report }
+//   GET  /api/books/:b/interior/fingerprint[?edition=<slug>]  read   -> { fingerprint }
+// v3 Phase 9 M4 (ADR 0012): a preview is of one edition (the primary when none is named): its interior over the book's, its include lists.
 //   GET  /api/books/:b/interior/snapshots/:id/preview.html    read   the preview document (never shareable); 404 when the snapshot expired
 import { createHash } from 'node:crypto';
 import * as exportPackage from '@storyforge/export';
@@ -14,6 +15,9 @@ import { readInteriorCoverageCss } from './static.mjs';
 const NOT_FOUND = { status: 404, body: { error: 'not_found' } };
 const badRequest = (/** @type {string} */ message, code = 'BAD_ARGS') => ({ status: 400, body: { error: 'bad_request', code, message } });
 const isObject = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const EDITION_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A request's edition: undefined (the primary), a slug, or false when malformed. @param {unknown} v */
+const editionParam = (v) => (v === undefined || v === null || v === '' ? undefined : typeof v === 'string' && v.length <= 64 && EDITION_SLUG_RE.test(v) ? v : false);
 
 /** The keys of the interior layout (contract section 2). */
 export const INTERIOR_KEYS = ['version', 'template', 'trim', 'font', 'fontSize', 'lineHeight', 'margins', 'chapterStart', 'sceneBreak', 'runningHeads', 'pageNumbers', 'frontMatter', 'backMatter'];
@@ -56,35 +60,43 @@ export async function handleInteriorLayout(repository, bookId, body) {
 }
 
 /**
- * Assemble the manuscript once (default export options) and render the interior with `layout`.
- * @param {string} root @param {Record<string, any>} layout
+ * Assemble the manuscript once (the edition's export options) and render the interior with `layout`.
+ * @param {string} root @param {Record<string, any>} layout @param {string | undefined} edition
  * @returns {Promise<{ html: string, css: string, report: Record<string, any>, fingerprint: string, language: string, title: string }>}
  */
-async function render(root, layout) {
+async function render(root, layout, edition) {
   const pkg = /** @type {any} */ (exportPackage);
   const renderInterior = hooks.renderInterior ?? pkg.renderInterior;
   if (typeof renderInterior !== 'function') throw new exportPackage.ExportError('NOT_SUPPORTED', 'this build cannot lay out a book interior');
-  const manuscript = await pkg.assembleManuscript(root, { excludeStatuses: [], sceneTitles: false });
+  const manuscript = await pkg.assembleManuscript(root, { sceneTitles: false, ...(edition ? { edition } : {}) });
   const out = await renderInterior(manuscript, layout, { coverage: await coverageOf() });
   const fingerprint = createHash('sha256').update(out.html).update(out.css).digest('hex');
   return { html: out.html, css: out.css, report: out.report, fingerprint, language: typeof manuscript.language === 'string' ? manuscript.language : 'en', title: typeof manuscript.title === 'string' ? manuscript.title : '' };
 }
 
 /**
- * Render for a book: its effective layout, optionally changed by `given` (validated, never saved).
- * @param {any} repository @param {any} state @param {string} bookId @param {Record<string, any> | null} given
+ * Render for a book: the edition's effective layout (its interior over the book's), optionally changed by `given` (validated, never saved).
+ * @param {any} repository @param {any} state @param {string} bookId @param {Record<string, any> | null} given @param {string | undefined} [edition]
  */
-async function renderBook(repository, state, bookId, given) {
+async function renderBook(repository, state, bookId, given, edition) {
   const root = await repository.bookRoot(bookId);
-  const effective = root ? await interiorOf(repository, state, bookId) : null;
-  if (!root || !effective) return { response: NOT_FOUND };
+  const bookLayout = root ? await interiorOf(repository, state, bookId) : null;
+  if (!root || !bookLayout) return { response: NOT_FOUND };
+  let effective = bookLayout;
+  if (typeof repository.resolveEdition === 'function') {
+    const ed = await repository.resolveEdition(bookId, edition);
+    if (!ed || !ed.ok) return { response: ed?.code === 'NOT_FOUND' && edition ? { status: 404, body: { error: 'not_found', code: 'NO_EDITION', message: `no edition ${edition} in this book` } } : NOT_FOUND };
+    const merged = /** @type {any} */ (exportPackage).editionLayout?.(bookLayout, ed.edition);
+    // an edition file's interior was validated on write; a hand edit that breaks it falls back to the book's layout rather than failing the preview
+    if (merged) effective = preferenceProblems('interior', merged).length === 0 ? merged : bookLayout;
+  }
   const layout = given ? { ...effective, ...given } : effective;
   if (given) {
     const problems = preferenceProblems('interior', layout);
     if (problems.length > 0) return { response: badRequest(`${problems[0].location}: ${problems[0].message}`) };
   }
   try {
-    return { rendered: { ...(await render(root, layout)), layout } };
+    return { rendered: { ...(await render(root, layout, edition)), layout } };
   } catch (e) {
     const err = /** @type {any} */ (e);
     if (err instanceof exportPackage.ExportVerificationError) return { response: { status: 500, body: { error: 'export_failed', problems: err.problems } } };
@@ -98,12 +110,14 @@ async function renderBook(repository, state, bookId, given) {
 
 /** POST /api/books/:b/interior/snapshots. @param {any} repository @param {any} state @param {string} bookId @param {Record<string, unknown>} body */
 export async function handleInteriorSnapshot(repository, state, bookId, body) {
-  const unknown = Object.keys(body).find((k) => k !== 'layout');
-  if (unknown !== undefined) return badRequest(`unknown field ${unknown} (allowed: layout)`);
+  const unknown = Object.keys(body).find((k) => k !== 'layout' && k !== 'edition');
+  if (unknown !== undefined) return badRequest(`unknown field ${unknown} (allowed: layout, edition)`);
+  const edition = editionParam(body.edition);
+  if (edition === false) return badRequest('edition must be an edition slug');
   if (body.layout !== undefined && !isObject(body.layout)) return badRequest('layout must be an object of interior settings');
   const badKey = body.layout === undefined ? undefined : Object.keys(/** @type {object} */ (body.layout)).find((k) => !INTERIOR_KEYS.includes(k));
   if (badKey !== undefined) return badRequest(`unknown interior setting ${badKey} (allowed: ${INTERIOR_KEYS.join(', ')})`);
-  const r = await renderBook(repository, state, bookId, /** @type {Record<string, any> | null} */ (body.layout ?? null));
+  const r = await renderBook(repository, state, bookId, /** @type {Record<string, any> | null} */ (body.layout ?? null), edition);
   if (!r.rendered) return /** @type {any} */ (r.response);
   const { html, css, layout, fingerprint, report, language, title } = r.rendered;
   const jobs = state?.interiorSnapshots ?? interiorSnapshots;
@@ -111,9 +125,11 @@ export async function handleInteriorSnapshot(repository, state, bookId, body) {
   return { status: 201, body: { snapshotId, fingerprint, report } };
 }
 
-/** GET /api/books/:b/interior/fingerprint. @param {any} repository @param {any} state @param {string} bookId */
-export async function handleInteriorFingerprint(repository, state, bookId) {
-  const r = await renderBook(repository, state, bookId, null);
+/** GET /api/books/:b/interior/fingerprint[?edition=]. @param {any} repository @param {any} state @param {string} bookId @param {URLSearchParams} [params] */
+export async function handleInteriorFingerprint(repository, state, bookId, params = new URLSearchParams()) {
+  const edition = editionParam(params.get('edition'));
+  if (edition === false) return badRequest('edition must be an edition slug');
+  const r = await renderBook(repository, state, bookId, null, edition);
   return r.rendered ? { status: 200, body: { fingerprint: r.rendered.fingerprint } } : /** @type {any} */ (r.response);
 }
 

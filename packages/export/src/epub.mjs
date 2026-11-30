@@ -1,9 +1,11 @@
 // EPUB 3 output. `mimetype` first and stored; fixed entry order and timestamps; dcterms:modified is the newest included scene's
 // mtime (never "now"), so the same files give the same bytes.
+import { coverImageOf } from './manuscript.mjs';
 import { chapterHeading, partHeading } from './markdown.mjs';
 import { parseBlocks, runsHtml, xmlEscape, xmlSafe } from './text.mjs';
 import { writeZip } from './zip.mjs';
 
+const COVER_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8"?>\n';
 const esc = (s) => xmlEscape(xmlSafe(s));
 
@@ -87,9 +89,19 @@ export function renderEpub(m) {
   const isbn = m.isbn.replace(/[\s-]/g, '').toUpperCase();
   const hasIsbn = /^(?:[0-9]{9}[0-9X]|[0-9]{13})$/.test(isbn);
   const identifier = hasIsbn ? `urn:isbn:${isbn}` : m.bookId || m.slug;
+  const cover = coverImageOf(m);
+  const coverFile = cover ? `images/cover.${cover.ext}` : '';
+  const dist = m.editionInfo?.distribution;
+  const meta = [
+    dist?.publisher ? `<dc:publisher>${esc(dist.publisher)}</dc:publisher>\n` : '',
+    dist?.publication_date ? `<dc:date>${esc(dist.publication_date)}</dc:date>\n` : '',
+    ...[...(dist?.bisac ?? []), ...(dist?.keywords ?? [])].map((k) => `<dc:subject>${esc(k)}</dc:subject>\n`),
+    cover ? '<meta name="cover" content="cover-image"/>\n' : '',
+  ].join('');
   const manifest = [
     '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
     '<item id="css" href="styles.css" media-type="text/css"/>',
+    ...(cover ? [`<item id="cover-image" href="${coverFile}" media-type="${COVER_MIME[cover.ext]}" properties="cover-image"/>`] : []),
     ...chapters.map((c, i) => `<item id="c${i + 1}" href="${c.file}" media-type="application/xhtml+xml"/>`),
   ];
   const opf = `${XML_DECL}<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="${esc(m.language)}">
@@ -97,7 +109,7 @@ export function renderEpub(m) {
 <dc:identifier id="bookid">${esc(identifier)}</dc:identifier>
 ${hasIsbn && (m.bookId || m.slug) ? `<dc:identifier>${esc(m.bookId || m.slug)}</dc:identifier>\n` : ''}<dc:title>${esc(m.title)}</dc:title>
 ${m.author !== '' ? `<dc:creator>${esc(m.author)}</dc:creator>\n` : ''}<dc:language>${esc(m.language)}</dc:language>
-<meta property="dcterms:modified">${m.modified}</meta>
+${meta}<meta property="dcterms:modified">${m.modified}</meta>
 </metadata>
 <manifest>
 ${manifest.join('\n')}
@@ -119,6 +131,7 @@ ${chapters.map((_c, i) => `<itemref idref="c${i + 1}"/>`).join('\n')}
     { name: 'OEBPS/content.opf', data: Buffer.from(opf, 'utf8') },
     { name: 'OEBPS/nav.xhtml', data: Buffer.from(nav, 'utf8') },
     { name: 'OEBPS/styles.css', data: Buffer.from(CSS, 'utf8') },
+    ...(cover ? [{ name: `OEBPS/${coverFile}`, data: cover.bytes }] : []),
     ...chapters.map((c) => ({ name: `OEBPS/${c.file}`, data: Buffer.from(xhtml(m.language, c.heading, c.html), 'utf8') })),
   ];
   return writeZip(entries);

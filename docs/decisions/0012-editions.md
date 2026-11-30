@@ -1,6 +1,6 @@
 # ADR 0012 — Editions as book files, with a virtual primary edition
 
-**Status:** proposed 2026-11-29 (owner decision 2026-11-29: multiple editions per book). Plan: [Phase 9 engineering plan](../plans/v3/phase9-engineering-plan.md).
+**Status:** accepted 2026-11-30 (owner decision 2026-11-29: multiple editions per book; accepted when M4 started). Plan: [Phase 9 engineering plan](../plans/v3/phase9-engineering-plan.md).
 
 ## Context
 

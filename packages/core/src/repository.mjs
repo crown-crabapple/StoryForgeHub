@@ -192,6 +192,13 @@
  *   listInspiration(bookId: string): Promise<any[] | null>,
  *   setInspirationNote(bookId: string, args: { asset?: unknown, caption?: unknown, tags?: unknown, links?: unknown }): Promise<WriteResult & Record<string, any>>,
  *   archiveInspiration(bookId: string, asset: string): Promise<WriteResult & Record<string, any>>,
+ *   listEditions(bookId: string): Promise<{ editions: any[], virtual: boolean } | null>,  (v3 Phase 9 M4, ADR 0012)
+ *   resolveEdition(bookId: string, slug?: string): Promise<{ ok: true, edition: any } | { ok: false, code: 'NOT_FOUND' } | null>,
+ *   createEdition(bookId: string, args: Record<string, unknown>): Promise<WriteResult & Record<string, any>>,
+ *   initEditions(bookId: string): Promise<WriteResult & Record<string, any>>,
+ *   updateEdition(bookId: string, slug: string, patch: Record<string, unknown>, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   setPrimaryEdition(bookId: string, slug: string): Promise<WriteResult & Record<string, any>>,
+ *   archiveEdition(bookId: string, slug: string): Promise<WriteResult & Record<string, any>>,
  *   listChapterImages(bookId: string): Promise<{ id: string, chapter: number, image: string, url: string }[] | null>,
  *   listPasses(bookId: string): Promise<any[] | null>,  (v3 Phase 9 M2)
  *   createPass(bookId: string, args: { title?: unknown, goals?: unknown }): Promise<WriteResult & Record<string, any>>,

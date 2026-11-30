@@ -165,6 +165,22 @@ function normaliseLayout(layout) {
   };
 }
 
+/**
+ * The layout of an edition: the book's resolved layout with the edition's own `interior` overrides laid over it. `margins`, `frontMatter` and
+ * `backMatter` merge key by key; every other key of the edition replaces the book's. Pure; neither argument is changed.
+ * @param {any} bookLayout a `preferences.interior` map (or the resolved layout) @param {{ interior?: Record<string, any> } | null | undefined} edition
+ * @returns {Record<string, any>}
+ */
+export function editionLayout(bookLayout, edition) {
+  const base = bookLayout ?? {};
+  const over = edition?.interior ?? {};
+  const out = { ...base, ...over };
+  for (const k of ['margins', 'frontMatter', 'backMatter']) {
+    if (base[k] !== undefined || over[k] !== undefined) out[k] = { ...(base[k] ?? {}), ...(over[k] ?? {}) };
+  }
+  return out;
+}
+
 /** @param {any} L the normalised layout @param {import('./manuscript.mjs').Manuscript} m */
 function interiorCss(L, m) {
   const font = FONTS[L.font];
@@ -265,7 +281,9 @@ export function renderInterior(m, layout, options = {}) {
     }
   };
 
-  // title page, copyright, dedication
+  // title page, copyright, dedication (the edition's include lists decide which; without them every section is on)
+  const front = m.editionInfo?.include?.front ?? ['title', 'copyright', 'dedication'];
+  const back = m.editionInfo?.include?.back ?? ['about-author'];
   if (m.options.titlePage) {
     const bits = [];
     if (m.title !== '') bits.push(`<h1 class="book-title">${esc(m.title)}</h1>\n`);
@@ -278,10 +296,12 @@ export function renderInterior(m, layout, options = {}) {
   const defaultCopyright = `Copyright \u00a9 ${[year, m.author].filter((x) => x !== '').join(' ')}. All rights reserved.`;
   const copyright = L.frontMatter.copyright.trim() !== '' ? L.frontMatter.copyright : defaultCopyright;
   const details = [m.edition, m.isbn !== '' ? `ISBN ${m.isbn}` : ''].filter((x) => x !== '').join('\n\n');
-  body.push(`<section class="front copyright-page">\n${textParagraphs(copyright)}${textParagraphs(details)}</section>\n`);
-  scanGlyphs(copyright, '');
-  scanGlyphs(details, '');
-  if (L.frontMatter.dedication.trim() !== '') {
+  if (front.includes('copyright')) {
+    body.push(`<section class="front copyright-page">\n${textParagraphs(copyright)}${textParagraphs(details)}</section>\n`);
+    scanGlyphs(copyright, '');
+    scanGlyphs(details, '');
+  }
+  if (front.includes('dedication') && L.frontMatter.dedication.trim() !== '') {
     body.push(`<section class="front dedication">\n${textParagraphs(L.frontMatter.dedication)}</section>\n`);
     scanGlyphs(L.frontMatter.dedication, '');
   }
@@ -334,7 +354,7 @@ export function renderInterior(m, layout, options = {}) {
     }
   }
 
-  if (L.backMatter.aboutAuthor.trim() !== '') {
+  if (back.includes('about-author') && L.backMatter.aboutAuthor.trim() !== '') {
     body.push(`<section class="back about-author">\n<h2 class="back-title">About the Author</h2>\n${textParagraphs(L.backMatter.aboutAuthor)}</section>\n`);
     scanGlyphs(L.backMatter.aboutAuthor, '');
   }

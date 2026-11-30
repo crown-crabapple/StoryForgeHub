@@ -147,9 +147,9 @@ export function IncludedContentCard({ content }) {
 /**
  * The live preview: the interior preview in the same sandboxed frame the Book interior page uses, made when the author presses the button (a snapshot of the book as it is).
  * The settings, the report and the layout summary stay on the Book interior page.
- * @param {{ bookId: string, interiorTo: string, initialSnapshotId?: string | null }} props
+ * @param {{ bookId: string, interiorTo: string, initialSnapshotId?: string | null, edition?: string | null }} props `edition` is the slug of the edition to lay out (none: the primary).
  */
-export function PreviewCard({ bookId, interiorTo, initialSnapshotId = null }) {
+export function PreviewCard({ bookId, interiorTo, initialSnapshotId = null, edition = null }) {
   const [snapshotId, setSnapshotId] = useState(/** @type {string | null} */ (initialSnapshotId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(/** @type {string | null} */ (null));
@@ -163,7 +163,7 @@ export function PreviewCard({ bookId, interiorTo, initialSnapshotId = null }) {
   async function make() {
     setBusy(true);
     setError(null);
-    const r = await createSnapshot(bookId);
+    const r = await createSnapshot(bookId, undefined, edition);
     if (!alive.current) return;
     setBusy(false);
     if (r.ok) setSnapshotId(r.snapshotId);

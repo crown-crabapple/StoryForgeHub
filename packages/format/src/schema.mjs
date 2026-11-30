@@ -1,7 +1,7 @@
 // Per-kind field tables (spec sections 4-7 and 11.1) and the E102 / I401 / E103 checks.
 import path from 'node:path';
 import { isValidId, isValidSlug } from './ids.mjs';
-import { checkPreferences, STYLE_RULE_IDS } from './preferences.mjs';
+import { checkPreferences, preferenceProblems, STYLE_RULE_IDS } from './preferences.mjs';
 
 /**
  * Field type codes: str, int (>= 0), int1 (>= 1), num, bool, list, map, any, slug,
@@ -224,6 +224,12 @@ export const KINDS = {
     // M12 W2 (additive within v1): a workspace doc (planning/workspace/, planning/state/chapter-NN/, planning/development/) says which kind it is; `chapter` is the state doc's chapter.
     fields: { title: 'str', locked: 'bool', workspace: ['book', 'style', 'state', 'other'], chapter: 'int' },
   },
+  // Added v3 Phase 9 M4 (ADR 0012, additive within v1): one edition of the book, under publish/editions/. The body is notes. Never story text.
+  edition: {
+    prefix: 'note',
+    required: ['slug', 'name', 'format'],
+    fields: { slug: 'slug', name: 'str', format: ['print', 'ebook', 'hardcover'], primary: 'bool', isbn: 'str', version: 'str', interior: 'map', include: 'map', cover: 'str', distribution: 'map', created: 'any' },
+  },
   // Added v3 Phase 9 M3 (additive within v1): a story decision with its alternatives, under planning/decisions/. The body is the rationale. Never story text or canon.
   decision: {
     prefix: 'note',
@@ -323,6 +329,14 @@ export const REVIEW_REF_RE = /^(suggestion|task|continuity):[A-Za-z0-9_-]{1,80}$
 /** v3 Phase 9 M2: limits of an editorial pass and of the deferred list. */
 /** v3 Phase 9 M3: limits of decisions, entry facts and states, and inspiration notes. */
 export const M3_LIMITS = Object.freeze({ alternatives: 20, altKey: 40, altText: 300, altNote: 1000, question: 500, implications: 30, implication: 300, links: 100, facts: 100, factText: 500, states: 50, stateName: 80, stateNote: 500, caption: 300, tags: 30 });
+/** v3 Phase 9 M4 (ADR 0012): edition formats, include lists and limits. */
+export const EDITION_FORMATS = Object.freeze(['print', 'ebook', 'hardcover']);
+export const EDITION_FRONT = Object.freeze(['title', 'copyright', 'dedication']);
+export const EDITION_BACK = Object.freeze(['about-author']);
+export const EDITION_STATUSES = Object.freeze(['outline', 'drafting', 'revised', 'final']);
+export const EDITION_LIMITS = Object.freeze({ name: 80, version: 80, bisac: 10, keywords: 50, keyword: 100, publisher: 200, amountMax: 100000 });
+export const BISAC_RE = /^[A-Z]{3}[0-9]{6}$/;
+export const CURRENCY_RE = /^[A-Z]{3}$/;
 export const PASS_LIMITS = Object.freeze({ title: 120, goals: 30, goalText: 200, chapters: 1000, items: 2000, deferred: 2000 });
 const MILESTONE_FIELDS = ['done', 'done_at', 'target'];
 
@@ -562,6 +576,60 @@ const isDueDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) 
 const ONE_LINE_BAD = /[\x00-\x1f\x7f]/;
 /** @param {unknown} v @param {number} max a one-line string of 1..max characters */
 const isLine = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max && !ONE_LINE_BAD.test(v);
+
+/** v3 Phase 9 M4 (ADR 0012): an edition's name, isbn, version, interior (the preferences.interior rules), include lists, cover and distribution. */
+function checkEdition(doc, add) {
+  const { fm, file } = doc;
+  const L = EDITION_LIMITS;
+  if (typeof fm.name === 'string' && !isLine(fm.name, L.name)) add('E102', file, 'name', `name must be one line of 1 to ${L.name} characters`);
+  if (!isAbsent(fm.isbn) && !isValidIsbn(fm.isbn)) add('E102', file, 'isbn', 'isbn must be a valid ISBN-10 or ISBN-13 (the check digit must match; hyphens are fine)');
+  if (!isAbsent(fm.version) && !isLine(fm.version, L.version)) add('E102', file, 'version', `version must be one line of 1 to ${L.version} characters`);
+  if (isPlainMap(fm.interior)) {
+    for (const p of preferenceProblems('interior', fm.interior)) add('E102', file, p.location, p.message);
+  }
+  if (isPlainMap(fm.include)) {
+    for (const [k, v] of Object.entries(fm.include)) {
+      const allowed = k === 'front' ? EDITION_FRONT : k === 'back' ? EDITION_BACK : k === 'exclude_statuses' ? EDITION_STATUSES : null;
+      if (!allowed) {
+        add('E102', file, `include.${k}`, `unknown include setting ${k} (front, back, exclude_statuses)`);
+        continue;
+      }
+      if (!Array.isArray(v) || v.some((x) => !allowed.includes(x)) || new Set(v).size !== v.length) add('E102', file, `include.${k}`, `${k} must be a list of distinct values from ${allowed.join(', ')}`);
+    }
+  }
+  if (!isAbsent(fm.cover) && !(typeof fm.cover === 'string' && fm.cover.startsWith('assets/') && fm.cover.length <= 300)) add('E102', file, 'cover', 'cover must be a path under assets/');
+  if (isPlainMap(fm.distribution)) {
+    const d = fm.distribution;
+    for (const k of Object.keys(d)) {
+      if (!['bisac', 'keywords', 'price', 'publication_date', 'publisher'].includes(k)) add('E102', file, `distribution.${k}`, `unknown distribution setting ${k}`);
+    }
+    if (!isAbsent(d.bisac) && !(Array.isArray(d.bisac) && d.bisac.length <= L.bisac && d.bisac.every((c) => typeof c === 'string' && BISAC_RE.test(c)))) add('E102', file, 'distribution.bisac', `bisac must be a list of at most ${L.bisac} codes like FIC009000`);
+    if (!isAbsent(d.keywords) && !(Array.isArray(d.keywords) && d.keywords.length <= L.keywords && d.keywords.every((w) => isLine(w, L.keyword)))) add('E102', file, 'distribution.keywords', `keywords must be a list of at most ${L.keywords} one-line keywords of 1 to ${L.keyword} characters`);
+    if (!isAbsent(d.price)) {
+      const p = d.price;
+      const ok = isPlainMap(p) && Object.keys(p).every((k) => k === 'amount' || k === 'currency') && typeof p.amount === 'number' && Number.isFinite(p.amount) && p.amount >= 0 && p.amount <= L.amountMax && Math.round(p.amount * 100) === p.amount * 100 && typeof p.currency === 'string' && CURRENCY_RE.test(p.currency);
+      if (!ok) add('E102', file, 'distribution.price', 'price must be { amount (0 or more, at most 2 decimals), currency (3 capital letters, e.g. USD) }');
+    }
+    if (!isAbsent(d.publication_date) && !isDueDate(d.publication_date)) add('E102', file, 'distribution.publication_date', 'publication_date must be a date YYYY-MM-DD');
+    if (!isAbsent(d.publisher) && !isLine(d.publisher, L.publisher)) add('E102', file, 'distribution.publisher', `publisher must be one line of 1 to ${L.publisher} characters`);
+  }
+}
+
+/**
+ * v3 Phase 9 M4 (ADR 0012): across one book's live edition files, slugs are unique and exactly one is primary.
+ * @param {{file:string, kind:string, archived:boolean, fm:any}[]} docs
+ * @param {(code:string,file:string,loc:string,msg:string)=>void} add
+ */
+export function checkEditions(docs, add) {
+  const eds = docs.filter((d) => d.kind === 'edition' && !d.archived);
+  if (eds.length === 0) return;
+  const bySlug = new Map();
+  for (const d of eds) if (typeof d.fm.slug === 'string') bySlug.set(d.fm.slug, [...(bySlug.get(d.fm.slug) ?? []), d]);
+  for (const [slug, list] of bySlug) if (list.length > 1) for (const d of list) add('E102', d.file, 'slug', `edition slug ${slug} is used twice`);
+  const primaries = eds.filter((d) => d.fm.primary === true);
+  if (primaries.length === 0) for (const d of eds) add('E102', d.file, 'primary', 'exactly one edition must be primary; none is');
+  if (primaries.length > 1) for (const d of primaries) add('E102', d.file, 'primary', 'exactly one edition must be primary; more than one is');
+}
 
 /** v3 Phase 9 M3: alternatives [{ key (slug), text, note? }] with unique keys; chosen names one of them; decided needs a choice. */
 function checkDecision(doc, add) {
@@ -890,6 +958,7 @@ export function checkFields(doc, ctx, add) {
   if (doc.kind === 'task') checkTask(doc, add);
   if (doc.kind === 'pass') checkPass(doc, add);
   if (doc.kind === 'decision') checkDecision(doc, add);
+  if (doc.kind === 'edition') checkEdition(doc, add);
   if (doc.kind === 'entry') checkEntryM3(doc, add);
   if (doc.kind === 'asset-note') checkAssetNoteM3(doc, add);
   if (doc.kind === 'review-state') checkReviewState(doc, add);

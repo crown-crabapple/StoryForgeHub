@@ -9,7 +9,7 @@ import { resolveLinks } from './links.mjs';
 import { buildTimeline } from './timeline.mjs';
 import { loadDoc } from './load.mjs';
 import { checkPlacement } from './placement.mjs';
-import { checkFields } from './schema.mjs';
+import { checkEditions, checkFields } from './schema.mjs';
 import { checkCodex } from './codex.mjs';
 import { checkExceptions } from './exceptions.mjs';
 import { checkPlanner } from './planner.mjs';
@@ -56,6 +56,7 @@ export async function loadBook({ rootDir, bookPath, series, add }) {
   for (const d of typed) checkFields(d, { inSeries: series !== null }, add);
   checkDuplicateSlugs(typed, add);
   checkPlacement(typed, add);
+  checkEditions(typed, add); // v3 Phase 9 M4
   checkCodex(typed, add, typeNames(shared));
   checkExceptions(typed, add);
   checkSuggestions(typed, add);

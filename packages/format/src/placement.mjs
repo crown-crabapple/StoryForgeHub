@@ -30,6 +30,8 @@ export function checkPlacement(docs, add) {
       add('W201', d.file, 'schema', 'comment is not under comments/');
     } else if (d.kind === 'receipt' && !logical.startsWith('provenance/')) {
       add('W201', d.file, 'schema', 'receipt is not under provenance/');
+    } else if (d.kind === 'edition' && !logical.startsWith('publish/editions/')) {
+      add('W201', d.file, 'schema', 'edition is not under publish/editions/');
     } else if (d.kind === 'decision' && !logical.startsWith('planning/decisions/')) {
       add('W201', d.file, 'schema', 'decision is not under planning/decisions/');
     } else if (d.kind === 'pass' && !logical.startsWith('planning/passes/')) {

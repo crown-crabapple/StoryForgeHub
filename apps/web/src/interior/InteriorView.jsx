@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '../api.js';
 import { ShellInspector, useInStudio } from '../platform/regions.jsx';
 import { Link } from '../router.jsx';
+import { effectiveLayout, interiorSaveBody, interiorSaveTarget, parseEditionSearch, previewingText, savedNote } from '../publish/editions/model.js';
+import { fetchEditions, updateEdition } from '../publish/editions/requests.js';
 import { InteriorControls } from './InteriorControls.jsx';
 import { InteriorReport } from './InteriorReport.jsx';
 import { PresetsPanel } from './Presets.jsx';
@@ -12,10 +14,10 @@ import { DEBOUNCE_MS, EXPERIMENTAL_NOTE, LAYOUT_TIMEOUT_MS, POLL_MS, createSnaps
  * @param {{
  *   bookId: string, layout: Record<string, any> | null, onChange?: (patch: Record<string, any>) => void, problems?: { field: string, message: string }[],
  *   phase: 'loading' | 'idle' | 'creating' | 'laying-out' | 'done' | 'failed', snapshot?: { snapshotId: string, report: any } | null,
- *   summary?: any, outOfDate?: boolean, error?: string | null, saveNote?: string | null, onApplyPreset?: (interior: Record<string, any>) => void, onRefresh?: () => void, frameRef?: import('react').Ref<HTMLIFrameElement>, previewSrc?: string | null
+ *   summary?: any, outOfDate?: boolean, error?: string | null, saveNote?: string | null, previewing?: string, onUseBookSettings?: (() => void) | null, onApplyPreset?: (interior: Record<string, any>) => void, onRefresh?: () => void, frameRef?: import('react').Ref<HTMLIFrameElement>, previewSrc?: string | null
  * }} props
  */
-export function InteriorScreen({ bookId, layout, onChange = () => {}, problems = [], phase, snapshot = null, summary = null, outOfDate = false, error = null, saveNote = null, onApplyPreset = () => {}, onRefresh = () => {}, frameRef, previewSrc = null }) {
+export function InteriorScreen({ bookId, layout, onChange = () => {}, problems = [], phase, snapshot = null, summary = null, outOfDate = false, error = null, saveNote = null, previewing = 'Previewing: Primary edition', onUseBookSettings = null, onApplyPreset = () => {}, onRefresh = () => {}, frameRef, previewSrc = null }) {
   const busy = phase === 'creating' || phase === 'loading';
   const inStudio = useInStudio();
   const controls = (
@@ -24,6 +26,13 @@ export function InteriorScreen({ bookId, layout, onChange = () => {}, problems =
       {saveNote && (
         <p role="status" className="secondary interior-save-note">
           {saveNote}
+        </p>
+      )}
+      {layout && onUseBookSettings && (
+        <p>
+          <button type="button" className="btn" disabled={busy} onClick={onUseBookSettings}>
+            Use book settings
+          </button>
         </p>
       )}
       {layout && <PresetsPanel layout={layout} problems={problems} onApply={onApplyPreset} />}
@@ -35,6 +44,9 @@ export function InteriorScreen({ bookId, layout, onChange = () => {}, problems =
         <h1>Book interior</h1>
         <p className="secondary">
           <Link to={`/books/${encodeURIComponent(bookId)}`}>Back to the manuscript</Link>
+        </p>
+        <p>
+          <span className="sf-chip">{previewing}</span>
         </p>
       </header>
       <p role="note" className="export-warning interior-note">
@@ -78,10 +90,17 @@ export function InteriorScreen({ bookId, layout, onChange = () => {}, problems =
  * /books/:id/interior (M13-J05 section 6): reads the book's effective settings, saves changes through the layout route 800 ms after the last one, makes a snapshot on Refresh preview, shows
  * it in a sandboxed frame, listens for the layout summary the frame posts (only from that frame, same origin), and asks for the fingerprint every 5 s while the page is visible and after
  * every save to say when the preview is out of date.
- * @param {{ bookId: string }} props
+ * With `?edition=<slug>` the page previews that edition and saves into it (its `interior` over the book's); without it, the primary edition is previewed and changes are saved to the book.
+ * @param {{ bookId: string, search?: string }} props
  */
-export function InteriorView({ bookId }) {
+export function InteriorView({ bookId, search = '' }) {
   const prefs = useApi(interiorUrls(bookId).preferences);
+  const slug = parseEditionSearch(search);
+  // the edition named in the address (read once): `undefined` while it is read, null when the address names none or it is not an edition of this book
+  const [read, setEdition] = useState(/** @type {any} */ (undefined));
+  const edition = slug === null ? null : read;
+  const [editionError, setEditionError] = useState(/** @type {string | null} */ (null));
+  const editionRef = useRef(/** @type {any} */ (null));
   const [layout, setLayout] = useState(/** @type {Record<string, any> | null} */ (null));
   const [snapshot, setSnapshot] = useState(/** @type {{ snapshotId: string, fingerprint: string, report: any } | null} */ (null));
   const [phase, setPhase] = useState(/** @type {'loading' | 'idle' | 'creating' | 'laying-out' | 'done' | 'failed'} */ ('loading'));
@@ -104,21 +123,41 @@ export function InteriorView({ bookId }) {
     };
   }, []);
 
-  // the book's own settings, once
+  useEffect(() => {
+    if (slug === null) return undefined;
+    let live = true;
+    fetchEditions(bookId).then((r) => {
+      if (!live) return;
+      if (!r.ok) {
+        setEditionError(r.message);
+        return;
+      }
+      const found = r.editions.find((e) => e.slug === slug && e.virtual !== true) ?? null;
+      editionRef.current = found;
+      setEdition(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [bookId, slug]);
+  const editionSlug = edition?.slug ?? null;
+
+  // the settings to show, once: the book's own, with the selected edition's overrides over them
   useEffect(() => {
     if (prefs.data === null && prefs.loading) return;
+    if (edition === undefined) return;
     if (saved.current !== null) return;
-    const first = layoutOf(prefs.data);
+    const first = effectiveLayout(layoutOf(prefs.data), edition);
     saved.current = first;
     latest.current = first;
     setLayout(first);
     setPhase('idle');
-  }, [prefs.data, prefs.loading]);
+  }, [prefs.data, prefs.loading, edition]);
 
   const checkFingerprint = useCallback(async () => {
-    const fp = await readFingerprint(bookId);
+    const fp = await readFingerprint(bookId, undefined, editionSlug);
     if (alive.current && fp !== null) setCurrent(fp);
-  }, [bookId]);
+  }, [bookId, editionSlug]);
 
   /** Save what changed (if all the numbers are valid). Resolves true when nothing is left unsaved. */
   const save = useCallback(async () => {
@@ -128,14 +167,21 @@ export function InteriorView({ bookId }) {
     const patch = patchOf(now, saved.current);
     if (Object.keys(patch).length === 0) return true;
     setSaveNote('Saving…');
-    const r = await saveLayout(bookId, patch);
+    const target = interiorSaveTarget(editionRef.current);
+    let r;
+    if (target.kind === 'edition') {
+      const current = editionRef.current;
+      const w = await updateEdition(bookId, target.slug, interiorSaveBody(current, patch), String(current.sha256 ?? ''));
+      r = w.ok ? { ok: true, sha256: w.json?.sha256 } : { ok: false, message: w.message ?? 'The edition was not saved.' };
+      if (w.ok) editionRef.current = { ...current, ...interiorSaveBody(current, patch), sha256: typeof w.json?.sha256 === 'string' ? w.json.sha256 : current.sha256 };
+    } else r = await saveLayout(bookId, patch);
     if (!alive.current) return false;
     if (!r.ok) {
       setSaveNote(`Not saved. ${r.message}`);
       return false;
     }
     saved.current = { ...saved.current, ...patch };
-    setSaveNote('Saved.');
+    setSaveNote(`${savedNote(target)}.`);
     void checkFingerprint();
     return JSON.stringify(patchOf(latest.current ?? now, saved.current)) === '{}';
   }, [bookId, checkFingerprint]);
@@ -167,7 +213,7 @@ export function InteriorView({ bookId }) {
       }
       return;
     }
-    const r = await createSnapshot(bookId);
+    const r = await createSnapshot(bookId, undefined, editionSlug);
     if (!alive.current) return;
     if (!r.ok) {
       setError(r.message);
@@ -178,7 +224,7 @@ export function InteriorView({ bookId }) {
     setSnapshot({ snapshotId: r.snapshotId, fingerprint: r.fingerprint, report: r.report });
     setCurrent(r.fingerprint);
     setPhase('laying-out');
-  }, [bookId, save, snapshot, summary]);
+  }, [bookId, save, snapshot, summary, editionSlug]);
 
   // the frame says when it has laid the pages out (or failed): only its own window, only this origin
   useEffect(() => {
@@ -217,6 +263,28 @@ export function InteriorView({ bookId }) {
     };
   }, [snapshot, checkFingerprint]);
 
+  /** Remove every interior override of the selected edition: it follows the book's settings again. */
+  const useBookSettings = useCallback(async () => {
+    const current = editionRef.current;
+    if (!current) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setSaveNote('Saving…');
+    const w = await updateEdition(bookId, current.slug, interiorSaveBody(current, null), String(current.sha256 ?? ''));
+    if (!alive.current) return;
+    if (!w.ok) {
+      setSaveNote(`Not saved. ${w.message}`);
+      return;
+    }
+    editionRef.current = { ...current, interior: {}, sha256: typeof w.json?.sha256 === 'string' ? w.json.sha256 : current.sha256 };
+    const book = layoutOf(prefs.data);
+    saved.current = book;
+    latest.current = book;
+    setLayout(book);
+    setSaveNote(`${savedNote(interiorSaveTarget(current))}: it now uses the book settings.`);
+    void checkFingerprint();
+  }, [bookId, prefs.data, checkFingerprint]);
+
   const problems = layout ? layoutProblems(layout) : [];
   return (
     <InteriorScreen
@@ -228,7 +296,9 @@ export function InteriorView({ bookId }) {
       snapshot={snapshot}
       summary={summary}
       outOfDate={snapshot !== null && current !== null && current !== snapshot.fingerprint}
-      error={error ?? (prefs.error ? 'The settings could not be read from the server.' : null)}
+      error={error ?? editionError ?? (prefs.error ? 'The settings could not be read from the server.' : null)}
+      previewing={previewingText(edition ?? null)}
+      onUseBookSettings={edition ? useBookSettings : null}
       saveNote={saveNote}
       onApplyPreset={change}
       onRefresh={refresh}

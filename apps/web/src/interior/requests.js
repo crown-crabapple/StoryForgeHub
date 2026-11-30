@@ -154,16 +154,22 @@ export async function saveLayout(bookId, patch, fetchImpl = defaultFetch) {
   return r.status === 200 ? { ok: true } : { ok: false, message: explainFailure(r.status, r.json, 'Saving the settings') };
 }
 
-/** Lay the book out now (a snapshot on the server). @param {string} bookId @param {typeof fetch} [fetchImpl] @returns {Promise<{ ok: true, snapshotId: string, fingerprint: string, report: any } | { ok: false, message: string }>} */
-export async function createSnapshot(bookId, fetchImpl = defaultFetch) {
-  const r = await call(interiorUrls(bookId).snapshots, { method: 'POST', headers: WRITE_HEADERS, body: '{}' }, fetchImpl);
+/** The body of a snapshot request: `{}` for the primary edition, `{ edition }` for a named one. @param {string | null} [edition] */
+export const snapshotBody = (edition = null) => (typeof edition === 'string' && edition !== '' ? { edition } : {});
+
+/** The fingerprint address, for an edition when a slug is given. @param {string} bookId @param {string | null} [edition] */
+export const fingerprintUrl = (bookId, edition = null) => `${interiorUrls(bookId).fingerprint}${typeof edition === 'string' && edition !== '' ? `?edition=${enc(edition)}` : ''}`;
+
+/** Lay the book out now (a snapshot on the server; of the edition `edition` when given). @param {string} bookId @param {typeof fetch} [fetchImpl] @param {string | null} [edition] @returns {Promise<{ ok: true, snapshotId: string, fingerprint: string, report: any } | { ok: false, message: string }>} */
+export async function createSnapshot(bookId, fetchImpl = defaultFetch, edition = null) {
+  const r = await call(interiorUrls(bookId).snapshots, { method: 'POST', headers: WRITE_HEADERS, body: JSON.stringify(snapshotBody(edition)) }, fetchImpl);
   if (r.status === 201 && typeof r.json?.snapshotId === 'string') return { ok: true, snapshotId: r.json.snapshotId, fingerprint: String(r.json.fingerprint), report: r.json.report ?? {} };
   return { ok: false, message: explainFailure(r.status, r.json, 'Preparing the preview') };
 }
 
-/** The fingerprint of the book as it is now, or null when it cannot be read. @param {string} bookId @param {typeof fetch} [fetchImpl] @returns {Promise<string | null>} */
-export async function readFingerprint(bookId, fetchImpl = defaultFetch) {
-  const r = await call(interiorUrls(bookId).fingerprint, { headers: { accept: 'application/json' } }, fetchImpl);
+/** The fingerprint of the book as it is now, or null when it cannot be read. @param {string} bookId @param {typeof fetch} [fetchImpl] @param {string | null} [edition] @returns {Promise<string | null>} */
+export async function readFingerprint(bookId, fetchImpl = defaultFetch, edition = null) {
+  const r = await call(fingerprintUrl(bookId, edition), { headers: { accept: 'application/json' } }, fetchImpl);
   return r.status === 200 && typeof r.json?.fingerprint === 'string' ? r.json.fingerprint : null;
 }
 

@@ -48,6 +48,7 @@ Options
   --apply                     repair: write the plan (without it nothing is changed).
   --format <f>                export: markdown, docx, epub or pdf.
   --include <what>            export: manuscript (default), summary or evidence.
+  --edition <slug>            export: the edition to export (default: the primary edition).
   --out <file>                export, backup: the file to write.
   --force                     export, backup: overwrite an existing --out file.
   --provenance                backup: include provenance/ (the receipts).

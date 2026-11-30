@@ -9,6 +9,7 @@ export { createAudit } from './audit.mjs';
 export { openSettings, settingsProblem } from './settings.mjs';
 export { openWorkspaces, workspaceProblem, WORKSPACE_MAX_BYTES, WORKSPACE_MAX_USERS } from './workspaces.mjs';
 export { openAiRuns, AI_RUNS_MAX_PER_BOOK } from './ai-runs.mjs';
+export { openExportLog, exportRowProblem, EXPORT_LOG_MAX_PER_BOOK, EXPORT_LOG_FORMATS, EXPORT_LOG_INCLUDES } from './export-log.mjs';
 export { openPluginTokens, PLUGIN_PERMISSIONS } from './plugin-tokens.mjs';
 export { openOAuth, isAccessToken, redirectProblem, s256, ACCESS_TTL_MS, REFRESH_TTL_MS, CODE_TTL_MS, MAX_CLIENTS, AUTH_METHODS } from './oauth.mjs';
 export { openExtensionApprovals, approvalProblem, EXTENSION_APPROVALS_MAX } from './extensions.mjs';

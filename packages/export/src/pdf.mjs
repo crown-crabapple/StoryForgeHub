@@ -113,6 +113,9 @@ function literal(s) {
   return `(${out})`;
 }
 
+/** The /Subject of a named edition ("Name, version"); empty for the virtual edition, so a book without edition files keeps its bytes. @param {import('./manuscript.mjs').Manuscript} m */
+const subjectOf = (m) => (m.editionInfo?.virtual === false ? [m.editionInfo.name, m.edition].filter((x) => x !== '').join(', ') : '');
+
 /** A UTF-16BE hex string for metadata. @param {string} s */
 const hexString = (s) => `<FEFF${Buffer.from(s, 'utf16le').swap16().toString('hex').toUpperCase()}>`;
 
@@ -212,7 +215,7 @@ export function renderPdf(m) {
   put(1, '<< /Type /Catalog /Pages 2 0 R >>');
   put(2, `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>`);
   FONT_NAMES.forEach((name, i) => put(3 + i, `<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`));
-  put(6, `<< /Title ${hexString(m.title)} /Author ${hexString(m.author)} /Producer ${hexString('StoryForge')} >>`);
+  put(6, `<< /Title ${hexString(m.title)} /Author ${hexString(m.author)}${subjectOf(m) !== '' ? ` /Subject ${hexString(subjectOf(m))}` : ''} /Producer ${hexString('StoryForge')} >>`);
   const fmt = (n) => (Math.round(n * 100) / 100).toString();
   pages.forEach((lines, i) => {
     const out = [];

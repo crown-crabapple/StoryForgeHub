@@ -24,6 +24,7 @@ import { createGoalMethods } from './fs-goals.mjs';
 import { createTaskMethods } from './fs-tasks.mjs';
 import { createPassMethods } from './passes.mjs';
 import { createDecisionMethods } from './decisions.mjs';
+import { createEditionMethods } from './editions.mjs';
 import { createLedgerMethods } from './fs-ledger.mjs';
 import { createContextMethods } from './fs-context.mjs';
 import { createInsightReads } from './fs-insights.mjs';
@@ -1432,6 +1433,7 @@ export function createFsRepository(libraryRoot, options = {}) {
   Object.assign(repository, createTaskMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock }));
   Object.assign(repository, createPassMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M2
   Object.assign(repository, createDecisionMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M3
+  Object.assign(repository, createEditionMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M4 (ADR 0012)
   Object.assign(repository, createLedgerMethods({ repository, readValidate, activity })); // M12 W3: ledgers, chapter cast, knowledge and state events, AI words
   Object.assign(repository, createContextMethods({ repository })); // M12 W6: the chapter context pack (reads only; every repository method it uses is on `repository` by the time it runs)
   Object.assign(repository, createInsightReads({ root, manager, readValidate, activity, now: options.clock }));

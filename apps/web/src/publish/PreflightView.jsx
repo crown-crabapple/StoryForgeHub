@@ -13,6 +13,11 @@ import { ShellExplorer, ShellInspector, useInStudio } from '../platform/regions.
 import { useSession } from '../shared/session.jsx';
 import { bookItems, exportItems, interiorItems, interiorLink, runExportChecks } from './checks.js';
 import { ALL_FIELDS, PLAN_KEYS, detailProblems, detailsUrls, normalised, parseDetails, patchOf, saveDetails } from './details.js';
+import { EditionEditor } from './editions/EditionEditor.jsx';
+import { EditionSwitcher, IsbnNotice } from './editions/EditionSwitcher.jsx';
+import { ExportHistoryCard } from './editions/ExportHistoryCard.jsx';
+import { editionContent, effectiveLayout, exportEditionOf, interiorEditionHref, isReal, isbnNotice } from './editions/model.js';
+import { useEditions, useExportLog } from './editions/useEditions.js';
 import { ConfigurationCard, CoverCard, EditionBar, IncludedContentCard, PreflightExportCard, PreviewCard, PublicationInspector, StudioExplorerList, StudioHeader } from './studio/Parts.jsx';
 import { ANCHORS, checksPassed, configurationRows, explorerLinks, includedContent, metadataCompleteness, readinessList, validationNotes } from './studio/model.js';
 
@@ -150,26 +155,34 @@ export function DetailsPanel({ values, loadError = null, readOnly = false, phase
  * The page without behaviour: the Publishing studio. In the studio the explorer links and the Publication inspector go to the shell's regions (the classic shell has neither).
  * @param {{
  *   bookId: string, book?: any, layout?: Record<string, any> | null, items: import('./checks.js').CheckItem[], running?: boolean, checked?: boolean, lastRunAt?: number | string | null,
- *   onRerun?: () => void, onExport?: (format: string | null) => void, epub: Omit<Parameters<typeof EpubCheckSection>[0], 'bookId'>, details: Parameters<typeof DetailsPanel>[0]
+ *   onRerun?: () => void, onExport?: (format: string | null) => void, epub: Omit<Parameters<typeof EpubCheckSection>[0], 'bookId'>, details: Parameters<typeof DetailsPanel>[0],
+ *   isbn?: Parameters<typeof IsbnNotice>[0] | null,
+ *   editions?: (Parameters<typeof EditionSwitcher>[0] & { selected: any, onSave?: any, onPrimary?: any, onArchive?: any }) | null, exportLog?: { state: 'loading' | 'ready' | 'damaged' | 'error', rows: any[] } | null
  * }} props
+ *   `editions` is what useEditions answers (without it the page shows the book's one edition text, as before); `exportLog` is the export history (without it the card is left out).
  */
-export function PreflightScreen({ bookId, book = null, layout = null, items, running = false, checked = true, lastRunAt = null, onRerun = () => {}, onExport = () => {}, epub, details }) {
+export function PreflightScreen({ bookId, book = null, layout = null, items, running = false, checked = true, lastRunAt = null, onRerun = () => {}, onExport = () => {}, epub, details, editions = null, exportLog = null, isbn = null }) {
   const inStudio = useInStudio();
   const run = { checked, running };
   const interiorTo = interiorLink(bookId);
   const values = details.values ?? null;
+  const picked = editions?.selected && isReal(editions.selected) ? editions.selected : null; // the selected real edition; the virtual one shows the book's own values
+  const shownLayout = effectiveLayout(layout, picked);
+  const editionTo = interiorEditionHref(interiorTo, picked);
   return (
     <main id="main" tabIndex={-1} className={inStudio ? 'page preflight-page studio-page is-studio' : 'page preflight-page studio-page'} data-book={bookId}>
       <StudioHeader book={book} onExport={onExport} />
-      <EditionBar edition={values ? values.edition : null} />
+      {isbn && <IsbnNotice {...isbn} />}
+      {editions ? <EditionSwitcher {...editions} error={editions.selected ? null : editions.error} /> : <EditionBar edition={values ? values.edition : null} />}
+      {editions?.selected && <EditionEditor bookId={bookId} {...editions} edition={editions.selected} readOnly={editions.readOnly ?? false} />}
       <div className="studio-columns">
         <div className="studio-col">
-          <ConfigurationCard rows={configurationRows(layout)} interiorTo={interiorTo} />
+          <ConfigurationCard rows={configurationRows(shownLayout)} interiorTo={editionTo} />
           <DetailsPanel {...details} />
-          <IncludedContentCard content={includedContent({ layout, book })} />
+          <IncludedContentCard content={editions ? editionContent({ layout, book, edition: picked }) : includedContent({ layout, book })} />
         </div>
         <div className="studio-col">
-          <PreviewCard bookId={bookId} interiorTo={interiorTo} />
+          <PreviewCard key={picked?.slug ?? ''} bookId={bookId} interiorTo={editionTo} edition={picked?.slug ?? null} />
         </div>
       </div>
       <div className="studio-columns">
@@ -178,6 +191,7 @@ export function PreflightScreen({ bookId, book = null, layout = null, items, run
           <EpubCheckSection bookId={bookId} {...epub} />
         </PreflightExportCard>
       </div>
+      {exportLog && <ExportHistoryCard state={exportLog.state} rows={exportLog.rows} editions={editions?.editions ?? []} />}
       {inStudio && (
         <ShellExplorer label="Publish studio">
           <StudioExplorerList links={explorerLinks({ interiorTo, checksPassed: checksPassed(items, run) })} />
@@ -187,8 +201,8 @@ export function PreflightScreen({ bookId, book = null, layout = null, items, run
         <ShellInspector label="Publication inspector">
           <PublicationInspector
             book={book}
-            edition={values ? values.edition : null}
-            isbn={values ? values.isbn : null}
+            edition={picked ? picked.name : values ? values.edition : null}
+            isbn={picked ? (picked.isbn ?? '') : values ? values.isbn : null}
             checked={checked}
             running={running}
             lastRunAt={lastRunAt}
@@ -207,13 +221,18 @@ export function PreflightScreen({ bookId, book = null, layout = null, items, run
  * save or when asked); EPUBCheck only when its button is pressed.
  * @param {{ bookId: string, search?: string }} props
  */
-export function PreflightView({ bookId }) {
+export function PreflightView({ bookId, search = '' }) {
   const readOnly = abilities(useSession()).readOnly;
   const urls = detailsUrls(bookId);
   const book = useApi(urls.book);
   const [version, setVersion] = useState(0);
   const raw = useApi(urls.raw, String(version));
   const prefs = useApi(interiorUrls(bookId).preferences);
+  const editions = useEditions(bookId, search);
+  const [logBump, setLogBump] = useState(0);
+  const [isbnBusy, setIsbnBusy] = useState(false);
+  const [isbnMessage, setIsbnMessage] = useState(/** @type {string | null} */ (null));
+  const exportLog = useExportLog(bookId, logBump);
 
   const [saved, setSaved] = useState(/** @type {Record<string, string> | null} */ (null));
   const [form, setForm] = useState(/** @type {Record<string, string> | null} */ (null));
@@ -345,6 +364,22 @@ export function PreflightView({ bookId }) {
     else saveBlob(r.blob, r.filename);
   }
 
+  const notice = isbnNotice({ editions: editions.editions, virtual: editions.virtual, bookIsbn: saved ? (saved.isbn ?? '') : null });
+
+  /** Copy the primary edition's ISBN into book.md (ADR 0012), then read the details again. */
+  async function updateIsbn() {
+    if (!notice || sha === null || isbnBusy || readOnly) return;
+    setIsbnBusy(true);
+    setIsbnMessage(null);
+    const r = await saveDetails(bookId, { isbn: notice.primaryIsbn }, sha);
+    setIsbnBusy(false);
+    if (r.ok) reload();
+    else {
+      setIsbnMessage(r.message);
+      if (r.conflict) reload();
+    }
+  }
+
   const layout = prefs.data ? layoutOf(prefs.data) : null;
   const items = [
     ...exportItems(exports),
@@ -363,6 +398,9 @@ export function PreflightView({ bookId }) {
       lastRunAt={lastRunAt}
       onRerun={() => setRunKey((k) => k + 1)}
       onExport={setExportFormat}
+      editions={{ ...editions, readOnly }}
+      isbn={notice ? { notice, busy: isbnBusy, dirty, readOnly, message: isbnMessage, onUpdate: updateIsbn } : null}
+      exportLog={exportLog}
       epub={{
         check,
         canRun: !readOnly,
@@ -375,7 +413,7 @@ export function PreflightView({ bookId }) {
       }}
       details={{ values: form, loadError: raw.error ? 'The book details could not be read. Reload the page to try again.' : !raw.loading && raw.data === null ? 'This book was not found in the library.' : null, readOnly, phase, message, dirty, onChange: change, onSave: save, onReload: reload }}
     />
-    {exportFormat !== undefined && book.data && <ExportDialog book={book.data} onClose={() => setExportFormat(undefined)} initialValidate={validateChoiceOf(prefs.data)} {...(exportFormat ? { initialFormat: exportFormat } : {})} />}
+    {exportFormat !== undefined && book.data && <ExportDialog book={book.data} edition={exportEditionOf(editions.selected)} onExported={() => setLogBump((n) => n + 1)} onClose={() => { setExportFormat(undefined); setLogBump((n) => n + 1); }} initialValidate={validateChoiceOf(prefs.data)} {...(exportFormat ? { initialFormat: exportFormat } : {})} />}
     </>
   );
 }

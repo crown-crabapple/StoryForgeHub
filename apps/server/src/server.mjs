@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { createKeystore } from '@storyforge/ai';
 import { createLibraryHost, runAs } from '@storyforge/core';
-import { isAccessToken, openAiRuns, openExtensionApprovals, openWorkspaces } from '@storyforge/shared';
+import { isAccessToken, openAiRuns, openExportLog, openExtensionApprovals, openWorkspaces } from '@storyforge/shared';
 import { userConfigDir } from '@storyforge/store';
 import { handlePluginRequest } from './api-v1.mjs';
 import { createAiService } from './ai-routes.mjs';
@@ -196,6 +196,13 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
     aiRunsP = null;
     throw e;
   }));
+  // v3 Phase 9 M4: the export history (export-log.json), kept beside the workspaces and opened on first use the same way. Never in a book backup.
+  /** @type {ReturnType<typeof openExportLog> | null} */
+  let exportLogP = null;
+  const exportLog = () => (exportLogP ??= openExportLog(shared?.dir ?? userConfigDir()).catch((e) => {
+    exportLogP = null;
+    throw e;
+  }));
   // V3-P7: the owner's approvals of declarative extensions (extensions.json), kept beside the workspaces and opened on first use the same way
   /** @type {ReturnType<typeof openExtensionApprovals> | null} */
   let extensionsP = null;
@@ -209,6 +216,7 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
     host: libraryHost,
     ai: createAiService({ settings: { keystore } }), // optional AI workshop (M05-J04): profiles, session keys and stored previews live in this process only
     aiRuns,
+    exportLog,
     extensions,
     safeMode: safeMode === true,
     runOwner: workspaceOwner,
@@ -422,6 +430,7 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
           // a removed member's workspace state goes with them (it is theirs, and their next account would have a new id)
           if (sharedMatch.route === 'shared-member-remove' && status === 200 && typeof sharedMatch.id === 'string') {
             await aiRuns().then((r) => r.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: ai run cleanup failed: ${e?.message ?? e}\n`));
+            await exportLog().then((r) => r.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: export log cleanup failed: ${e?.message ?? e}\n`));
             await workspaces().then((w) => w.remove(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: workspace cleanup failed: ${e?.message ?? e}
 `));
           }
