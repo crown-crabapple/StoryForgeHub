@@ -59,7 +59,7 @@ export function PipelineRail({ bookId, title, levelLabel, steps, active, progres
           <span className="ws-progress-fill" style={{ width: `${progress.percent}%` }} />
         </span>
       </div>
-      <nav aria-label="AI Workspace sections" className="ws-steps" ref={nav}>
+      <nav aria-label="AI Studio sections" className="ws-steps" ref={nav}>
         <ol>
           {steps.map((s, i) => {
             const head = i === 0 || s.stage !== steps[i - 1].stage;

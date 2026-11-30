@@ -13,7 +13,7 @@ const mode = (id, label, order, icon, views, extra = {}) =>
 /** The per-book landing view (`home: true`) followed by the six modes. @type {ReadonlyArray<Mode>} */
 export const MODES = Object.freeze([
   mode('home', 'Project Home', 0, 'home', [['overview', 'Overview'], ['insights', 'Insights']], { home: true }),
-  mode('develop', 'Develop', 1, 'bulb', [['studio', 'Studio'], ['notes', 'Notes'], ['ideas', 'Ideas'], ['workspace', 'AI Workspace']]),
+  mode('develop', 'Develop', 1, 'bulb', [['studio', 'Studio'], ['notes', 'Notes'], ['ideas', 'Ideas'], ['workspace', 'AI Studio']]),
   mode('world', 'World', 2, 'globe', [['codex', 'Codex'], ['places', 'Places'], ['graph', 'Graph']]),
   mode('plan', 'Plan', 3, 'layers', [['structure', 'Structure'], ['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline'], ['series', 'Series']]),
   mode('write', 'Write', 4, 'pen', [['manuscript', 'Manuscript']]),

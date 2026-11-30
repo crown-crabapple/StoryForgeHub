@@ -83,7 +83,7 @@ test('rail: every step is a real link with its state in words; the open one is m
   assert.match(html, /<span class="sr-only">, set up<\/span>/);
   assert.match(html, /role="progressbar" aria-label="Workspace set up"[^>]*aria-valuetext="3 of 4 steps set up"/);
   assert.match(html, /2 steps need you/);
-  assert.match(html, /aria-label="AI Workspace sections"/);
+  assert.match(html, /aria-label="AI Studio sections"/);
 });
 
 test('header: names the step, the level it needs and whether this book allows it, the files and one action', () => {

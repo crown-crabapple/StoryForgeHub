@@ -34,7 +34,7 @@ function Notices({ error = null, message = null }) {
 /** The links between the sections: real links, the current one marked. @param {{ bookId: string, active: string, suggestions?: boolean }} props `suggestions` false (the module is off) leaves out the Suggestions link */
 export function SectionNav({ bookId, active, suggestions = true }) {
   return (
-    <nav aria-label="AI Workspace sections" className="project-nav workspace-nav">
+    <nav aria-label="AI Studio sections" className="project-nav workspace-nav">
       <ul>
         {SECTIONS.filter((s) => suggestions || s.key !== 'suggestions').map((s) => (
           <li key={s.key}>

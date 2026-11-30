@@ -29,6 +29,8 @@ export const WRITE_CLASSES = Object.freeze({
   'comment-create': 'comment', 'comment-reply': 'comment', 'comment-resolve': 'comment', 'suggestion-create': 'suggest', presence: 'read',
   // AI workshop: sending is 'ai'; applying a result changes prose, so it also needs write (ai already implies editor)
   'ai-context': 'ai', 'ai-send': 'ai', 'ai-apply': 'ai', 'ai-discard': 'ai',
+  // the in-app agent (local only: in shared mode its handlers answer 503 HOSTED); a message starts a run of the Claude CLI, so it is AI use
+  'agent-session-create': 'ai', 'agent-message': 'ai', 'agent-cancel': 'ai',
   // M08-J03: stopping a streamed reply and asking for a cover draft are AI use; choosing or deleting a draft is an ordinary edit of the book
   'ai-cancel': 'ai', 'ai-cover-generate': 'ai', 'ai-cover-use': 'write', 'ai-cover-delete': 'write',
   // library-level and machine-level operations

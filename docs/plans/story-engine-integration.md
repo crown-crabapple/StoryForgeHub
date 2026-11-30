@@ -136,7 +136,11 @@ author-only session routes (`GET /api/books/:b/engine`,
 `POST /api/books/:b/engine/gate`), not MCP. Row-by-row S7 approval in the UI
 is deferred; the plan doc stays editable in the Docs section.
 
-### Phase 5 (optional, needs ADR 0006). In-app runner
+### Phase 5. In-app runner — decided 2026-11-28, see [ADR 0015](../decisions/0015-in-app-agent.md)
+
+Local only, engine-folder-only tools, one-book short-lived grant per run. The
+AI Workspace becomes a 3-column page (pipeline, live agent chat, reader). The
+original sketch follows.
 
 Only if Stephen wants runs started from the app. Sketch: a `claude-agent`
 provider that spawns Claude Code with cwd `engine/`, an MCP config pointing at

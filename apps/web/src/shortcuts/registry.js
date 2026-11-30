@@ -69,6 +69,8 @@ export const WIDGET_KEYS = [
   { file: 'continuity/ContinuityPage.jsx', keys: 'Arrow Up, Arrow Down, Home, End', what: 'move between continuity findings' },
   { file: 'planning/MatrixView.jsx', keys: 'Arrow Up, Arrow Down, Escape', what: 'move inside the thread matrix menu' },
   { file: 'planning/OutlineView.jsx', keys: 'Enter, Escape', what: 'save or cancel the one-line summary you are editing in the Outline view' },
+  { file: 'workspace/AgentChat.jsx', keys: 'Enter, Shift+Enter, Escape', what: 'send the message to the agent (Shift+Enter is a new line); close Quick actions' },
+  { file: 'workspace/AgentReader.jsx', keys: 'Arrow Left, Arrow Right', what: 'move between the tabs of the reader (Chapter, Plan, Codex, Reports)' },
   { file: 'planner/ScenePlanSection.jsx', keys: 'Enter, Escape', what: 'save or revert the plan field you are editing in the scene rail' },
   { file: 'timeline/TimelinePage.jsx', keys: 'Enter, Space', what: 'select an event card' },
   { file: 'platform/RefPreview.jsx', keys: 'Escape', what: 'hide the preview card of a linked item (it also shows on keyboard focus)' },
