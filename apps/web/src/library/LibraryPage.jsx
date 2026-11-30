@@ -1,68 +1,48 @@
 import { useState } from 'react';
-import { landingHref } from '../platform/landing.js';
 import { useWorkspace } from '../platform/WorkspaceContext.jsx';
-import { Link } from '../router.jsx';
 import { useStatus } from '../status.jsx';
-import { Cover, CoverCard, SkeletonCard, WordProgress } from './CoverCard.jsx';
-import { ago, continueBook, readRecent } from './recent.js';
-import { SORTS, STATUS_FILTERS, filterBooks, groupBooks } from './filter.js';
+import { CoverCard, SkeletonCard } from './CoverCard.jsx';
+import { LaunchpadNav } from './LaunchpadNav.jsx';
+import { LibraryOverview } from './LibraryOverview.jsx';
+import { NewMenu } from './NewMenu.jsx';
+import { ResumeRow } from './ResumeRow.jsx';
+import { ALL, SORTS, STANDALONE, STATUS_FILTERS, filterBooks, genreOptions } from './filter.js';
+import { libraryStats } from './overview.js';
+import { readRecent, recentBooks } from './recent.js';
 import { NewBookFlow, NewSeriesFlow, OpenFolderFlow, RestoreFlow } from './StartFlows.jsx';
+import './launchpad.css';
 
-const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 const FILTER_LABEL = 'Filter by title, series or pen name';
-const DEFAULT_FILTERS = { text: '', status: 'all', showArchived: false, sort: 'series' };
+const DEFAULT_FILTERS = { text: '', status: 'all', showArchived: false, sort: 'series', series: ALL, genre: ALL, view: 'launchpad' };
+const LAYOUT_KEY = 'storyforge.library.layout';
+const RESUME_LIMIT = 4;
+const RECENT_LIMIT = 5;
 
-const fmtWords = (n) => `${Number(n).toLocaleString('en-US')} ${n === 1 ? 'word' : 'words'}`;
-
-function Section({ id, title, status, count, words = null, children }) {
-  return (
-    <section className="library-section" aria-labelledby={id}>
-      <div className="section-head">
-        <h2 id={id}>{title}</h2>
-        {status && <span className="badge">{status}</span>}
-        <span className="secondary">
-          {plural(count, 'book')}
-          {words !== null ? ` · ${fmtWords(words)}` : ''}
-        </span>
-      </div>
-      <ul className="card-grid">{children}</ul>
-    </section>
-  );
+/** The remembered grid/list choice of this browser ('grid' when there is none or storage is unavailable). */
+function readLayout() {
+  try {
+    return window.localStorage.getItem(LAYOUT_KEY) === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
+  }
 }
 
-/** The book you were last working on here, with one clear way back in. */
-function ContinueCard({ pick }) {
-  const { book, r } = pick;
-  const title = book.title ?? book.slug ?? book.id;
-  const when = r.edited ? `Edited ${ago(r.edited)}` : `Opened ${ago(r.opened)}`;
-  const { workspace } = useWorkspace();
+/** The band at the top: the Creative Launchpad title, with the last-opened book's image cover fading in on the right when it has one. */
+function Hero({ cover, title }) {
   return (
-    <section className="continue-card" aria-labelledby="continue-heading">
-      <div className="continue-cover">
-        <Cover book={book} />
+    <header className="lp-hero">
+      <div className="lp-hero-text">
+        <p className="lp-eyebrow">Library</p>
+        <h1 className="lp-h1">{title ?? 'Creative Launchpad'}</h1>
+        {title === null && <p className="lp-tagline">Your stories, series, and worlds — all in one place.</p>}
       </div>
-      <div className="continue-body">
-        <h2 id="continue-heading" className="continue-eyebrow">
-          Continue writing
-        </h2>
-        <p className="continue-title">{title}</p>
-        <p className="continue-meta secondary">
-          {book.status && <span className="stage">{book.status}</span>}
-          <span>{when} on this device</span>
-        </p>
-        <WordProgress words={book.word_count ?? 0} target={book.word_target} />
-        <p>
-          <Link to={landingHref(workspace, book.id)} className="btn continue-open">
-            Open {title}
-          </Link>
-        </p>
-      </div>
-    </section>
+      {cover && title === null && <img className="lp-hero-art" src={cover} alt="" loading="lazy" />}
+    </header>
   );
 }
 
 /**
- * The library page. Presentational: everything arrives by props, so tests can render it with fixtures.
+ * The library page ("Creative Launchpad"). Presentational: everything arrives by props, so tests can render it with fixtures.
  * @param {{
  *   books: any[] | null,
  *   library?: { root?: string, series?: { slug: string, title: string | null, status: string | null }[] } | null,
@@ -70,174 +50,216 @@ function ContinueCard({ pick }) {
  *   loading?: boolean,
  *   onRetry?: () => void,
  *   search?: { query: string, hits: Record<string, any> | null, searching?: boolean, failed?: boolean, onClear?: () => void } | null,
- *   initial?: Partial<typeof DEFAULT_FILTERS>,
+ *   initial?: Partial<typeof DEFAULT_FILTERS> & { layout?: 'grid' | 'list' },
+ *   recent?: Record<string, { opened?: string, edited?: string }>,
  * }} props
  *   `search`: the top-bar query and its per-book content matches (see mergeSearchHits); null when no search is active.
- *   `initial`: starting filter state (for tests; the page owns the state).
+ *   `initial`: starting filter state (for tests; the page owns the state). `recent`: when each book was last touched here (tests; default: this browser's).
  */
-export function LibraryPage({ books, library = null, error = null, loading = false, onRetry, search = null, initial }) {
-  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, ...initial });
-  /** Which Start dialog is open: null, 'new' or 'open'. */
+export function LibraryPage({ books, library = null, error = null, loading = false, onRetry, search = null, initial, recent: recentProp }) {
+  const { layout: initialLayout, ...initialFilters } = initial ?? {};
+  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, ...initialFilters });
+  const [layout, setLayoutState] = useState(initialLayout ?? readLayout);
+  /** Which Start dialog is open: null, 'new', 'new-series', 'open' or 'restore'. */
   const [dialog, setDialog] = useState(null);
-  const [recent] = useState(readRecent); // when each book was last opened or edited in this browser
+  const [recent] = useState(recentProp ?? readRecent); // when each book was last opened or edited in this browser
+  const { workspace } = useWorkspace();
   const canSwitch = !useStatus().status?.database; // serve --database serves one library: no "Open folder…"
   const set = (patch) => setFilters((f) => ({ ...f, ...patch }));
+  const setLayout = (value) => {
+    setLayoutState(value);
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, value);
+    } catch {
+      // storage is unavailable: the choice lasts until the page is closed
+    }
+  };
   const query = search?.query ?? '';
   const hits = query !== '' ? (search?.hits ?? null) : null;
-  const shown = books ? filterBooks(books, { query: filters.text, status: filters.status, showArchived: filters.showArchived, sort: filters.sort, hits, recent }) : [];
-  // "Recently edited" is one list in that order; the other sorts group by series
-  const { sections, standalone } = filters.sort === 'recent' ? { sections: [], standalone: shown } : groupBooks(shown, library?.series ?? [], filters.sort);
-  const pick = books && query === '' ? continueBook(books, recent) : null;
-  const sumWords = (list) => list.reduce((n, b) => n + (b.word_count ?? 0), 0);
+  const shown = books
+    ? filterBooks(books, { query: filters.text, status: filters.status, showArchived: filters.showArchived, sort: filters.sort, hits, recent, series: filters.series, genre: filters.genre })
+    : [];
+  const stats = libraryStats(books ?? [], library?.series ?? []);
+  const genres = genreOptions(books ?? []);
+  const picks = books ? recentBooks(books, recent, RECENT_LIMIT) : [];
+  const launchpad = filters.view === 'launchpad' && filters.series === ALL;
   const clear = () => {
     setFilters({ ...DEFAULT_FILTERS });
     search?.onClear?.();
   };
   const cardProps = (b) => ({ book: b, match: hits ? hits[b.id] : null, query, recent: recent[b.id] ?? null });
   const hasBooks = books !== null && books !== undefined && books.length > 0;
+  const seriesTitle = stats.series.find((s) => s.slug === filters.series)?.title;
+  const viewTitle = launchpad ? null : filters.series === STANDALONE ? 'Standalone' : filters.series !== ALL ? (seriesTitle ?? filters.series) : 'All books';
+  const heroCover = picks[0]?.book.cover_state === 'image' ? picks[0].book.cover_url : null;
 
   return (
-    <main id="main" tabIndex={-1} className="page library-page">
-      <header className="page-head library-head">
-        <h1>Library</h1>
-        {books && <span className="secondary">{plural(books.length, 'book')}</span>}
-        <button type="button" className="btn btn-quiet page-head-action" onClick={() => setDialog('restore')}>
-          Restore from backup…
-        </button>
-      </header>
-      <section aria-labelledby="start-heading" className="start-section">
-        <h2 id="start-heading" className="start-heading">Start something new</h2>
-        <div className="start-actions">
-          <button type="button" className="btn btn-primary" onClick={() => setDialog('new')}>
-            New book…
-          </button>
-          <button type="button" className="btn" onClick={() => setDialog('new-series')}>
-            New series…
-          </button>
-          {canSwitch && (
-            <button type="button" className="btn" onClick={() => setDialog('open')}>
-              Open folder…
-            </button>
-          )}
-        </div>
-      </section>
+    <main id="main" tabIndex={-1} className="page library-page launchpad">
+      <LaunchpadNav
+        stats={stats}
+        view={filters.view}
+        series={filters.series}
+        showArchived={filters.showArchived}
+        onPick={(patch) => set(patch)}
+        onToggleArchived={() => set({ showArchived: !filters.showArchived })}
+        onRestore={() => setDialog('restore')}
+      />
 
-      {pick && <ContinueCard pick={pick} />}
+      <div className="lp-center">
+        <Hero cover={heroCover} title={viewTitle} />
 
-      {error && (
-        <div role="alert" className="library-error">
-          <p className="error">{error}</p>
-          {onRetry && (
-            <button type="button" className="btn" onClick={onRetry}>
-              Retry
-            </button>
-          )}
-        </div>
-      )}
+        {launchpad && query === '' && <ResumeRow picks={picks.slice(0, RESUME_LIMIT)} workspace={workspace} />}
 
-      {loading && !books && !error && (
-        <div role="status" aria-label="Loading the library">
-          <ul className="card-grid">
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <SkeletonCard key={i} />
-            ))}
-          </ul>
-        </div>
-      )}
+        {error && (
+          <div role="alert" className="library-error">
+            <p className="error">{error}</p>
+            {onRetry && (
+              <button type="button" className="btn" onClick={onRetry}>
+                Retry
+              </button>
+            )}
+          </div>
+        )}
 
-      {books && books.length === 0 && !error && (
-        <section className="empty-state" aria-labelledby="empty-heading">
-          <h2 id="empty-heading">No books here yet.</h2>
-          {library?.root && (
-            <p className="secondary">
-              Library folder: <code>{library.root}</code>
-            </p>
-          )}
-          {canSwitch ? (
-            <p className="secondary">Use <strong>New book…</strong> above to start one, or <strong>Open folder…</strong> to open a folder that already has books.</p>
-          ) : (
-            <p className="secondary">Use <strong>New book…</strong> above to start one.</p>
-          )}
-        </section>
-      )}
+        {loading && !books && !error && (
+          <div role="status" aria-label="Loading the library">
+            <ul className="card-grid lp-grid">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <SkeletonCard key={i} />
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {books && books.length === 0 && !error && (
+          <section className="empty-state sf-card" aria-labelledby="empty-heading">
+            <h2 id="empty-heading">No books here yet.</h2>
+            {library?.root && (
+              <p className="secondary">
+                Library folder: <code>{library.root}</code>
+              </p>
+            )}
+            {canSwitch ? (
+              <p className="secondary">Use <strong>New book…</strong> from the New menu to start one, or <strong>Open folder…</strong> to open a folder that already has books.</p>
+            ) : (
+              <p className="secondary">Use <strong>New book…</strong> from the New menu to start one.</p>
+            )}
+          </section>
+        )}
+
+        {(hasBooks || (books && books.length === 0 && !error)) && (
+          <section className="sf-card lp-library" aria-labelledby="mylibrary-heading">
+            <div className="sf-card-head lp-library-head">
+              <h2 id="mylibrary-heading" className="sf-card-title">My Library</h2>
+              {books && <span className="sf-count">{books.length}</span>}
+              <span className="lp-spacer" />
+              <div className="chips" role="group" aria-label="Layout">
+                <button type="button" className="chip" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}>
+                  Grid
+                </button>
+                <button type="button" className="chip" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}>
+                  List
+                </button>
+              </div>
+              <NewMenu canSwitch={canSwitch} onChoose={setDialog} />
+            </div>
+
+            {hasBooks && (
+              <>
+                <div className="lp-filters">
+                  <label className="lp-field">
+                    <span className="sf-card-meta">Status</span>
+                    <select value={filters.status} onChange={(e) => set({ status: e.target.value })}>
+                      {STATUS_FILTERS.map((s) => (
+                        <option key={s.key} value={s.key}>
+                          {s.key === 'all' ? 'All statuses' : s.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="lp-field">
+                    <span className="sf-card-meta">Series</span>
+                    <select value={filters.series} onChange={(e) => set({ series: e.target.value, view: 'all' })}>
+                      <option value={ALL}>All series</option>
+                      <option value={STANDALONE}>Standalone</option>
+                      {stats.series.map((s) => (
+                        <option key={s.slug} value={s.slug}>
+                          {s.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="lp-field">
+                    <span className="sf-card-meta">Genre</span>
+                    <select value={filters.genre} onChange={(e) => set({ genre: e.target.value })}>
+                      <option value={ALL}>All genres</option>
+                      {genres.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <input
+                    type="search"
+                    className="toolbar-filter lp-search"
+                    aria-label={FILTER_LABEL}
+                    placeholder={FILTER_LABEL}
+                    value={filters.text}
+                    onChange={(e) => set({ text: e.target.value })}
+                  />
+                  <label className="lp-field">
+                    <span className="sf-card-meta">Sort</span>
+                    <select value={filters.sort} onChange={(e) => set({ sort: e.target.value })}>
+                      {SORTS.map((s) => (
+                        <option key={s.key} value={s.key}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {query !== '' && search?.searching && (
+                  <p role="status" className="muted">
+                    Searching inside books…
+                  </p>
+                )}
+                {query !== '' && search?.failed && (
+                  <p role="status" className="error">
+                    Searching inside books failed, so every book is shown.
+                  </p>
+                )}
+
+                {shown.length === 0 ? (
+                  <section className="empty-state" aria-labelledby="nomatch-heading">
+                    <h2 id="nomatch-heading">No books match</h2>
+                    <p>
+                      <button type="button" className="btn" onClick={clear}>
+                        Clear filters
+                      </button>
+                    </p>
+                  </section>
+                ) : (
+                  <ul className={`card-grid lp-grid${layout === 'list' ? ' lp-list' : ''}`}>
+                    {shown.map((b) => (
+                      <CoverCard key={b.id} {...cardProps(b)} />
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </section>
+        )}
+      </div>
 
       {hasBooks && (
-        <>
-          <div className="toolbar">
-            <input
-              type="search"
-              className="toolbar-filter"
-              aria-label={FILTER_LABEL}
-              placeholder={FILTER_LABEL}
-              value={filters.text}
-              onChange={(e) => set({ text: e.target.value })}
-            />
-            <div className="chips" role="group" aria-label="Filter by status">
-              {STATUS_FILTERS.map((s) => (
-                <button key={s.key} type="button" className="chip" aria-pressed={filters.status === s.key} onClick={() => set({ status: s.key })}>
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <label className="toolbar-check">
-              <input type="checkbox" checked={filters.showArchived} onChange={(e) => set({ showArchived: e.target.checked })} /> Show archived
-            </label>
-            <label className="toolbar-sort">
-              <span className="secondary">Sort</span>
-              <select value={filters.sort} onChange={(e) => set({ sort: e.target.value })}>
-                {SORTS.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {query !== '' && search?.searching && (
-            <p role="status" className="muted">
-              Searching inside books…
-            </p>
-          )}
-          {query !== '' && search?.failed && (
-            <p role="status" className="error">
-              Searching inside books failed, so every book is shown.
-            </p>
-          )}
-
-          {shown.length === 0 ? (
-            <section className="empty-state" aria-labelledby="nomatch-heading">
-              <h2 id="nomatch-heading">No books match</h2>
-              <p>
-                <button type="button" className="btn" onClick={clear}>
-                  Clear filters
-                </button>
-              </p>
-            </section>
-          ) : (
-            <>
-              {sections.map((s) => (
-                <Section key={s.slug} id={`series-${s.slug}`} title={s.title} status={s.status} count={s.books.length} words={sumWords(s.books)}>
-                  {s.books.map((b) => (
-                    <CoverCard key={b.id} {...cardProps(b)} />
-                  ))}
-                </Section>
-              ))}
-              {standalone.length > 0 && (
-                <Section id="standalone-heading" title={filters.sort === 'recent' ? 'Most recent first' : 'Standalone'} count={standalone.length}>
-                  {standalone.map((b) => (
-                    <CoverCard key={b.id} {...cardProps(b)} />
-                  ))}
-                </Section>
-              )}
-            </>
-          )}
-        </>
+        <LibraryOverview stats={stats} picks={picks} workspace={workspace} onPickSeries={(slug) => set({ series: slug, view: 'all' })} />
       )}
 
       {dialog === 'new' && <NewBookFlow onClose={() => setDialog(null)} />}
       {dialog === 'new-series' && <NewSeriesFlow onClose={() => setDialog(null)} />}
-      {dialog === 'open' &&<OpenFolderFlow onClose={() => setDialog(null)} />}
+      {dialog === 'open' && <OpenFolderFlow onClose={() => setDialog(null)} />}
       {dialog === 'restore' && <RestoreFlow onClose={() => setDialog(null)} />}
     </main>
   );

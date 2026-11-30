@@ -1,9 +1,13 @@
 import { useRef } from 'react';
 import { Link } from '../router.jsx';
-import { ShellInspector, useInStudio } from '../platform/regions.jsx';
+import { ShellExplorer, ShellInspector, useInStudio } from '../platform/regions.jsx';
 import { researchForEntry } from '../notes/model.js';
 import { LabelFilter } from '../world/LabelChip.jsx';
 import { SCOPES } from '../world/model.js';
+import { EntryHeader } from '../world/entry/EntryHeader.jsx';
+import { NarrativeInspector } from '../world/entry/NarrativeInspector.jsx';
+import { RelationshipsCard } from '../world/entry/RelationshipsCard.jsx';
+import { WorldExplorer } from '../world/entry/WorldExplorer.jsx';
 import { CodexCard } from './CodexCard.jsx';
 import { EntryInspector } from './EntryInspector.jsx';
 import { SORTS, STATUS_FILTERS, filterEntries, headerCounts, nextCardIndex, nextTabIndex, sidebarRows, sortEntries, tabId, typeTitle } from './model.js';
@@ -35,6 +39,7 @@ import { SORTS, STATUS_FILTERS, filterEntries, headerCounts, nextCardIndex, next
  *   banner?: import('react').ReactNode,   // a message above the cards (for example the W309 of a copy)
  *   suggestionsPanel?: ((entry: any) => import('react').ReactNode) | null, // the Suggestions section under the entry's tabs (the page gives it when the suggestions module is on)
  *   pendingByEntry?: Record<string, number> | null, // pending suggestions per entry id: the badge on the cards
+ *   bookTitle?: string | null,            // the studio explorer's heading: "World (<title>)"
  *   arcPanel?: ((entry: any) => import('react').ReactNode) | null, // Story Planner: the Arc section under the inspector (the page gives it for a live entry; the callback decides which types)
  * }} props
  */
@@ -74,6 +79,7 @@ export function CodexPage({
   arcPanel = null,
   suggestionsPanel = null,
   pendingByEntry = null,
+  bookTitle = null,
 }) {
   const inStudio = useInStudio();
   const gridRef = useRef(null);
@@ -85,7 +91,9 @@ export function CodexPage({
   const counts = headerCounts(ofRow);
   const selected = entries.find((e) => e.id === selectedId && shown.some((s) => s.id === e.id)) ?? shown[0] ?? null;
   const filtered = query.trim() !== '' || status !== 'all' || scope !== 'all' || label !== '';
-  const act = selected && actions ? actions(selected) : {};
+  // studio: an entry is open only when the address names one (the classic page always shows the first card's details)
+  const openEntry = inStudio && selectedId ? (entries.find((e) => e.id === selectedId) ?? null) : null;
+  const act = (openEntry ?? selected) && actions ? actions(openEntry ?? selected) : {};
 
   // the tab that is selected; when no row matches the typeKey the first tab is the one in the tab order
   const activeKey = rows.some((r) => r.key === typeKey) ? typeKey : (rows[0]?.key ?? typeKey);
@@ -115,34 +123,43 @@ export function CodexPage({
     }
   }
 
+  const cur = openEntry ?? selected;
   const detail = (
     <>
       <EntryInspector
+        variant={openEntry ? 'page' : 'pane'}
         bookId={bookId}
-        entry={selected}
+        entry={cur}
         chapters={chapters}
         types={types}
         resolve={resolve}
         onSelect={onSelect}
-        research={notes && selected ? researchForEntry(notes, selected) : null}
-        onEdit={selected && !selected.archived ? act.onEdit : undefined}
-        onEditText={selected && !selected.archived ? act.onEditText : undefined}
-        onChangeSlug={selected && !selected.archived ? act.onChangeSlug : undefined}
-        onArchive={selected && !selected.archived ? act.onArchive : undefined}
-        onRestore={selected?.archived ? act.onRestore : undefined}
-        onMoveToSeries={selected && !selected.archived ? act.onMoveToSeries : undefined}
-        onCopyIntoBook={selected && !selected.archived ? act.onCopyIntoBook : undefined}
+        research={notes && cur ? researchForEntry(notes, cur) : null}
+        onEdit={cur && !cur.archived ? act.onEdit : undefined}
+        onEditText={cur && !cur.archived ? act.onEditText : undefined}
+        onChangeSlug={cur && !cur.archived ? act.onChangeSlug : undefined}
+        onArchive={cur && !cur.archived ? act.onArchive : undefined}
+        onRestore={cur?.archived ? act.onRestore : undefined}
+        onMoveToSeries={cur && !cur.archived ? act.onMoveToSeries : undefined}
+        onCopyIntoBook={cur && !cur.archived ? act.onCopyIntoBook : undefined}
         labelDefs={labelDefs}
         linkOf={linkOf}
-        suggestions={selected && suggestionsPanel ? suggestionsPanel(selected) : null}
+        suggestions={cur && suggestionsPanel ? suggestionsPanel(cur) : null}
       />
-      {selected && !selected.archived && arcPanel ? arcPanel(selected) : null}
+      {cur && !cur.archived && arcPanel ? arcPanel(cur) : null}
     </>
   );
 
   return (
     <div className="codex">
+      {inStudio && (
+        <ShellExplorer label="World">
+          <WorldExplorer bookId={bookId} bookTitle={bookTitle} types={types} entries={entries} typeKey={typeKey} selectedId={openEntry?.id ?? null} onTypeChange={onTypeChange} onSelect={onSelect} />
+        </ShellExplorer>
+      )}
+      {(!inStudio || lockedType !== null || (onNewType && lockedType === null)) && (
       <div className="codex-tabbar">
+        {!inStudio && (
         <div role="tablist" aria-label="Codex sections" className="codex-tabs" ref={tabsRef} onKeyDown={onTabKeyDown}>
           {rows.map((r) => {
             const on = r.key === activeKey;
@@ -165,6 +182,7 @@ export function CodexPage({
             );
           })}
         </div>
+        )}
         {lockedType !== null && (
           <Link className="codex-tab-link" to={`/books/${encodeURIComponent(bookId)}/codex`}>
             The whole Codex
@@ -176,10 +194,35 @@ export function CodexPage({
           </button>
         )}
       </div>
+      )}
 
-      <div role="tabpanel" id="codex-tabpanel" aria-labelledby={tabId(activeKey)} className={inStudio ? 'codex-body is-studio' : 'codex-body'}>
+      <div role="tabpanel" id="codex-tabpanel" {...(inStudio ? { 'aria-label': 'World entries' } : { 'aria-labelledby': tabId(activeKey) })} className={inStudio ? 'codex-body is-studio' : 'codex-body'}>
         <main id="main" tabIndex={-1} className="codex-main">
-          {editor ?? (
+          {editor ?? (openEntry ? (
+            <div className="entry-page">
+              <EntryHeader
+                resolve={resolve}
+                linkOf={linkOf}
+                bookId={bookId}
+                entry={openEntry}
+                types={types}
+                labelDefs={labelDefs}
+                onEdit={!openEntry.archived ? act.onEdit : undefined}
+                onEditText={!openEntry.archived ? act.onEditText : undefined}
+                onChangeSlug={!openEntry.archived ? act.onChangeSlug : undefined}
+                onArchive={!openEntry.archived ? act.onArchive : undefined}
+                onRestore={openEntry.archived ? act.onRestore : undefined}
+                onMoveToSeries={!openEntry.archived ? act.onMoveToSeries : undefined}
+                onCopyIntoBook={!openEntry.archived ? act.onCopyIntoBook : undefined}
+              />
+              <div className="entry-page-cols">
+                <div className="entry-page-main">{detail}</div>
+                <div className="entry-page-side">
+                  <RelationshipsCard key={openEntry.id} bookId={bookId} entry={openEntry} entries={entries} onAdd={!openEntry.archived ? act.onEdit : undefined} />
+                </div>
+              </div>
+            </div>
+          ) : (
             <>
               <div className="codex-head">
                 <h1>{lockedType === null ? typeTitle(typeKey, types) : 'Places'}</h1>
@@ -256,7 +299,8 @@ export function CodexPage({
                       chapters={chapters}
                       types={types}
                       labelDefs={labelDefs}
-                      selected={selected?.id === e.id}
+                      bookId={inStudio ? bookId : null}
+                      selected={!inStudio && selected?.id === e.id}
                       tabIndex={(selected ?? shown[0]).id === e.id ? 0 : -1}
                       onSelect={() => onSelect?.(e.id)}
                       pending={pendingByEntry?.[e.id] ?? 0}
@@ -265,11 +309,16 @@ export function CodexPage({
                 </div>
               )}
             </>
-          )}
+          ))}
         </main>
 
         {inStudio ? (
-          <ShellInspector label="Entry details">{detail}</ShellInspector>
+          openEntry &&
+          !editor && (
+            <ShellInspector label="Narrative inspector">
+              <NarrativeInspector bookId={bookId} entry={openEntry} types={types} chapters={chapters} entries={entries} onEdit={!openEntry.archived ? act.onEdit : undefined} />
+            </ShellInspector>
+          )
         ) : (
           <aside aria-label="Entry details" className="codex-detail">
             {detail}

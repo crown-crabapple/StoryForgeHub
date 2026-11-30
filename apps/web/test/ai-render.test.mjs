@@ -409,9 +409,10 @@ describe('absent by default', () => {
     const base = { onBold() {}, onItalic() {}, onLink() {}, onNote() {}, onSceneBreak() {}, showMarks: false, onToggleMarks() {} };
     const off = text(html(h(mod.toolbar.EditorToolbar, base)));
     assert.doesNotMatch(off, /AI workshop|Rewrite with AI/);
-    const on = text(html(h(mod.toolbar.EditorToolbar, { ...base, onRewrite() {}, onWorkshop() {} })));
-    assert.match(on, /Rewrite with AI/);
-    assert.match(on, /AI workshop/);
+    const on = html(h(mod.toolbar.EditorToolbar, { ...base, onRewrite() {}, onWorkshop() {} }));
+    // the AI buttons are the items of one "AI actions" menu (closed here, so its items are not in the markup)
+    assert.match(on, /<button[^>]*aria-haspopup="menu"[^>]*>AI actions/);
+    assert.doesNotMatch(on, /Rewrite with AI/);
   });
 
   test('AiProvider with no active provider: not available, no panel, children render; with a provider: available but still closed', () => {

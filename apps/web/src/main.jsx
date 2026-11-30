@@ -7,6 +7,7 @@ import '@fontsource-variable/literata/wght.css';
 import '@fontsource-variable/literata/wght-italic.css';
 import './theme/tokens.css';
 import './theme/base.css';
+import './theme/cards.css';
 import { App } from './App.jsx';
 import './styles.css';
 import './insights/insights.css';

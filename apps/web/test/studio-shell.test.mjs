@@ -79,7 +79,7 @@ describe('modes and tools', () => {
     const links = linksIn(navNamed(render(), 'Modes')[0]);
     assert.deepEqual(links.map(text), ['Project Home', 'Develop', 'World', 'Plan', 'Write', 'Revise', 'Publish']);
     assert.equal(links[0].attrs.href, `/books/${BOOK}/home`);
-    assert.equal(links[3].attrs.href, `/books/${BOOK}/plan`);
+    assert.equal(links[3].attrs.href, `/books/${BOOK}/structure`);
     assert.equal(links[5].attrs.href, `/books/${BOOK}/revise`);
   });
   test('a mode link goes to the remembered place of that mode', () => {
@@ -99,22 +99,37 @@ describe('modes and tools', () => {
     assert.ok(modes.includes('Revise'), 'Style checks keeps Revise');
     const tools = linksIn(navNamed(html, 'Tools')[0]).map(text);
     for (const gone of ['Notes', 'AI', 'Tasks']) assert.ok(!tools.includes(gone), gone);
-    for (const kept of ['Library', 'Codex', 'Exports', 'Settings']) assert.ok(tools.includes(kept), kept);
+    for (const kept of ['Home', 'Codex', 'Exports', 'Settings']) assert.ok(tools.includes(kept), kept);
     const none = render({ off: ['research', 'workspace'] });
     assert.ok(linksIn(navNamed(none, 'Modes')[0]).map(text).includes('Develop') === false, 'Develop has no view left');
   });
-  test('the tool rail has Library, Search (a button), the book tools and Settings, each with a visible label', () => {
+  test('the tool rail has Home, Search (a button), the book tools and Settings, each with a visible label', () => {
     const rail = navNamed(render(), 'Tools')[0];
     const items = [...walk(rail)].filter((n) => n.tag === 'a' || n.tag === 'button').map(text);
-    assert.deepEqual(items, ['Library', 'Search', 'Notes', 'Codex', 'Timeline', 'Tasks', 'AI', 'Exports', 'Settings']);
+    assert.deepEqual(items, ['Home', 'Search', 'Notes', 'Codex', 'Timeline', 'Tasks', 'AI', 'Exports', 'Settings']);
   });
-  test('the layout switch is a group of buttons with aria-pressed; Commands shows the shortcut', () => {
+  test('the layout switch is a group of buttons with aria-pressed', () => {
     const html = render({ tweak: (w) => m.setDensity(w, 'advanced') });
     const group = nodes(html).find((n) => n.attrs.role === 'group' && n.attrs['aria-label'] === 'Layout');
     const buttons = [...walk(group)].filter((n) => n.tag === 'button');
     assert.deepEqual(buttons.map((b) => [text(b), b.attrs['aria-pressed']]), [['Focus', 'false'], ['Standard', 'false'], ['Advanced', 'true']]);
-    const commands = nodes(html).find((n) => n.tag === 'button' && text(n).startsWith('Commands'));
-    assert.match(text(commands), /Commands.*K/);
+  });
+  test('the mode bar has no Commands button; the top bar has the palette hint button instead', () => {
+    const html = render();
+    const bar = nodes(html).find((n) => n.attrs.class === 'modebar');
+    assert.ok(![...walk(bar)].some((n) => n.tag === 'button' && text(n).startsWith('Commands')));
+    const hint = nodes(html).find((n) => n.tag === 'button' && n.attrs['aria-label'] === 'Open command palette');
+    assert.ok(hint);
+    assert.match(hint.attrs['aria-keyshortcuts'] ?? '', /K/);
+    assert.match(text(hint), /K/);
+  });
+  test('every mode link has an 18px icon before its label', () => {
+    const links = linksIn(navNamed(render(), 'Modes')[0]);
+    for (const a of links) {
+      const svg = [...walk(a)].find((n) => n.tag === 'svg');
+      assert.ok(svg, text(a));
+      assert.equal(svg.attrs.width, '18');
+    }
   });
 });
 
@@ -122,7 +137,8 @@ describe('regions', () => {
   test('focus mode hides the top bar, mode bar, tool rail, explorer and tabs; the page stays', () => {
     assert.deepEqual(m.shellRegions({ known: true, focusActive: true, explorerOpen: true }), { topBar: false, modeBar: false, toolRail: false, explorer: false, tabs: false });
     assert.deepEqual(m.shellRegions({ known: true, focusActive: false, explorerOpen: true }), { topBar: true, modeBar: true, toolRail: true, explorer: true, tabs: true });
-    assert.deepEqual(m.shellRegions({ known: false, focusActive: false, explorerOpen: true }), { topBar: true, modeBar: false, toolRail: false, explorer: false, tabs: false });
+    assert.deepEqual(m.shellRegions({ known: false, focusActive: false, explorerOpen: true }), { topBar: true, modeBar: false, toolRail: true, explorer: false, tabs: false });
+    assert.deepEqual(m.shellRegions({ known: false, focusActive: true, explorerOpen: true }), { topBar: false, modeBar: false, toolRail: false, explorer: false, tabs: false });
   });
   test('a collapsed explorer stays in the page but hidden (pages portal into it, so it must not unmount); the page markup is identical', () => {
     const open = render();
@@ -146,7 +162,7 @@ describe('regions', () => {
     for (let i = 0; i < 10; i += 1) ws = m.pushRecent(ws, { url: `/books/${BOOK}/notes?n=${i}`, label: `Note ${i}`, bookId: BOOK }, i);
     const html = render({ tweak: () => ws });
     const aside = nodes(html).find((n) => n.tag === 'aside');
-    const links = [...walk(aside)].filter((n) => n.tag === 'a');
+    const links = [...walk(aside)].filter((n) => n.tag === 'a' && n.attrs.class !== 'project-card-title'); // the project card's title link is not a view
     const labels = links.map(text);
     assert.deepEqual(labels.slice(0, 3), ['Codex', 'Places', 'Graph']);
     assert.deepEqual(labels.slice(3), ['Note 9', 'Note 8', 'Note 7', 'Note 6', 'Note 5']);
@@ -166,9 +182,10 @@ describe('regions', () => {
     assert.equal(m.afterCloseHref(m.closeTab(w, BOOK, '/b'), BOOK, 'world'), '/a');
     assert.equal(m.afterCloseHref(m.closeTab(m.closeTab(w, BOOK, '/b'), BOOK, '/a'), BOOK, 'world'), `/books/${BOOK}/world`);
   });
-  test('the book actions and settings link are in the mode bar', () => {
+  test('the book actions and settings link are in the top bar', () => {
     const html = render();
-    assert.ok(nodes(html).some((n) => n.tag === 'a' && n.attrs['aria-label'] === 'Book settings'));
+    const header = nodes(html).find((n) => n.tag === 'header');
+    assert.ok([...walk(header)].some((n) => n.tag === 'a' && n.attrs['aria-label'] === 'Book settings'));
   });
 });
 

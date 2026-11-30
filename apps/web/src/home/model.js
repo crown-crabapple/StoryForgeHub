@@ -2,6 +2,9 @@
 //   GET /api/books/:b/insights | activity?days=14 | tasks?status=open|doing | continuity | suggestions?state=open | ledger
 import { parseRef } from '@storyforge/format/story-ref';
 import { isSafeUrl, pinsOf } from '../platform/workspace-state.js';
+import { continuityHref } from '../continuity/model.js';
+import { tasksPageHref } from '../tasks/model.js';
+import { workspaceHref } from '../workspace/model.js';
 
 const enc = encodeURIComponent;
 
@@ -13,6 +16,7 @@ export const WEEK_DAYS = 7;
 export const homeUrls = (bookId) => {
   const b = `/api/books/${enc(bookId)}`;
   return {
+    book: b,
     insights: `${b}/insights`,
     activity: `${b}/activity?days=14`,
     doing: `${b}/tasks?status=doing`,
@@ -172,4 +176,94 @@ export function goalsModel(insights) {
 export function goalLabel(g) {
   const per = g.period === 'total' ? 'total' : `per ${g.period}`;
   return `${g.kind === 'words' ? 'Words' : g.kind === 'scenes' ? 'Scenes' : g.kind === 'chapters' ? 'Chapters' : g.kind} ${per}${g.scope ? `, ${g.scope}` : ''}`;
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The hero's facts from the book's summary (GET /api/books/:b). Series line only with a series title, "Book N" only with a number; blurb only when non-empty.
+ * @param {any} book
+ */
+export function heroModel(book) {
+  if (!book || typeof book !== 'object') return null;
+  const str = (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
+  const title = str(book.series_title) ?? str(typeof book.series === 'string' ? book.series : null);
+  const n = typeof book.series_number === 'number' && Number.isFinite(book.series_number) ? book.series_number : null;
+  return {
+    series: title ? (n !== null ? `${title} — Book ${n}` : title) : null,
+    genre: list(book.genre).filter((g) => typeof g === 'string' && g !== ''),
+    status: str(book.status),
+    blurb: str(book.blurb),
+    coverImage: book.cover_state === 'image' && typeof book.cover_url === 'string' && book.cover_url !== '' ? book.cover_url : null,
+  };
+}
+
+/**
+ * The scene the Resume link points at, found in the book's tree by the `scene` query of the remembered address. Null when there is none to name.
+ * @param {string | null} href @param {any} book
+ */
+export function resumeScene(href, book) {
+  if (typeof href !== 'string' || !book) return null;
+  const q = href.indexOf('?');
+  const id = q < 0 ? null : new URLSearchParams(href.slice(q + 1)).get('scene');
+  if (!id) return null;
+  for (const a of list(book.acts)) {
+    for (const c of list(a?.chapters)) {
+      for (const sc of list(c?.scenes)) {
+        if (sc && sc.id === id) return { title: sc.title || id, words: num(sc.word_count), status: typeof sc.status === 'string' && sc.status !== '' ? sc.status : null };
+      }
+    }
+  }
+  return null;
+}
+
+const AREA_WORDS = {
+  continuity: ['continuity finding', 'continuity findings'],
+  suggestions: ['open suggestion', 'open suggestions'],
+  tasks: ['open task', 'open tasks'],
+  questions: ['open question', 'open questions'],
+};
+
+/**
+ * The "Needs attention" rows, by area; an area with 0 (or not read: null) is left out.
+ * @param {string} bookId @param {{ continuity: { error: number, warning: number, info: number, total: number } | null, suggestions: number | null, tasks: number | null, questions: number | null }} c
+ */
+export function attentionRows(bookId, c) {
+  const rows = [];
+  const add = (key, label, count, href, detail = null) => {
+    if (typeof count === 'number' && count > 0) rows.push({ key, label, count, href, detail });
+  };
+  const k = c.continuity;
+  add('continuity', 'Continuity', k ? k.total : null, continuityHref(bookId), k ? `${plural(k.error, 'error')}, ${plural(k.warning, 'warning')}, ${k.info} info` : null);
+  add('suggestions', 'Suggestions', c.suggestions, queueHref(bookId));
+  add('tasks', 'Tasks', c.tasks, tasksPageHref(bookId));
+  add('questions', 'Questions', c.questions, workspaceHref(bookId, { section: 'ledgers' }));
+  const total = rows.reduce((n, r) => n + r.count, 0);
+  const parts = rows.map((r) => `${r.count} ${AREA_WORDS[r.key][r.count === 1 ? 0 : 1]}`);
+  const summary = total === 0 ? 'Nothing needs attention right now.' : `${plural(total, 'item')} to look at: ${parts.join(', ')}.`;
+  return { rows, total, summary };
+}
+
+/**
+ * Project health lines, derived only from what was read. `ok` true is a tick, false a warning. A fact that was not read gives no line.
+ * @param {{ manuscript: ReturnType<typeof manuscriptModel> | null, continuity: { error: number, warning: number, info: number, total: number } | null, questions: number | null }} c
+ */
+export function healthLines(c) {
+  const out = [];
+  const m = c.manuscript;
+  if (m) {
+    out.push(m.percent !== null ? { key: 'target', ok: true, text: `${m.percent}% of the word target written` } : { key: 'target', ok: false, text: 'No word target set' });
+    if (m.scenes > 0) {
+      const draft = m.status.find((s) => s.status === 'draft')?.scenes ?? 0;
+      out.push(draft > 0 ? { key: 'draft', ok: false, text: `${plural(draft, 'scene')} still in draft` } : { key: 'draft', ok: true, text: 'No scenes left in draft' });
+    }
+  }
+  const k = c.continuity;
+  if (k) {
+    if (k.error > 0) out.push({ key: 'continuity', ok: false, text: `${plural(k.error, 'continuity error')}, ${plural(k.warning, 'warning')}` });
+    else if (k.warning > 0) out.push({ key: 'continuity', ok: false, text: `No continuity errors, ${plural(k.warning, 'warning')}` });
+    else out.push({ key: 'continuity', ok: true, text: 'No continuity errors or warnings' });
+  }
+  if (typeof c.questions === 'number') out.push(c.questions > 0 ? { key: 'questions', ok: false, text: plural(c.questions, 'open question') } : { key: 'questions', ok: true, text: 'No open questions' });
+  return out.slice(0, 5);
 }

@@ -1,9 +1,6 @@
-import { BookActions } from '../export/BookActions.jsx';
 import { usePrefs } from '../prefs/PrefsContext.jsx';
 import { Link } from '../router.jsx';
-import { bookSettingsHref } from '../routes.js';
-import { GearIcon, HomeIcon, ModeIcon, PanelIcon, SearchIcon } from '../shell/icons.jsx';
-import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
+import { FocusIcon, ModeIcon, PanelIcon, StandardLayoutIcon } from '../shell/icons.jsx';
 import { useFocus } from '../writing/FocusContext.jsx';
 import { EXPLORER_ID } from './ids.js';
 import { extraModeHref, modeHref, visibleModes } from './mode-registry.js';
@@ -19,17 +16,15 @@ export function modeLinkHref(workspace, bookId, modeId) {
 }
 
 /**
- * The bar of modes below the top bar: Project Home and the six modes, then the author's custom modes and the modes of approved extensions (each opens its first visible view), then the commands button, the layout switch and the book's own actions.
- * @param {{ bookId: string, current: any | null, activeMode: string | null, explorerOpen: boolean, onToggleExplorer: () => void, onOpenPalette: () => void }} props
+ * The bar of modes below the top bar: Project Home and the six modes, then the author's custom modes and the modes of approved extensions (each opens its first visible view), then the layout switch (the command palette and the book's own actions are in the top bar).
+ * @param {{ bookId: string, current: any | null, activeMode: string | null, explorerOpen: boolean, onToggleExplorer: () => void }} props
  */
-export function ModeBar({ bookId, current, activeMode, explorerOpen, onToggleExplorer, onOpenPalette }) {
+export function ModeBar({ bookId, current, activeMode, explorerOpen, onToggleExplorer }) {
   const prefs = usePrefs();
   const { workspace, update } = useWorkspace();
   const extra = useExtraModes();
   const ctx = { inSeries: current?.series != null };
   const focus = useFocus();
-  const keys = useShortcuts();
-  const shortcut = keys.display('palette.open');
   const density = workspace.density;
   return (
     <div className="modebar">
@@ -44,8 +39,7 @@ export function ModeBar({ bookId, current, activeMode, explorerOpen, onToggleExp
             return (
               <li key={m.id}>
                 <Link to={to} className={m.home ? 'mode-link mode-home' : 'mode-link'} aria-current={m.id === activeMode ? 'page' : undefined} onClick={() => update((s) => setBookMode(s, bookId, m.id))}>
-                  {m.home && <HomeIcon width={14} height={14} />}
-                  {own && <ModeIcon name={m.icon} width={14} height={14} />}
+                  <ModeIcon name={m.icon} width={18} height={18} />
                   {m.label}
                 </Link>
               </li>
@@ -54,26 +48,21 @@ export function ModeBar({ bookId, current, activeMode, explorerOpen, onToggleExp
         </ul>
       </nav>
       <div className="modebar-end">
-        <button type="button" className="modebar-commands" onClick={onOpenPalette} aria-keyshortcuts={keys.aria('palette.open') || undefined}>
-          <SearchIcon width={14} height={14} />
-          <span>Commands</span>
-          {shortcut && <kbd>{shortcut}</kbd>}
-        </button>
+        <span className="layout-label">Layout:</span>
         <div role="group" aria-label="Layout" className="layout-switch">
           <button type="button" aria-pressed={focus.active} onClick={() => focus.toggle()}>
+            <FocusIcon width={14} height={14} />
             Focus
           </button>
           <button type="button" aria-pressed={!focus.active && density === 'standard'} onClick={() => update((s) => setDensity(s, 'standard'))}>
+            <StandardLayoutIcon width={14} height={14} />
             Standard
           </button>
           <button type="button" aria-pressed={!focus.active && density === 'advanced'} onClick={() => update((s) => setDensity(s, 'advanced'))}>
+            <PanelIcon width={14} height={14} />
             Advanced
           </button>
         </div>
-        <Link to={bookSettingsHref(bookId)} className="book-settings-link" aria-label="Book settings" title="Book settings">
-          <GearIcon width={16} height={16} />
-        </Link>
-        {current && <BookActions bookId={current.id} slug={current.slug ?? null} title={current.title ?? null} menu />}
       </div>
     </div>
   );

@@ -80,18 +80,39 @@ for (const [name, places] of [['Codex', false], ['Places', true]]) {
       assert.ok(!markup.includes('is-studio'));
       assert.equal(all.filter((n) => n.tag === 'main').length, 1);
     });
-    test('studio: one main, the details in the inspector wrapper with the entry inspector, no codex-detail aside, one-column body, clean audit', () => {
+    test('studio: one main with the entry page, the narrative inspector in the inspector wrapper, the World explorer, no codex-detail aside, no section tablist, clean audit', () => {
       const markup = studio(page({ places }));
       const all = [...walk(parse(markup))];
       assert.equal(all.filter((n) => n.tag === 'main').length, 1);
-      const asides = all.filter((n) => n.tag === 'aside' && n.attrs['aria-label'] === 'Entry details');
+      const asides = all.filter((n) => n.tag === 'aside' && n.attrs['aria-label'] === 'Narrative inspector');
       assert.equal(asides.length, 1);
       assert.ok(hasClass(asides[0], 'studio-inspector-page'));
       assert.ok(!all.some((n) => hasClass(n, 'codex-detail')));
+      assert.ok(!all.some((n) => n.tag === 'aside' && n.attrs['aria-label'] === 'Entry details'));
+      assert.ok(all.some((n) => n.tag === 'section' && n.attrs['aria-label'] === 'World' && hasClass(n, 'studio-explorer-page')), 'the World explorer is in the explorer slot');
+      assert.ok(!all.some((n) => n.attrs['aria-label'] === 'Codex sections'), 'the type tablist is hidden in the studio');
+      const main = all.find((n) => n.tag === 'main');
+      assert.ok([...walk(main)].some((n) => hasClass(n, 'entry-header')), 'the entry header is in the page');
+      assert.ok([...walk(main)].some((n) => hasClass(n, 'entry-relations')), 'the relationships card is in the page');
       assert.ok([...walk(asides[0])].length > 3, 'the inspector content is inside the aside');
       const body = all.find((n) => n.tag === 'div' && n.attrs.role === 'tabpanel');
       assert.ok(hasClass(body, 'codex-body') && hasClass(body, 'is-studio'));
       assert.deepEqual(audit(markup, { landmarks: ['banner', 'navigation', 'main', 'complementary'], page: true }), []);
+    });
+    test('studio, no entry open: the list shows portrait cards and no inspector', () => {
+      const entries = places ? d.entries.filter((e) => e.type === 'location') : d.entries;
+      const markup = studio(h(m.CodexPage, { bookId: BOOK_ID, types: d.types, entries, chapters: d.chapters, typeKey: places ? 'location' : 'all', selectedId: null, lockedType: places ? 'location' : null }));
+      assert.ok(markup.includes('codex-card-portrait'));
+      assert.ok(markup.includes('entry-portrait-rounded'));
+      assert.ok(!markup.includes('entry-header'));
+      assert.ok(!markup.includes('Narrative inspector'));
+      assert.deepEqual(audit(markup, { landmarks: ['banner', 'navigation', 'main'], page: true }), []);
+    });
+    test('classic: the type tablist and the entry inspector head stay', () => {
+      const markup = classic(page({ places }));
+      assert.ok(markup.includes('aria-label="Codex sections"') || places);
+      assert.ok(markup.includes('codex-detail-head'));
+      assert.ok(!markup.includes('entry-header') && !markup.includes('narrative-inspector') && !markup.includes('world-explorer'));
     });
   });
 }

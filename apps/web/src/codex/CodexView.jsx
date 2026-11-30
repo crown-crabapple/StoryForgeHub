@@ -39,6 +39,7 @@ export function CodexView({ bookId, search = '', places = false }) {
   const { data: list, error, loading } = useApi(`${api}/codex/entries`, version);
   const { data: objects } = useApi(`${api}/objects?kinds=entry,thread,event`, version);
   const { data: notesData } = useApi(`${api}/notes`, version);
+  const { data: books } = useApi('/api/books'); // the World explorer's heading names the book
   const { data: labelData } = useApi(`${api}/labels`, version); // the label chips and the label filter
   const { data: targets } = useApi(`${api}/link-targets`, version); // where a link into another book leads
   const suggestionsOn = prefs.moduleOn('suggestions');
@@ -214,6 +215,7 @@ export function CodexView({ bookId, search = '', places = false }) {
     <>
       <CodexPage
         bookId={bookId}
+        bookTitle={(Array.isArray(books) ? books.find((b) => b.id === bookId)?.title : null) ?? null}
         types={typeList}
         entries={entries}
         chapters={chapters}

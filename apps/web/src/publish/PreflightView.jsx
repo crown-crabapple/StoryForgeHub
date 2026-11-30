@@ -1,78 +1,20 @@
-// v3 Phase 4: the Preflight page of Publish mode (routed from App.jsx, tab 'Preflight'). "Checks": the export checks run together on load (read-only), the book and interior items, a link to the Book
-// interior page and its report, and the EPUBCheck panel with its own explicit start. "Book details & edition": the form for the six book.md details, saved through PUT /api/books/:b/metadata.
-// In the studio the form goes to the shell inspector; the checks stay the main content. Everything on screen is a prop of PreflightScreen, so every state can be rendered without a browser.
+// v3 Publishing studio: the 'preflight' view of Publish mode (same address, routed from App.jsx). The page: header with Export…, the edition bar, the edition configuration, the Book details form
+// (saved through PUT /api/books/:b/metadata), the included content and a live preview, the cover, and Preflight & export (export checks on request, EPUBCheck with its own explicit start, one
+// export button per format that opens the Export dialog). The explorer links and the Publication inspector are made from the same state. Everything on screen is a prop of PreflightScreen.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '../api.js';
 import { abilities } from '../collab/model.js';
+import { ExportDialog } from '../export/ExportDialog.jsx';
 import { fetchDownload, saveBlob } from '../export/requests.js';
 import { ValidationPanel } from '../export/ValidationPanel.jsx';
-import { cancelValidation, pollValidation, startValidation, validationUrls } from '../export/validation.js';
+import { cancelValidation, pollValidation, startValidation, validateChoiceOf, validationUrls } from '../export/validation.js';
 import { interiorUrls, layoutOf } from '../interior/requests.js';
-import { ShellInspector, useInStudio } from '../platform/regions.jsx';
-import { Link } from '../router.jsx';
+import { ShellExplorer, ShellInspector, useInStudio } from '../platform/regions.jsx';
 import { useSession } from '../shared/session.jsx';
-import { CHECK_GROUPS, LEVELS, bookItems, exportItems, interiorItems, interiorLink, runExportChecks, summaryOf, summaryText } from './checks.js';
+import { bookItems, exportItems, interiorItems, interiorLink, runExportChecks } from './checks.js';
 import { FIELDS, detailProblems, detailsUrls, normalised, parseDetails, patchOf, saveDetails } from './details.js';
-
-/** One item: the icon and the word (never the icon alone), then the sentence and, when there is one, the detail. @param {{ item: import('./checks.js').CheckItem }} props */
-function CheckRow({ item }) {
-  const level = LEVELS[item.level];
-  return (
-    <li className={`preflight-item preflight-${item.level}`} data-level={item.level}>
-      <span className="preflight-badge">
-        <span aria-hidden="true" className="preflight-icon">
-          {level.icon}
-        </span>
-        <span className="preflight-word">{level.word}</span>
-      </span>
-      <span className="preflight-text">{item.text}</span>
-      {item.detail ? <span className="secondary preflight-detail">{item.detail}</span> : null}
-    </li>
-  );
-}
-
-/**
- * The "Checks" section: the summary, the items by group, the link to the Book interior page and the button that runs the export checks again.
- * @param {{ bookId: string, items: import('./checks.js').CheckItem[], onRerun?: () => void, running?: boolean }} props
- */
-export function ChecksSection({ bookId, items, onRerun = () => {}, running = false, checked = true }) {
-  const n = summaryOf(items);
-  return (
-    <section className="preflight-checks" aria-labelledby="preflight-checks-h">
-      <h2 id="preflight-checks-h">Checks</h2>
-      <p role="status" className="preflight-summary" data-blocking={n.blocking}>
-        {items.length === 0 ? 'Checking…' : summaryText(items)}
-      </p>
-      {CHECK_GROUPS.map((g) => {
-        const list = items.filter((i) => i.group === g.key);
-        if (list.length === 0) return null;
-        return (
-          <section key={g.key} aria-label={g.label} className="preflight-group">
-            <h3>{g.label}</h3>
-            <ul className="preflight-list">
-              {list.map((i) => (
-                <CheckRow key={i.id} item={i} />
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-      <p className="preflight-links">
-        <Link className="btn" to={interiorLink(bookId)}>
-          Open the Book interior page
-        </Link>{' '}
-        <button type="button" className="btn" disabled={running} onClick={onRerun}>
-          {running ? 'Checking…' : checked ? 'Run the export checks again' : 'Run the export checks'}
-        </button>
-      </p>
-      {!checked && <p className="secondary preflight-note">The export checks build each export format on the server, so they run only when you ask.</p>}
-      <p className="secondary preflight-note">
-        The Book interior page lays the book out as printed pages and lists clipped text, stranded headings, widows and orphans and missing characters in its Report, after you choose Refresh preview. Nothing is exported or changed by
-        these checks.
-      </p>
-    </section>
-  );
-}
+import { ConfigurationCard, CoverCard, EditionBar, IncludedContentCard, PreflightExportCard, PreviewCard, PublicationInspector, StudioExplorerList, StudioHeader } from './studio/Parts.jsx';
+import { ANCHORS, checksPassed, configurationRows, explorerLinks, includedContent, metadataCompleteness, readinessList, validationNotes } from './studio/model.js';
 
 /**
  * The EPUBCheck part: a button that starts it (it never starts by itself), then the panel for a running or finished check.
@@ -84,7 +26,7 @@ export function ChecksSection({ bookId, items, onRerun = () => {}, running = fal
 export function EpubCheckSection({ bookId, check, canRun, busy = false, error = null, onStart = () => {}, onCancel = () => {}, onDownloadFile = () => {}, onDownloadReport = () => {} }) {
   return (
     <section className="preflight-epubcheck" aria-labelledby="preflight-epubcheck-h">
-      <h2 id="preflight-epubcheck-h">EPUB validation</h2>
+      <h3 id="preflight-epubcheck-h">EPUB validation</h3>
       <p className="secondary" id="preflight-epubcheck-hint">
         EPUBCheck runs on this computer and checks the EPUB file against the EPUB standard. It needs Java and EPUBCheck set up in Settings, Export tools. It starts only when you choose to.
       </p>
@@ -105,7 +47,7 @@ export function EpubCheckSection({ bookId, check, canRun, busy = false, error = 
 }
 
 /**
- * The "Book details & edition" panel. Editors get the form; viewers (`readOnly`) get the values as a list.
+ * The "Book details" card. Editors get the form; viewers (`readOnly`) get the values as a list.
  * @param {{
  *   values: Record<string, string> | null, loadError?: string | null, readOnly?: boolean, phase?: 'idle' | 'saving' | 'saved' | 'error' | 'conflict', message?: string | null, dirty?: boolean,
  *   onChange?: (key: string, value: string) => void, onSave?: () => void, onReload?: () => void
@@ -115,8 +57,12 @@ export function DetailsPanel({ values, loadError = null, readOnly = false, phase
   const problems = values ? detailProblems(values) : {};
   const invalid = Object.keys(problems).length > 0;
   return (
-    <section className="preflight-details" aria-labelledby="preflight-details-h">
-      <h2 id="preflight-details-h">Book details &amp; edition</h2>
+    <section className="sf-card studio-card preflight-details" id={ANCHORS.details} tabIndex={-1} aria-labelledby="preflight-details-h">
+      <div className="sf-card-head">
+        <h2 className="sf-card-title" id="preflight-details-h">
+          Book details
+        </h2>
+      </div>
       {loadError ? (
         <p role="alert" className="field-error">
           {loadError}
@@ -200,23 +146,57 @@ export function DetailsPanel({ values, loadError = null, readOnly = false, phase
 }
 
 /**
- * The page without behaviour: the checks as the main content, the details form in the inspector (studio) or below the checks (classic).
+ * The page without behaviour: the Publishing studio. In the studio the explorer links and the Publication inspector go to the shell's regions (the classic shell has neither).
  * @param {{
- *   bookId: string, items: import('./checks.js').CheckItem[], running?: boolean, onRerun?: () => void,
- *   epub: Omit<Parameters<typeof EpubCheckSection>[0], 'bookId'>, details: Parameters<typeof DetailsPanel>[0]
+ *   bookId: string, book?: any, layout?: Record<string, any> | null, items: import('./checks.js').CheckItem[], running?: boolean, checked?: boolean, lastRunAt?: number | string | null,
+ *   onRerun?: () => void, onExport?: (format: string | null) => void, epub: Omit<Parameters<typeof EpubCheckSection>[0], 'bookId'>, details: Parameters<typeof DetailsPanel>[0]
  * }} props
  */
-export function PreflightScreen({ bookId, items, running = false, checked = true, onRerun = () => {}, epub, details }) {
+export function PreflightScreen({ bookId, book = null, layout = null, items, running = false, checked = true, lastRunAt = null, onRerun = () => {}, onExport = () => {}, epub, details }) {
   const inStudio = useInStudio();
+  const run = { checked, running };
+  const interiorTo = interiorLink(bookId);
+  const values = details.values ?? null;
   return (
-    <main id="main" tabIndex={-1} className={inStudio ? 'page preflight-page is-studio' : 'page preflight-page'} data-book={bookId}>
-      <h1>Preflight</h1>
-      <p className="secondary preflight-intro">Run the checks before you publish. Nothing here changes your manuscript; the Book details panel changes only the lines of book.md it names.</p>
-      <ChecksSection bookId={bookId} items={items} running={running} checked={checked} onRerun={onRerun} />
-      <EpubCheckSection bookId={bookId} {...epub} />
-      <ShellInspector label="Book details">
-        <DetailsPanel {...details} />
-      </ShellInspector>
+    <main id="main" tabIndex={-1} className={inStudio ? 'page preflight-page studio-page is-studio' : 'page preflight-page studio-page'} data-book={bookId}>
+      <StudioHeader book={book} onExport={onExport} />
+      <EditionBar edition={values ? values.edition : null} />
+      <div className="studio-columns">
+        <div className="studio-col">
+          <ConfigurationCard rows={configurationRows(layout)} interiorTo={interiorTo} />
+          <DetailsPanel {...details} />
+          <IncludedContentCard content={includedContent({ layout, book })} />
+        </div>
+        <div className="studio-col">
+          <PreviewCard bookId={bookId} interiorTo={interiorTo} />
+        </div>
+      </div>
+      <div className="studio-columns">
+        <CoverCard book={book} />
+        <PreflightExportCard items={items} running={running} checked={checked} onRerun={onRerun} onExport={onExport}>
+          <EpubCheckSection bookId={bookId} {...epub} />
+        </PreflightExportCard>
+      </div>
+      {inStudio && (
+        <ShellExplorer label="Publish studio">
+          <StudioExplorerList links={explorerLinks({ interiorTo, checksPassed: checksPassed(items, run) })} />
+        </ShellExplorer>
+      )}
+      {inStudio && (
+        <ShellInspector label="Publication inspector">
+          <PublicationInspector
+            book={book}
+            edition={values ? values.edition : null}
+            isbn={values ? values.isbn : null}
+            checked={checked}
+            running={running}
+            lastRunAt={lastRunAt}
+            notes={validationNotes(items, run)}
+            completeness={metadataCompleteness(values)}
+            readiness={readinessList({ items, run, book, details: values, layout })}
+          />
+        </ShellInspector>
+      )}
     </main>
   );
 }
@@ -252,7 +232,7 @@ export function PreflightView({ bookId }) {
 
   // the export checks
   const [runKey, setRunKey] = useState(0);
-  const [ran, setRan] = useState(/** @type {{ key: string, results: Record<string, any>, done: boolean }} */ ({ key: '', results: {}, done: false }));
+  const [ran, setRan] = useState(/** @type {{ key: string, results: Record<string, any>, done: boolean, at?: number }} */ ({ key: '', results: {}, done: false }));
   const runId = `${bookId}#${runKey}`;
   useEffect(() => {
     // each check builds a whole export on the server, so they run only when the author asks (runKey 0 = not asked yet)
@@ -262,7 +242,7 @@ export function PreflightView({ bookId }) {
       signal,
       onResult: (r) => setRan((prev) => (prev.key === runId ? { ...prev, results: { ...prev.results, [r.format]: r } } : { key: runId, results: { [r.format]: r }, done: false })),
     }).then(() => {
-      if (!signal.aborted) setRan((prev) => (prev.key === runId ? { ...prev, done: true } : { key: runId, results: {}, done: true }));
+      if (!signal.aborted) setRan((prev) => (prev.key === runId ? { ...prev, done: true, at: Date.now() } : { key: runId, results: {}, done: true, at: Date.now() }));
     });
     return () => {
       signal.aborted = true;
@@ -271,6 +251,8 @@ export function PreflightView({ bookId }) {
   const exports = ran.key === runId ? ran.results : {};
   const running = runKey !== 0 && !(ran.key === runId && ran.done);
   const checked = runKey !== 0;
+  const lastRunAt = ran.key === runId && ran.done ? (ran.at ?? null) : null;
+  const [exportFormat, setExportFormat] = useState(/** @type {string | null | undefined} */ (undefined)); // undefined: the dialog is closed; null: open on its default format
 
   const dirty = saved !== null && form !== null && Object.keys(patchOf(saved, form)).length > 0;
 
@@ -362,18 +344,24 @@ export function PreflightView({ bookId }) {
     else saveBlob(r.blob, r.filename);
   }
 
+  const layout = prefs.data ? layoutOf(prefs.data) : null;
   const items = [
     ...exportItems(exports),
     ...bookItems({ book: book.data, details: saved }),
-    ...interiorItems(prefs.data ? layoutOf(prefs.data) : null),
+    ...interiorItems(layout),
   ];
   return (
+    <>
     <PreflightScreen
       bookId={bookId}
+      book={book.data ?? null}
+      layout={layout}
       items={items}
       running={running}
       checked={checked}
+      lastRunAt={lastRunAt}
       onRerun={() => setRunKey((k) => k + 1)}
+      onExport={setExportFormat}
       epub={{
         check,
         canRun: !readOnly,
@@ -386,5 +374,7 @@ export function PreflightView({ bookId }) {
       }}
       details={{ values: form, loadError: raw.error ? 'The book details could not be read. Reload the page to try again.' : !raw.loading && raw.data === null ? 'This book was not found in the library.' : null, readOnly, phase, message, dirty, onChange: change, onSave: save, onReload: reload }}
     />
+    {exportFormat !== undefined && book.data && <ExportDialog book={book.data} onClose={() => setExportFormat(undefined)} initialValidate={validateChoiceOf(prefs.data)} {...(exportFormat ? { initialFormat: exportFormat } : {})} />}
+    </>
   );
 }

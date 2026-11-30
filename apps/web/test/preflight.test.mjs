@@ -1,4 +1,4 @@
-// V3 Phase 4: the Preflight page. Pure helpers (ISBN check digit, language tag, reading the six details from book.md, the patch, the save request, the export checks and the check list)
+// V3 Publishing studio (the Preflight page of Publish mode). Pure helpers (ISBN check digit, language tag, reading the six details from book.md, the patch, the save request, the export checks and the check list)
 // and server-rendered markup (renderToStaticMarkup, no browser, no network) in the classic shell and in StudioShell (`inlineRegions`): the checks, the form, the read-only view, the audit.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -12,11 +12,15 @@ const webDir = fileURLToPath(new URL('..', import.meta.url));
 const BOOK_ID = 'book_01S5000000000000000000000A';
 let vite;
 const m = {};
+let S; // publish/studio/model.js
+let P; // publish/studio/Parts.jsx
 let D; // details.js on its own: it shares the names patchOf and normalised with interior/requests.js
 before(async () => {
   vite = await createServer({ root: webDir, logLevel: 'silent', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
   D = await vite.ssrLoadModule('/src/publish/details.js');
-  for (const p of ['/src/publish/PreflightView.jsx', '/src/publish/checks.js', '/src/interior/requests.js', '/src/platform/StudioShell.jsx', '/src/platform/WorkspaceContext.jsx', '/src/platform/workspace-state.js', '/src/prefs/PrefsContext.jsx', '/src/shortcuts/ShortcutsContext.jsx']) {
+  S = await vite.ssrLoadModule('/src/publish/studio/model.js');
+  P = await vite.ssrLoadModule('/src/publish/studio/Parts.jsx');
+  for (const p of ['/src/publish/PreflightView.jsx', '/src/publish/studio/Parts.jsx', '/src/publish/checks.js', '/src/interior/requests.js', '/src/platform/StudioShell.jsx', '/src/platform/WorkspaceContext.jsx', '/src/platform/workspace-state.js', '/src/prefs/PrefsContext.jsx', '/src/shortcuts/ShortcutsContext.jsx']) {
     Object.assign(m, await vite.ssrLoadModule(p));
   }
 });
@@ -193,6 +197,76 @@ describe('the check list', () => {
   });
 });
 
+// ------------------------------------------------------------------------------------------------------------------------------------------------ studio model
+
+const BOOK = { id: BOOK_ID, title: 'The Salt Orchard', cover_state: 'none', word_count: 52340, scene_count: 3, error_count: 0, warning_count: 0, acts: [{ chapters: [{ scenes: [] }, { scenes: [] }] }, { chapters: [{ scenes: [] }] }] };
+const RUN = { checked: true, running: false };
+const PASSING = () => [...m.exportItems({ markdown: { state: 'pass', bytes: 1 }, docx: { state: 'pass', bytes: 1 }, epub: { state: 'pass', bytes: 1 } })];
+
+describe('studio model', () => {
+  test('metadata completeness counts the filled fields of the details list', () => {
+    assert.equal(S.metadataCompleteness(null), null);
+    const full = S.metadataCompleteness(VALUES);
+    assert.deepEqual([full.filled, full.total, full.percent], [6, 6, 100]);
+    const half = S.metadataCompleteness({ ...EMPTY, pen_name: 'x', isbn: '  ', language: 'en', genre: 'a' });
+    assert.deepEqual([half.filled, half.total, half.percent], [3, 6, 50]);
+    assert.deepEqual(half.rows.filter((r) => r.filled).map((r) => r.key), ['pen_name', 'genre', 'language']);
+  });
+  test('check summary: not run, running, passed, passed with advisories, errors', () => {
+    assert.deepEqual(S.checkSummary([], { checked: false, running: false }), { state: 'not-run', errors: 0, advisories: 0, passed: 0, text: 'Not run yet' });
+    assert.equal(S.checkSummary(m.exportItems({}), { checked: true, running: true }).state, 'running');
+    assert.equal(S.checkSummary(PASSING(), RUN).text, 'Passed');
+    const adv = [...PASSING(), { id: 'a', group: 'book', level: 'advisory', text: 'x' }];
+    assert.equal(S.checkSummary(adv, RUN).text, 'Passed with 1 advisory');
+    const bad = [...adv, { id: 'b', group: 'book', level: 'blocking', text: 'y' }, { id: 'c', group: 'book', level: 'blocking', text: 'z' }];
+    const s = S.checkSummary(bad, RUN);
+    assert.deepEqual([s.state, s.errors, s.advisories, s.text], ['issues', 2, 1, '2 errors, 1 advisory']);
+    assert.equal(S.checksPassed(PASSING(), RUN), true);
+    assert.equal(S.checksPassed(bad, RUN), false);
+    assert.equal(S.checksPassed(PASSING(), { checked: false, running: false }), false);
+  });
+  test('validation notes: errors then advisories, none before a finished run', () => {
+    const items = [{ id: 'a', level: 'advisory' }, { id: 'p', level: 'pass' }, { id: 'e', level: 'blocking' }];
+    assert.deepEqual(S.validationNotes(items, RUN).map((i) => i.id), ['e', 'a']);
+    assert.deepEqual(S.validationNotes(items, { checked: false, running: false }), []);
+    assert.deepEqual(S.validationNotes(items, { checked: true, running: true }), []);
+  });
+  test('included content lists only what is set; chapters come from the book', () => {
+    const none = S.includedContent({ layout: m.layoutOf(null), book: null });
+    assert.deepEqual(none, { front: [], chapters: null, back: [] });
+    const layout = m.layoutOf({ effective: { interior: { frontMatter: { copyright: 'All rights reserved.', dedication: ' ' }, backMatter: { aboutAuthor: 'Bio.' } } } });
+    assert.deepEqual(S.includedContent({ layout, book: BOOK }), { front: ['Copyright page'], chapters: 3, back: ['About the author'] });
+  });
+  test('configuration rows read the interior settings, none without them', () => {
+    assert.deepEqual(S.configurationRows(null), []);
+    const rows = S.configurationRows(m.layoutOf(null));
+    assert.deepEqual(rows.map((r) => r.label), ['Trim size', 'Font', 'Size', 'Line height', 'Chapter start', 'Scene break']);
+    assert.equal(rows[0].value, '6 x 9 inches');
+    assert.equal(rows[2].value, '11 pt');
+  });
+  test('readiness is derived from real state and leaves out rows without data', () => {
+    const base = { items: PASSING(), run: RUN, book: { ...BOOK, cover_state: 'image' }, details: VALUES, layout: m.layoutOf(null) };
+    assert.deepEqual(S.readinessList(base).map((r) => [r.id, r.ok]), [['checks', true], ['cover', true], ['metadata', true], ['interior', true]]);
+    const weak = S.readinessList({ ...base, run: { checked: false, running: false }, book: BOOK, details: { ...VALUES, pen_name: '' }, layout: { ...m.layoutOf(null), fontSize: 2 } });
+    assert.deepEqual(weak.map((r) => [r.id, r.ok]), [['checks', null], ['cover', false], ['metadata', false], ['interior', false]]);
+    assert.deepEqual(S.readinessList({ items: [], run: { checked: false, running: false }, book: null, details: null, layout: null }).map((r) => r.id), ['checks']);
+  });
+  test('explorer links: a check mark on Preflight only when the last run passed', () => {
+    const links = S.explorerLinks({ interiorTo: '/i', checksPassed: true });
+    assert.deepEqual(links.map((l) => l.label), ['Edition', 'Book details', 'Typography & layout', 'Preview', 'Cover', 'Preflight']);
+    assert.deepEqual(links.filter((l) => l.done).map((l) => l.key), ['preflight']);
+    assert.equal(S.explorerLinks({ interiorTo: '/i', checksPassed: false }).some((l) => l.done), false);
+  });
+  test('one export button per format the Export dialog offers', () => {
+    assert.deepEqual(S.EXPORT_BUTTONS.map((b) => b.key), ['markdown', 'docx', 'epub', 'pdf']);
+  });
+  test('time text', () => {
+    assert.equal(S.timeText(null), '');
+    assert.equal(S.timeText('nope'), '');
+    assert.match(S.timeText(Date.now()), /^\d\d:\d\d$/);
+  });
+});
+
 // ------------------------------------------------------------------------------------------------------------------------------------------------ markup
 
 const items = () => [
@@ -202,7 +276,18 @@ const items = () => [
 ];
 const epub = (over = {}) => ({ check: null, canRun: true, ...over });
 const details = (over = {}) => ({ values: VALUES, readOnly: false, phase: 'idle', message: null, dirty: false, ...over });
-const screen = (over = {}) => h(m.PreflightScreen, { bookId: BOOK_ID, items: items(), epub: epub(), details: details(), ...over });
+const screen = (over = {}) => h(m.PreflightScreen, { bookId: BOOK_ID, book: BOOK, layout: m.layoutOf(null), items: items(), checked: true, epub: epub(), details: details(), ...over });
+
+/** Every element in a React element tree that has `type` 'button' (components that use no hooks can be called directly). */
+const buttonsOf = (el, out = []) => {
+  if (Array.isArray(el)) el.forEach((x) => buttonsOf(x, out));
+  else if (el && typeof el === 'object' && el.props) {
+    if (el.type === 'button') out.push(el);
+    buttonsOf(el.props.children, out);
+  }
+  return out;
+};
+const textOf = (el) => (Array.isArray(el) ? el.map(textOf).join('') : typeof el === 'string' ? el : el?.props ? textOf(el.props.children) : '');
 
 const PREFS = (() => {
   const ALL = ['ai', 'continuity', 'receipts', 'suggestions', 'timeline', 'board', 'threads', 'insights', 'tasks', 'research', 'planner', 'integrations', 'workspace'];
@@ -222,36 +307,74 @@ const studio = (page) => {
     h(m.PrefsProvider, { initial: PREFS }, h(m.ShortcutsProvider, null, h(m.WorkspaceContext.Provider, { value: ctx }, h(m.StudioShell, { books: [{ id: BOOK_ID, title: 'The Salt Orchard' }], bookId: BOOK_ID, tab: 'publish', location: { pathname: `/books/${BOOK_ID}/preflight`, search: '', hash: '' }, inlineRegions: true }, page)))),
   );
 };
+const textFrom = (n) => (n.children ?? []).map((c) => (c.text !== undefined ? c.text : textFrom(c))).join(' ').replace(/\s+/g, ' ').trim();
 
-describe('Preflight in the classic shell', () => {
-  test('one main with the h1 Preflight; the Checks list shows icon and word for every state', () => {
+describe('the Publishing studio page', () => {
+  test('one main; the h1 names the book; the subline; the Export… button', () => {
     const markup = html(screen());
     const all = nodes(markup);
     assert.equal(all.filter((n) => n.tag === 'main').length, 1);
     assert.equal(all.find((n) => n.tag === 'main').attrs.id, 'main');
-    assert.equal(all.filter((n) => n.tag === 'h1').length, 1);
-    assert.ok(markup.includes('<h1>Preflight</h1>'));
-    assert.ok(markup.includes('>Checks</h2>'));
-    const rows = all.filter((n) => n.tag === 'li' && hasClass(n, 'preflight-item'));
+    const h1 = all.filter((n) => n.tag === 'h1');
+    assert.equal(h1.length, 1);
+    assert.equal(textFrom(h1[0]), 'Publishing studio — The Salt Orchard');
+    assert.ok(plain(markup).includes('Prepare, validate and export your book.'));
+    assert.ok(markup.includes('>Export…</button>'));
+    assert.equal(textFrom(nodes(html(screen({ book: null }))).find((n) => n.tag === 'h1')), 'Publishing studio');
+  });
+  test('the edition bar shows the edition value or says none is set', () => {
+    assert.match(plain(html(screen())), /Edition: First edition/);
+    assert.match(plain(html(screen({ details: details({ values: { ...VALUES, edition: '' } }) }))), /Edition: No edition set/);
+  });
+  test('the cards, in order, each an h2', () => {
+    const markup = html(screen());
+    const h2 = nodes(markup).filter((n) => n.tag === 'h2').map(textFrom);
+    assert.deepEqual(h2, ['Edition configuration', 'Book details', 'Included content', 'Live preview', 'Cover', 'Preflight & export']);
+  });
+  test('configuration is a read-out with a link to Typography & layout; included content lists what is set', () => {
+    const markup = html(screen({ layout: m.layoutOf({ effective: { interior: { frontMatter: { dedication: 'For M.' } } } }) }));
+    const text = plain(markup);
+    for (const s of ['Trim size 6 x 9 inches', 'Font Literata (serif)', 'Size 11 pt', 'Line height 1.35', 'Chapter start On a right-hand page', 'Scene break Asterisks']) assert.ok(text.includes(s), s);
+    assert.ok(markup.includes(`href="/books/${BOOK_ID}/interior"`));
+    assert.ok(text.includes('Change in Typography & layout →'));
+    assert.ok(text.includes('Front matter Dedication'));
+    assert.ok(text.includes('Chapters 3 chapters'));
+    assert.ok(!text.includes('Back matter'), 'nothing is set for the back matter');
+  });
+  test('the live preview is the interior frame made on request; before that an empty frame and a link to the full preview', () => {
+    const markup = html(screen());
+    assert.ok(markup.includes('>Show preview</button>'));
+    assert.ok(markup.includes('>Open full preview</a>'));
+    assert.ok(!markup.includes('<iframe'));
+    const withFrame = html(h(P.PreviewCard, { bookId: BOOK_ID, interiorTo: '/x', initialSnapshotId: 'snap_1' }));
+    assert.match(withFrame, /<iframe[^>]*title="Book interior preview"[^>]*src="\/api\/books\/book_01S5000000000000000000000A\/interior\/snapshots\/snap_1\/preview\.html"[^>]*sandbox="allow-scripts allow-same-origin"/);
+    assert.ok(withFrame.includes('>Refresh preview</button>'));
+  });
+  test('the cover card says whether there is a cover image; none without a book', () => {
+    assert.ok(plain(html(screen())).includes('No cover image yet.'));
+    assert.ok(plain(html(screen({ book: { ...BOOK, cover_state: 'image', cover_url: '/c.png' } }))).includes('A cover image is set.'));
+    assert.ok(!html(screen({ book: null })).includes('studio-cover'));
+  });
+  test('before a run: Not run yet, no rows, the run button; after: the summary and a row per check with icon and word', () => {
+    const before = html(screen({ checked: false, items: m.exportItems({}) }));
+    assert.ok(plain(before).includes('Not run yet'));
+    assert.ok(before.includes('>Run the export checks</button>'));
+    assert.ok(!before.includes('preflight-item'));
+    const after = html(screen());
+    const rows = nodes(after).filter((n) => n.tag === 'li' && hasClass(n, 'preflight-item'));
     assert.ok(rows.length >= 8);
     for (const level of ['pass', 'advisory', 'blocking']) assert.ok(rows.some((r) => r.attrs['data-level'] === level), level);
-    const blockingRow = markup.slice(markup.indexOf('data-level="blocking"'));
-    assert.match(blockingRow, /aria-hidden="true" class="preflight-icon">✕<\/span><span class="preflight-word">Blocking<\/span>/);
-    assert.ok(markup.includes('class="preflight-word">Passed<'));
-    assert.ok(markup.includes('class="preflight-word">Advisory<'));
-    assert.ok(markup.includes('class="preflight-word">Checking<') === false, 'nothing is pending in this render');
-    assert.match(plain(markup), /1 blocking, \d+ advisory, \d+ passed\./);
+    assert.match(after.slice(after.indexOf('data-level="blocking"')), /aria-hidden="true" class="preflight-icon">✕<\/span><span class="preflight-word">Blocking<\/span>/);
+    assert.match(plain(after), /1 error, \d+ advisor(y|ies)/);
+    assert.ok(after.includes('>Run the export checks again</button>'));
   });
-  test('checks still running say Checking and the rerun button is disabled', () => {
+  test('checks still running say Checking and the run button is disabled', () => {
     const markup = html(screen({ items: m.exportItems({}), running: true }));
     assert.equal((markup.match(/class="preflight-word">Checking</g) ?? []).length, 3);
-    assert.ok(plain(markup).includes('Checking… 3 checks are still running.'));
     assert.match(markup, /<button[^>]*disabled=""[^>]*>Checking…<\/button>/);
   });
-  test('links to the Book interior page and its report; the EPUBCheck panel starts only from its button', () => {
+  test('the EPUBCheck panel starts only from its button', () => {
     const markup = html(screen());
-    assert.ok(markup.includes(`href="/books/${BOOK_ID}/interior"`));
-    assert.ok(plain(markup).includes('Report, after you choose Refresh preview'));
     assert.ok(markup.includes('>Check the EPUB with EPUBCheck</button>'));
     assert.ok(!markup.includes('validation-panel'), 'no check is running or shown before the button is pressed');
     const running = html(screen({ epub: epub({ check: { phase: 'running', id: 'val_1', job: null, cancelling: false } }) }));
@@ -267,11 +390,33 @@ describe('Preflight in the classic shell', () => {
     assert.match(markup, /<button[^>]*disabled=""[^>]*>Check the EPUB with EPUBCheck<\/button>/);
     assert.ok(plain(markup).includes('can read this book but not start a check'));
   });
-  test('the Book details form sits after the checks, in place, with all six labelled fields and their help', () => {
+  test('Export… and one button per format ask for the dialog (null for the default, the format key for a preset)', () => {
+    const asked = [];
+    const onExport = (f) => asked.push(f);
+    const header = buttonsOf(m.StudioHeader({ book: BOOK, onExport }));
+    assert.equal(textOf(header[0]), 'Export…');
+    header[0].props.onClick();
+    const card = buttonsOf(m.PreflightExportCard({ items: PASSING(), running: false, checked: true, onRerun: () => {}, onExport, children: null }));
+    const exportButtons = card.filter((b) => /^Export /.test(textOf(b)));
+    assert.deepEqual(exportButtons.map(textOf), ['Export Markdown…', 'Export Word…', 'Export EPUB…', 'Export PDF…']);
+    for (const b of exportButtons) b.props.onClick();
+    assert.deepEqual(asked, [null, 'markdown', 'docx', 'epub', 'pdf']);
+    let reran = 0;
+    buttonsOf(m.PreflightExportCard({ items: [], running: false, checked: false, onRerun: () => reran++, onExport, children: null })).find((b) => textOf(b) === 'Run the export checks').props.onClick();
+    assert.equal(reran, 1);
+  });
+  test('the view wires the dialog: Export… opens ExportDialog preset to the chosen format', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const src = await readFile(new URL('../src/publish/PreflightView.jsx', import.meta.url), 'utf8');
+    assert.match(src, /onExport=\{setExportFormat\}/);
+    assert.match(src, /<ExportDialog book=\{book\.data\}.*initialFormat: exportFormat/);
+  });
+});
+
+describe('the Book details card', () => {
+  test('the form is the same: six labelled fields with their help, Save off until something changes', () => {
     const markup = html(screen());
     const all = nodes(markup);
-    assert.ok(!markup.includes('studio-inspector-page'));
-    assert.ok(markup.indexOf('Book details &amp; edition') > markup.indexOf('>Checks</h2>'));
     const form = all.find((n) => n.tag === 'form' && n.attrs['aria-label'] === 'Book details and edition');
     assert.ok(form);
     const inputs = [...walk(form)].filter((n) => n.tag === 'input');
@@ -281,14 +426,24 @@ describe('Preflight in the classic shell', () => {
     for (const n of inputs) assert.ok(markup.includes(`id="${n.attrs.id}-help"`) && n.attrs['aria-describedby'].includes(`${n.attrs.id}-help`), n.attrs.id);
     assert.match(markup, /<button type="submit"[^>]*disabled=""[^>]*>Save book details<\/button>/, 'nothing to save yet');
     assert.match(markup, /<p role="status" class="secondary preflight-status"><\/p>/, 'the polite status region is always there');
+    assert.ok(markup.includes('id="studio-details"'), 'the explorer link scrolls here');
+  });
+  test('submitting the form calls the page\'s save, which makes the existing PUT /metadata request', () => {
+    let saved = 0;
+    const el = m.DetailsPanel(details({ dirty: true, onSave: () => saved++ }));
+    const find = (x) => (Array.isArray(x) ? x.map(find).find(Boolean) : x && x.props ? (x.type === 'form' ? x : find(x.props.children)) : null);
+    const form = find(el);
+    let prevented = false;
+    form.props.onSubmit({ preventDefault: () => (prevented = true) });
+    assert.equal(saved, 1);
+    assert.ok(prevented);
   });
   test('typed values that break a rule show an inline message tied to the field, and Save is off', () => {
     const markup = html(screen({ details: details({ values: { ...VALUES, isbn: '978-0-306-40615-8', language: 'English' }, dirty: true }) }));
     assert.match(markup, /id="preflight-isbn"[^>]*aria-invalid="true"[^>]*aria-describedby="preflight-isbn-help preflight-isbn-error"/);
     assert.ok(markup.includes('id="preflight-isbn-error"') && markup.includes('id="preflight-language-error"'));
     assert.match(markup, /<button type="submit"[^>]*disabled=""[^>]*>Save book details<\/button>/);
-    const ok = html(screen({ details: details({ dirty: true }) }));
-    assert.match(ok, /<button type="submit" class="btn btn-primary">Save book details<\/button>/);
+    assert.match(html(screen({ details: details({ dirty: true }) })), /<button type="submit" class="btn btn-primary">Save book details<\/button>/);
   });
   test('saved, saving, error and conflict states', () => {
     assert.ok(html(screen({ details: details({ phase: 'saved' }) })).includes('<p role="status" class="secondary preflight-status">Saved</p>'));
@@ -311,44 +466,81 @@ describe('Preflight in the classic shell', () => {
     assert.ok(!all.some((n) => n.tag === 'input' || n.tag === 'textarea' || n.tag === 'select'));
     assert.ok(!markup.includes('Save book details'));
     assert.ok(plain(markup).includes('You can read these details but not change them.'));
-    const dl = all.find((n) => n.tag === 'dl');
-    assert.ok(dl);
-    const text = plain(markup.slice(markup.indexOf('<dl'), markup.indexOf('</dl>')));
+    const text = plain(markup.slice(markup.indexOf('<dl class="preflight-readonly"'), markup.indexOf('</dl>', markup.indexOf('<dl class="preflight-readonly"'))));
     assert.match(text, /Subtitle Not set/);
     assert.match(text, /ISBN 978-0-306-40615-7/);
     assert.match(text, /Genre literary, coastal gothic/);
   });
-  test('the classic page passes the accessibility audit, in every state', () => {
-    for (const el of [screen(), screen({ details: details({ readOnly: true }) }), screen({ details: details({ values: { ...VALUES, isbn: 'x' }, dirty: true, phase: 'error', message: 'No.' }) }), screen({ items: m.exportItems({}), running: true }), screen({ epub: epub({ check: { phase: 'done', id: 'v', job: { result: { outcome: 'failed', messages: [{ severity: 'error', code: 'RSC-005', message: 'x' }] } }, cancelling: false } }) })]) {
+});
+
+describe('the classic shell', () => {
+  test('no explorer and no inspector aside; the page passes the accessibility audit in every state', () => {
+    const markup = html(screen());
+    assert.ok(!markup.includes('studio-inspector-page') && !markup.includes('studio-explorer-page') && !markup.includes('is-studio'));
+    for (const el of [screen(), screen({ book: null, layout: null, details: details({ values: null }) }), screen({ details: details({ readOnly: true }) }), screen({ details: details({ values: { ...VALUES, isbn: 'x' }, dirty: true, phase: 'error', message: 'No.' }) }), screen({ checked: false, items: m.exportItems({}) }), screen({ items: m.exportItems({}), running: true }), screen({ epub: epub({ check: { phase: 'done', id: 'v', job: { result: { outcome: 'failed', messages: [{ severity: 'error', code: 'RSC-005', message: 'x' }] } }, cancelling: false } }) })]) {
       assert.deepEqual(audit(html(el), { landmarks: ['main'] }), []);
     }
   });
 });
 
-describe('Preflight in the studio', () => {
-  test('the checks stay the main content; the form is the inspector aside "Book details"; one main; audit is clean', () => {
-    const markup = studio(screen());
+describe('the studio shell', () => {
+  const asideOf = (markup, label) => nodes(markup).find((n) => n.tag === 'aside' && n.attrs['aria-label'] === label);
+  const A11Y = { landmarks: ['banner', 'navigation', 'main', 'complementary'], page: true };
+  test('explorer "Publish studio" with the mapped links; a check mark on Preflight only after a passing run', () => {
+    const markup = studio(screen({ items: PASSING() }));
+    const section = nodes(markup).find((n) => n.tag === 'section' && n.attrs['aria-label'] === 'Publish studio');
+    assert.ok(section);
+    assert.ok(hasClass(section, 'studio-explorer-page'));
+    const text = textFrom(section);
+    for (const label of ['Edition', 'Book details', 'Typography & layout', 'Preview', 'Cover', 'Preflight']) assert.ok(text.includes(label), label);
+    assert.ok(!/Export history|Templates/.test(text));
+    assert.equal([...walk(section)].filter((n) => hasClass(n, 'studio-nav-done')).length, 1);
+    assert.ok(markup.includes(`href="/books/${BOOK_ID}/interior"`));
+    const fresh = nodes(studio(screen({ checked: false, items: m.exportItems({}) }))).find((n) => n.tag === 'section' && n.attrs['aria-label'] === 'Publish studio');
+    assert.equal([...walk(fresh)].filter((n) => hasClass(n, 'studio-nav-done')).length, 0);
+  });
+  test('the Publication inspector: mini header, status, metadata completeness, readiness; one main; audit is clean', () => {
+    const markup = studio(screen({ items: PASSING(), lastRunAt: Date.now(), book: { ...BOOK, cover_state: 'image', cover_url: '/c.png' } }));
     const all = nodes(markup);
     assert.equal(all.filter((n) => n.tag === 'main').length, 1);
-    const main = all.find((n) => n.tag === 'main');
-    assert.ok(hasClass(main, 'is-studio'));
-    assert.ok([...walk(main)].some((n) => n.tag === 'h2' && n.attrs.id === 'preflight-checks-h'));
-    const aside = all.filter((n) => n.tag === 'aside' && n.attrs['aria-label'] === 'Book details');
-    assert.equal(aside.length, 1);
-    assert.ok(hasClass(aside[0], 'studio-inspector-page'));
-    const inside = [...walk(aside[0])];
-    assert.ok(inside.some((n) => n.tag === 'form' && n.attrs['aria-label'] === 'Book details and edition'));
-    assert.equal(inside.filter((n) => n.tag === 'input').length, 6);
-    assert.equal(all.filter((n) => n.tag === 'form' && n.attrs['aria-label'] === 'Book details and edition').length, 1);
-    assert.deepEqual(audit(markup, { landmarks: ['banner', 'navigation', 'main', 'complementary'], page: true }), []);
+    assert.ok(hasClass(all.find((n) => n.tag === 'main'), 'is-studio'));
+    const aside = asideOf(markup, 'Publication inspector');
+    assert.ok(aside);
+    assert.ok(hasClass(aside, 'studio-inspector-page'));
+    const text = textFrom(aside);
+    assert.ok(text.includes('The Salt Orchard') && text.includes('First edition') && text.includes('ISBN 978-0-306-40615-7') && text.includes('52,340 words'));
+    assert.match(text, /Status Checks run this session Last result at \d\d:\d\d/);
+    assert.match(text, /Metadata completeness 100%/);
+    assert.match(text, /Export readiness/);
+    assert.ok(text.includes('Export checks passed') && text.includes('Cover image present') && text.includes('Title and author set') && text.includes('Interior settings valid'));
+    assert.ok(!text.includes('Validation notes'), 'nothing to note after a clean run');
+    assert.equal(all.filter((n) => n.tag === 'form' && n.attrs['aria-label'] === 'Book details and edition').length, 1, 'the form is in the page only');
+    assert.deepEqual(audit(markup, A11Y), []);
   });
-  test('a viewer in the studio sees the read-only list in the inspector', () => {
+  test('sections without data are left out: before a run no validation notes, no last-result line; without details no completeness; without a book no mini header', () => {
+    const markup = studio(screen({ checked: false, items: m.exportItems({}), book: null, layout: null, details: details({ values: null }) }));
+    const text = textFrom(asideOf(markup, 'Publication inspector'));
+    assert.ok(text.includes('Checks not run this session'));
+    for (const s of ['Last result', 'Validation notes', 'Metadata completeness', 'words']) assert.ok(!text.includes(s), s);
+    assert.ok(text.includes('Export readiness') && text.includes('Export checks passed'));
+    assert.ok(!text.includes('Cover image present') && !text.includes('Interior settings valid'));
+    assert.deepEqual(audit(markup, A11Y), []);
+  });
+  test('validation notes list the errors and advisories of the last run', () => {
+    const text = textFrom(asideOf(studio(screen()), 'Publication inspector'));
+    assert.match(text, /Validation notes Blocking: Word export: The file did not match\./);
+    assert.ok(text.includes('Advisory:'));
+  });
+  test('metadata completeness shows ✓ for filled fields and ○ for empty ones', () => {
+    const text = textFrom(asideOf(studio(screen({ details: details({ values: { ...EMPTY, pen_name: 'x' } }) })), 'Publication inspector'));
+    assert.match(text, /Metadata completeness 17%/);
+    assert.match(text, /○ Not yet Subtitle .*✓ Done Pen name/);
+  });
+  test('a viewer in the studio sees the read-only list in the page; audit is clean', () => {
     const markup = studio(screen({ details: details({ readOnly: true }) }));
-    const all = nodes(markup);
-    const aside = all.find((n) => n.tag === 'aside' && n.attrs['aria-label'] === 'Book details');
-    assert.ok([...walk(aside)].some((n) => n.tag === 'dl'));
-    assert.ok(![...walk(aside)].some((n) => n.tag === 'input'));
-    assert.deepEqual(audit(markup, { landmarks: ['banner', 'navigation', 'main', 'complementary'], page: true }), []);
+    assert.ok(nodes(markup).some((n) => n.tag === 'dl' && hasClass(n, 'preflight-readonly')));
+    assert.ok(![...walk(nodes(markup).find((n) => n.tag === 'main'))].some((n) => n.tag === 'input'));
+    assert.deepEqual(audit(markup, A11Y), []);
   });
 });
 

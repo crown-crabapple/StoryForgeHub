@@ -63,7 +63,8 @@ function Hit({ hit, query, onPick }) {
   );
 }
 
-export function SearchBox() {
+/** @param {{ placeholder?: string, children?: import('react').ReactNode }} props children are drawn inside the field's wrapper (an icon, a shortcut hint). */
+export function SearchBox({ placeholder = 'Search', children = null }) {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -88,7 +89,7 @@ export function SearchBox() {
       <input
         type="search"
         aria-label="Search the library"
-        placeholder="Search"
+        placeholder={placeholder}
         maxLength={200}
         value={text}
         onChange={(e) => {
@@ -100,6 +101,7 @@ export function SearchBox() {
           if (e.key === 'Escape') setOpen(false);
         }}
       />
+      {children}
       {showPanel && (
         <div className="search-panel" role="region" aria-label="Search results">
           {loading && <p className="muted">Searching...</p>}

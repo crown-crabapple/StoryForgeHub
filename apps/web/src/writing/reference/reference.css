@@ -1,0 +1,316 @@
+/* The Write screen's scene header card and the Reference panel. Tokens only: no colour values here. */
+
+/* ---- the paper and the panel side by side. The wrapper is the size container: the panel is dropped when the centre is narrower than 760px (paper plus a 220px panel). */
+.sf-write-layout {
+  container-type: inline-size;
+  container-name: sf-write;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s4);
+  width: 100%;
+}
+.sf-write-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+@container sf-write (max-width: 759px) {
+  .sf-write-layout > .sf-ref {
+    display: none;
+  }
+}
+
+/* ---- the scene header card: cream, like the paper under it */
+.sf-scene-head {
+  --sf-paper-line: color-mix(in srgb, var(--paper-text) 16%, var(--paper-bg));
+  margin: 0 0 var(--s3);
+  padding: var(--s4) var(--s5);
+  background: var(--paper-bg);
+  border: 1px solid var(--sf-paper-line);
+  border-radius: var(--r-card);
+  color: var(--paper-text);
+}
+.sf-scene-linerow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.sf-scene-line {
+  margin: 0;
+  color: var(--paper-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-12);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sf-scene-linerow .btn {
+  background: transparent;
+  border-color: var(--paper-muted);
+  color: var(--paper-text);
+}
+.sf-scene-title {
+  margin: var(--s1) 0 var(--s3);
+  color: var(--paper-text);
+  font-family: var(--font-heading);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.sf-scene-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.sf-fchip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 var(--s3);
+  background: color-mix(in srgb, var(--paper-text) 7%, var(--paper-bg));
+  border: 1px solid var(--sf-paper-line);
+  border-radius: var(--r-pill);
+  color: var(--paper-text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-13);
+}
+.sf-fchip-key {
+  color: var(--paper-muted);
+}
+.sf-fchip-control {
+  cursor: pointer;
+}
+.sf-fchip-control:hover {
+  border-color: var(--paper-muted);
+}
+.sf-fchip-control:focus-within {
+  outline: 2px solid var(--paper-focus);
+  outline-offset: 1px;
+}
+.sf-fchip-control select {
+  max-width: 14em;
+  padding: 0 2px;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+.sf-fchip-control select option {
+  background: var(--paper-bg);
+  color: var(--paper-text);
+}
+.sf-fchip-caret {
+  color: var(--paper-muted);
+  pointer-events: none;
+}
+.sf-fchip-words {
+  margin-left: auto;
+  background: transparent;
+  border-color: transparent;
+  font-variant-numeric: tabular-nums;
+}
+.sf-scene-error {
+  margin: var(--s2) 0 0;
+  color: var(--paper-danger);
+  font-size: var(--fs-13);
+}
+
+/* ---- the totals line (the writing strip with the scene, chapter and manuscript counts) */
+.sf-totals {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the Reference panel */
+.sf-ref {
+  flex: 0 0 240px;
+  width: 240px;
+  position: sticky;
+  top: var(--s3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  max-height: calc(100vh - 2 * var(--s3));
+  overflow-y: auto;
+  padding: var(--s3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  color: var(--text-2);
+  font-size: var(--fs-13);
+}
+.sf-ref-collapsed {
+  flex-basis: auto;
+  width: auto;
+  padding: var(--s2);
+}
+.sf-ref-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+.sf-ref-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-15);
+}
+button.sf-ref-icon {
+  cursor: pointer;
+}
+button.sf-ref-icon:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+.sf-ref-hide {
+  margin-left: auto;
+  color: var(--muted);
+}
+.sf-ref .inspector-tabs {
+  min-width: 0;
+}
+.sf-ref-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3);
+}
+.sf-ref-portrait {
+  display: flex;
+  justify-content: center;
+}
+.sf-ref-name {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-heading);
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sf-ref-type {
+  margin: 0;
+}
+.sf-ref-summary {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.sf-ref-facts {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+}
+.sf-ref-facts div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: var(--s2);
+}
+.sf-ref-facts dt {
+  color: var(--muted);
+}
+.sf-ref-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sf-ref-open {
+  color: var(--accent);
+  font-weight: 600;
+}
+.sf-ref-empty {
+  margin: var(--s2) 0;
+}
+.sf-ref-notes {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sf-ref-note {
+  width: 100%;
+  padding: var(--s2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sf-ref-note:hover {
+  border-color: var(--active-border);
+  color: var(--text);
+}
+.sf-ref-note-line {
+  color: var(--muted);
+}
+.sf-ref-timer {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--divider);
+}
+.sf-ref-timer .ins-timer h3 {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-13);
+}
+.sf-ref-timer .ins-timer-actions {
+  flex-wrap: wrap;
+}
+
+/* ---- the AI actions menu of the toolbar: one menu button with the accent outline */
+.ai-actions-menu .row-menu-button.row-menu-labelled {
+  min-height: 32px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+.ai-actions-menu .row-menu-button.row-menu-labelled:hover,
+.ai-actions-menu .row-menu-button.row-menu-labelled[aria-expanded='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ai-actions-menu .row-menu-list {
+  right: auto;
+  left: 0;
+}
+
+/* ---- the toolbar on the paper's top edge and the status line on its bottom edge: bars joined to the sheet */
+.sf-write-main .editor-toolbar {
+  gap: var(--s1);
+  margin: 0;
+  padding: var(--s1) var(--s3);
+  background: var(--surface-2);
+  border-color: var(--divider);
+  border-bottom: 0;
+  border-radius: var(--r-card) var(--r-card) 0 0;
+}
+.sf-write-main .editor-tool {
+  min-width: 32px;
+  min-height: 32px;
+}
+.sf-write-main .editor-paper {
+  border-radius: 0;
+}
+.sf-write-main .writing-strip {
+  max-width: none;
+  margin: 0;
+  padding: var(--s2) var(--s4);
+  background: var(--surface-2);
+  border: 1px solid var(--divider);
+  border-top: 0;
+  border-radius: 0 0 var(--r-card) var(--r-card);
+}

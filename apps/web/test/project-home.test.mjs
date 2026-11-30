@@ -14,7 +14,7 @@ const m = {};
 
 before(async () => {
   vite = await createServer({ root: webDir, logLevel: 'silent', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
-  for (const p of ['/src/home/model.js', '/src/home/ProjectHome.jsx', '/src/platform/WorkspaceContext.jsx', '/src/platform/workspace-state.js', '/src/prefs/PrefsContext.jsx']) {
+  for (const p of ['/src/home/model.js', '/src/home/ProjectHome.jsx', '/src/home/HomeInspector.jsx','/src/platform/WorkspaceContext.jsx', '/src/platform/workspace-state.js', '/src/prefs/PrefsContext.jsx']) {
     Object.assign(m, await vite.ssrLoadModule(p));
   }
 });
@@ -34,7 +34,8 @@ const open = { tasks: [task('o1', '2026-03-01'), task('o2', '2026-05-01'), task(
 const continuity = { findings: [{ severity: 'error' }, { severity: 'warning' }, { severity: 'warning' }, { severity: 'info' }] };
 const suggestions = { suggestions: [{ id: 's1' }, { id: 's2' }] };
 const ledger = { promises: [{ id: 'p1', open: true }], questions: Array.from({ length: 7 }, (_, i) => ({ id: `q${i}`, title: `Question ${i}`, open: i !== 0 })) };
-const ALL = { insights, activity, doing, open, continuity, suggestions, ledger };
+const book = { id: B, title: 'The Salt Orchard', status: 'draft', genre: ['literary', 'coastal gothic'], series_title: 'Harbour Lights', series_number: 2, blurb: 'A tide that remembers.', cover_state: 'none', cover_url: null, word_count: 250, scene_count: 3, acts: [{ act: 1, chapters: [{ chapter: 1, scenes: [{ id: 's1', title: 'Low Tide', status: 'draft', word_count: 120 }] }] }] };
+const ALL = { book, insights, activity, doing, open, continuity, suggestions, ledger };
 const wrap = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { data: v }]));
 
 describe('home model', () => {
@@ -124,7 +125,66 @@ function render(data, { off = [], workspace } = {}) {
   return renderToStaticMarkup(h(m.PrefsProvider, { initial: prefs }, h(m.WorkspaceContext.Provider, { value: ctx }, h(m.ProjectHome, { bookId: B, data }))));
 }
 
+describe('home derivations', () => {
+  const cont = { error: 1, warning: 2, info: 1, total: 4 };
+  test('attention rows: zero and unread areas are omitted, total and sentence from the counts', () => {
+    const r = m.attentionRows(B, { continuity: cont, suggestions: 2, tasks: 0, questions: null });
+    assert.deepEqual(r.rows.map((x) => x.key), ['continuity', 'suggestions']);
+    assert.equal(r.total, 6);
+    assert.ok(r.summary.includes('4 continuity findings') && r.summary.includes('2 open suggestions') && !r.summary.includes('task'));
+    assert.equal(r.rows[1].href, `/books/${B}/queue`);
+    const none = m.attentionRows(B, { continuity: { error: 0, warning: 0, info: 0, total: 0 }, suggestions: 0, tasks: 0, questions: 0 });
+    assert.deepEqual(none.rows, []);
+    assert.equal(none.total, 0);
+    assert.equal(m.attentionRows(B, { continuity: null, suggestions: null, tasks: 1, questions: 1 }).summary, '2 items to look at: 1 open task, 1 open question.');
+  });
+  test('health: ticks when fine, warnings when not, only from what was read', () => {
+    const lines = m.healthLines({ manuscript: m.manuscriptModel(insights), continuity: cont, questions: 3 });
+    const by = Object.fromEntries(lines.map((l) => [l.key, l]));
+    assert.equal(by.target.ok, true);
+    assert.equal(by.target.text, '25% of the word target written');
+    assert.equal(by.draft.ok, false);
+    assert.equal(by.draft.text, '2 scenes still in draft');
+    assert.equal(by.continuity.ok, false);
+    assert.equal(by.continuity.text, '1 continuity error, 2 warnings');
+    assert.equal(by.questions.ok, false);
+    const fine = m.healthLines({ manuscript: m.manuscriptModel({ book: { words: 5, word_target: 10, scenes: 1 }, manuscript: { status: [{ status: 'final', scenes: 1, words: 5 }] } }), continuity: { error: 0, warning: 0, info: 0, total: 0 }, questions: 0 });
+    assert.ok(fine.length >= 4 && fine.every((l) => l.ok));
+    assert.deepEqual(m.healthLines({ manuscript: null, continuity: null, questions: null }), []);
+    assert.equal(m.healthLines({ manuscript: m.manuscriptModel({ book: { words: 1 } }), continuity: null, questions: null })[0].ok, false);
+  });
+  test('hero: series line only with data, blurb only when present; resume scene found by id', () => {
+    const h = m.heroModel(book);
+    assert.equal(h.series, 'Harbour Lights — Book 2');
+    assert.deepEqual(h.genre, ['literary', 'coastal gothic']);
+    assert.equal(h.blurb, 'A tide that remembers.');
+    assert.equal(h.coverImage, null);
+    const bare = m.heroModel({ title: 'x', series_title: null, blurb: '', genre: [] });
+    assert.equal(bare.series, null);
+    assert.equal(bare.blurb, null);
+    assert.equal(m.heroModel(null), null);
+    assert.deepEqual(m.resumeScene(`/books/${B}?scene=s1`, book), { title: 'Low Tide', words: 120, status: 'draft' });
+    assert.equal(m.resumeScene(`/books/${B}?scene=nope`, book), null);
+    assert.equal(m.resumeScene(`/books/${B}`, book), null);
+  });
+});
+
 describe('ProjectHome page', () => {
+  test('hero and inspector render real data', () => {
+    const markup = render(wrap(ALL));
+    assert.ok(markup.includes('Harbour Lights — Book 2') && markup.includes('A tide that remembers.') && markup.includes('coastal gothic'));
+    assert.ok(markup.includes('18 items to look at'));
+    assert.ok(markup.includes('1 continuity error, 2 warnings'));
+    assert.ok(markup.includes('2 scenes still in draft'));
+    assert.ok(markup.includes('Open the manuscript'));
+    const noBook = render({ ...wrap(ALL), book: { error: 'nope' } });
+    assert.ok(!noBook.includes('Harbour Lights') && noBook.includes('The Salt Orchard'));
+  });
+  test('resume card names the last scene when the remembered address has one', () => {
+    const ws = { ...m.emptyWorkspace(), books: { [B]: { mode: null, lastByMode: { write: `/books/${B}?scene=s1` }, tabs: [], active: null } } };
+    const markup = render(wrap(ALL), { workspace: ws });
+    assert.ok(markup.includes('Low Tide') && markup.includes('Resume writing'));
+  });
   test('one main, one h1 with the title, every tile a labelled section, clean audit', () => {
     const markup = render(wrap(ALL));
     const all = [...walk(parse(markup))];
@@ -132,16 +192,18 @@ describe('ProjectHome page', () => {
     assert.equal(all.filter((n) => n.tag === 'h1').length, 1);
     assert.ok(markup.includes('The Salt Orchard'));
     const sections = all.filter((n) => n.tag === 'section');
-    assert.equal(sections.length, 8);
+    assert.equal(sections.length, 10); // 6 cards + 4 inspector sections
     for (const s of sections) assert.ok(s.attrs['aria-labelledby'], 'section has a label');
-    for (const t of ['Resume', 'Manuscript progress', 'Today', 'Priorities', 'Needs attention', 'Open questions', 'Pinned', 'Goals']) assert.ok(markup.includes(`>${t}</h2>`), t);
+    for (const t of ['Resume Workspace', 'Manuscript Progress', 'Today', 'Priorities / Next actions', 'Open Questions', 'Goals', 'Project Inspector']) assert.ok(markup.includes(`>${t}</h2>`), t);
+    for (const t of ['Needs attention', 'Project health', 'Key links']) assert.ok(markup.includes(`>${t}</h3>`), t);
+    assert.ok(markup.includes('Attention summary'));
     assert.deepEqual(audit(markup, { landmarks: ['main'] }), []);
   });
   test('shows the data: priorities in order, attention counts, queue link, resume fallback', () => {
     const markup = render(wrap(ALL));
     assert.ok(markup.indexOf('Task d2') < markup.indexOf('Task d1') && markup.indexOf('Task d1') < markup.indexOf('Task o4'));
     assert.ok(!markup.includes('Task o1'));
-    assert.ok(markup.includes('1 errors, 2 warnings, 1 info'));
+    assert.ok(markup.includes('1 error, 2 warnings, 1 info'));
     assert.ok(markup.includes(`href="/books/${B}/queue"`));
     assert.ok(markup.includes(`href="/books/${B}"`));
     assert.ok(markup.includes('Question 1') && !markup.includes('Question 6'));
@@ -160,21 +222,21 @@ describe('ProjectHome page', () => {
   });
   test('empty data gives calm empty states', () => {
     const markup = render(wrap({ insights: { book: {}, manuscript: {}, progress: {} }, activity: { today: {}, days: [] }, doing: { tasks: [] }, open: { tasks: [] }, continuity: { findings: [] }, suggestions: { suggestions: [] }, ledger: { promises: [], questions: [] } }));
-    for (const t of ['No open tasks.', 'No open questions.', 'Nothing pinned yet.', 'No goals set.', 'No scenes yet.']) assert.ok(markup.includes(t), t);
+    for (const t of ['No open tasks.', 'No open questions.', 'Nothing pinned yet.', 'No goals set.', 'No scenes yet.', 'Nothing needs attention right now.']) assert.ok(markup.includes(t), t);
     assert.deepEqual(audit(markup, { landmarks: ['main'] }), []);
   });
   test('modules off hide their tiles', () => {
     const noTasks = render(wrap(ALL), { off: ['tasks'] });
-    assert.ok(!noTasks.includes('>Priorities</h2>') && noTasks.includes('>Goals</h2>'));
+    assert.ok(!noTasks.includes('>Priorities / Next actions</h2>') && noTasks.includes('>Goals</h2>'));
     const noInsights = render(wrap(ALL), { off: ['insights'] });
-    for (const t of ['Manuscript progress', 'Today', 'Goals']) assert.ok(!noInsights.includes(`>${t}</h2>`), t);
-    assert.ok(noInsights.includes('>Project Home</h1>'));
+    for (const t of ['Manuscript Progress', 'Today', 'Goals']) assert.ok(!noInsights.includes(`>${t}</h2>`), t);
+    assert.ok(noInsights.includes('>The Salt Orchard</h1>'));
     const noWs = render(wrap(ALL), { off: ['workspace'] });
-    assert.ok(!noWs.includes('>Open questions</h2>'));
+    assert.ok(!noWs.includes('>Open Questions</h2>'));
     const noCont = render(wrap(ALL), { off: ['continuity', 'suggestions'] });
-    assert.ok(!noCont.includes('>Needs attention</h2>'));
+    assert.ok(!noCont.includes('>Continuity</a>') && !noCont.includes('>Suggestions</a>'));
     const onlySug = render(wrap(ALL), { off: ['continuity'] });
-    assert.ok(onlySug.includes('Open suggestions') && !onlySug.includes('Continuity findings'));
-    assert.ok(noTasks.includes('>Resume</h2>') && noTasks.includes('>Pinned</h2>'));
+    assert.ok(onlySug.includes('>Suggestions</a>') && !onlySug.includes('>Continuity</a>'));
+    assert.ok(noTasks.includes('>Resume Workspace</h2>') && noTasks.includes('>Key links</h3>'));
   });
 });

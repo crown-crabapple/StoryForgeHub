@@ -130,7 +130,7 @@ describe('route labels and tracking', () => {
 describe('viewKeyForRoute', () => {
   const mode = (id) => ({ name: 'mode', bookId: BOOK, mode: id });
   test('every mode shows the first visible view of that mode', () => {
-    const expected = { home: 'overview', develop: 'notes', world: 'codex', write: 'manuscript', revise: 'queue', publish: 'preflight' };
+    const expected = { home: 'overview', develop: 'studio', world: 'codex', plan: 'structure', write: 'manuscript', revise: 'queue', publish: 'preflight' };
     for (const [id, key] of Object.entries(expected)) assert.equal(m.viewKeyForRoute(mode(id), allOn), key, id);
   });
   test('with modules off the next visible view is shown, or none', () => {
@@ -148,8 +148,9 @@ describe('viewKeyForRoute', () => {
     assert.equal(m.viewKeyForRoute({ name: 'library' }, allOn), null);
     for (const v of ['board', 'outline', 'threads']) assert.equal(m.viewKeyForRoute({ name: 'book', bookId: BOOK }, allOn, `?view=${v}`), v, v);
     assert.equal(m.viewKeyForRoute({ name: 'book', bookId: BOOK }, allOn, '?view=read'), 'manuscript');
-    // a mode route still shows a page: /plan is the canvas, never a query-string view
-    assert.equal(m.viewKeyForRoute(mode('plan'), (id) => id === 'threads'), null);
+    // a mode route still shows a page, never a query-string view: Plan opens Structure while any plan module is on
+    assert.equal(m.viewKeyForRoute(mode('plan'), (id) => id === 'threads'), 'structure');
+    assert.equal(m.viewKeyForRoute(mode('plan'), () => false), null);
     assert.equal(m.viewKeyForRoute(null, allOn), null);
   });
 });

@@ -13,22 +13,22 @@ const hex = (name, vars = root) => {
 
 const ACCENTS = ['#E0A64B', '#E8743B', '#6FA8DC', '#7FB685'];
 /** A preset's accent value where v3 had to move it off its key to keep 4.5:1 on its own tint over the lighter v3 --surface (the key stays the stored identity). */
-const ACCENT_VALUE = { '#E8743B': '#E97A43' };
+const ACCENT_VALUE = { '#E0A64B': '#E3A466', '#E8743B': '#E97A43' };
 const SURFACES = ['--bg', '--surface', '--surface-2'];
 
 test('tokens: the reference values are present', () => {
   const expected = {
-    '--bg': '#161718',
-    '--surface': '#1E1F20',
-    '--surface-2': '#28292A',
-    '--divider': '#2E2E2C',
-    '--border': '#3B3A38',
-    '--text': '#EEEAE2',
-    '--text-2': '#D9D4CA',
-    '--text-3': '#B5B0A7',
-    '--muted': '#A8A39A',
-    '--accent': '#E0A64B',
-    '--accent-ink': '#141414',
+    '--bg': '#120F0B',
+    '--surface': '#1A1510',
+    '--surface-2': '#241C15',
+    '--divider': '#2A2119',
+    '--border': '#3A2F25',
+    '--text': '#F0E7DA',
+    '--text-2': '#DDD0BF',
+    '--text-3': '#B9AA98',
+    '--muted': '#A8998A',
+    '--accent': '#E3A466',
+    '--accent-ink': '#1A1108',
   };
   for (const [k, v] of Object.entries(expected)) assert.equal(root[k]?.toUpperCase(), v, k);
   assert.match(root['--accent-soft'], /16%/, 'accent-soft is the accent at 16%');
@@ -49,7 +49,7 @@ test('tokens: the reference values are present', () => {
 test('tokens: all four reference accents exist as [data-accent] overrides', () => {
   assert.deepEqual(Object.keys(accents).sort(), [...ACCENTS].sort());
   for (const a of ACCENTS) assert.equal(accents[a]['--accent'].toUpperCase(), ACCENT_VALUE[a] ?? a);
-  assert.equal(root['--accent'].toUpperCase(), '#E0A64B', 'gold is the default');
+  assert.equal(root['--accent'].toUpperCase(), '#E3A466', 'gold is the default');
 });
 
 test('contrast: text tokens on every surface they are allowed on are at least 4.5:1', () => {

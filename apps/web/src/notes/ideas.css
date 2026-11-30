@@ -27,12 +27,16 @@
 }
 .ideas-list {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--s3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .ideas-card {
+  /* a sticky note: the tint is set inline from develop/model.js TINTS (a status token mixed into --surface) */
+  display: flex;
+  flex-direction: column;
   padding: var(--s4);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -43,7 +47,9 @@
 }
 .ideas-card-title {
   margin: 0 0 var(--s1);
-  font-size: var(--fs-h3);
+  font-size: var(--fs-15);
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 .ideas-card-meta,
 .ideas-card-tags {
@@ -56,8 +62,9 @@
   margin: 0 0 var(--s2);
 }
 .ideas-card-actions {
+  margin-top: auto;
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2);
-  margin-top: var(--s3);
+  padding-top: var(--s3);
 }

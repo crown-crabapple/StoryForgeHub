@@ -49,6 +49,10 @@ const src = (over = {}) => ({
 const html = (el) => renderToStaticMarkup(el);
 const nodes = (markup) => [...walk(parse(markup))];
 const text = (n) => (n.tag ? n.children.map(text).join(' ') : n.text).replace(/\s+/g, ' ').trim();
+const rows = (markup) => {
+  const ul = nodes(markup).find((n) => n.tag === 'ul' && n.attrs['aria-label'] === 'Items to review');
+  return ul ? [...walk(ul)].filter((n) => n.tag === 'li' && n.attrs['data-key']) : [];
+};
 
 describe('queue model', () => {
   const items = () => m.buildQueue(B, { continuity, suggestions, tasks: [open, doing] });
@@ -92,7 +96,7 @@ describe('queue model', () => {
     assert.deepEqual(m.buildQueue(B, {}), []);
   });
   test('filter state round-trips through the query string', () => {
-    assert.deepEqual(m.parseQueueSearch('?source=task&source=continuity&severity=error&severity=bogus'), { source: ['continuity', 'task'], severity: ['error'] });
+    assert.deepEqual(m.parseQueueSearch('?source=task&source=continuity&severity=error&severity=bogus'), { source: ['continuity', 'task'], severity: ['error'], item: null, tab: 'open' });
     assert.equal(m.queueSearch({ source: ['task'], severity: [] }), '?source=task');
     assert.equal(m.queueSearch({ source: m.SOURCES, severity: m.SEVERITIES }), '');
     assert.deepEqual(m.toggleValue([], m.SOURCES, 'task', false), ['continuity', 'suggestion']);
@@ -106,22 +110,22 @@ describe('Review queue page', () => {
     const all = nodes(markup);
     assert.equal(all.filter((n) => n.tag === 'main').length, 1);
     assert.equal(text(all.find((n) => n.tag === 'h1')), 'Review queue');
-    assert.equal(all.filter((n) => n.tag === 'li').length, 7);
+    assert.equal(rows(markup).length, 7);
     assert.match(markup, /7 items: 1 error, 1 warning/);
     assert.match(markup, /href="\/books\/salt-orchard\/style"/);
-    assert.match(markup, /href="\/books\/salt-orchard\/continuity\?finding=cf1-bbb"/);
+    assert.match(markup, /href="\/books\/salt-orchard\/queue\?item=continuity%3Acf1-bbb"/);
     assert.deepEqual(audit(markup, { landmarks: ['main'] }), []);
   });
   test('filter state in the URL narrows the list', () => {
     const markup = html(h(m.ReviewQueueView, { bookId: B, search: '?source=task', sources: src() }));
-    assert.equal(nodes(markup).filter((n) => n.tag === 'li').length, 2);
+    assert.equal(rows(markup).length, 2);
     assert.match(markup, /2 of 7 items/);
   });
   test('one source failing shows one line and the others still list; module off omits with no error', () => {
     const markup = html(h(m.ReviewQueueView, { bookId: B, sources: src({ continuity: { on: true, loading: false, error: 'boom', data: null }, task: { on: false, loading: false, error: null, data: null } }) }));
     assert.match(markup, /Continuity could not be loaded/);
     assert.ok(!markup.includes('Tasks could not be loaded'));
-    assert.equal(nodes(markup).filter((n) => n.tag === 'li').length, 2);
+    assert.equal(rows(markup).length, 2);
     assert.ok(!markup.includes('Revision tasks'));
   });
   test('empty says Nothing to review', () => {

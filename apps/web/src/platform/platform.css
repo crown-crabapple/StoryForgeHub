@@ -56,7 +56,7 @@
 }
 .modes ul {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   height: 100%;
   margin: 0;
   padding: 0;
@@ -66,28 +66,25 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s2);
-  height: 100%;
-  padding: 0 var(--s3);
-  color: var(--text-3);
-  font-size: var(--fs-14);
+  margin: 0 var(--s1);
+  padding: 8px 16px;
+  color: var(--text-2);
+  font-size: var(--fs-15);
   white-space: nowrap;
-  border-bottom: 3px solid transparent;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
 }
 .mode-link:hover {
   color: var(--text);
+  background: var(--surface-2);
   text-decoration: none;
 }
-.mode-home {
-  margin-right: var(--s2);
-  padding-right: var(--s4);
-  border-right: 1px solid var(--divider);
-}
-/* the current mode: bolder, a thick bar under it, not only a colour */
+/* the current mode: filled and outlined, with the text at full strength */
 .mode-link[aria-current='page'] {
   color: var(--text);
-  font-weight: 700;
-  border-bottom-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--active-bg, #5A3A1D);
+  border-color: var(--active-border, #A8682F);
 }
 .modebar-end {
   display: flex;
@@ -95,30 +92,9 @@
   flex: none;
   gap: var(--s2);
 }
-.modebar-commands {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 36px;
-  padding: 0 var(--s3);
-  color: var(--text-3);
-  font: inherit;
-  font-size: var(--fs-13);
-  background: var(--surface-sunken);
-  border: 1px solid var(--border);
-  border-radius: var(--r-control);
-  cursor: pointer;
-}
-.modebar-commands:hover {
-  color: var(--text);
-}
-.modebar-commands kbd {
-  padding: 0 var(--s1);
+.layout-label {
   color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-12);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  font-size: var(--fs-13);
 }
 .layout-switch {
   display: inline-flex;
@@ -127,9 +103,12 @@
   overflow: hidden;
 }
 .layout-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
   min-height: 34px;
   padding: 0 var(--s3);
-  color: var(--text-3);
+  color: var(--text-2);
   font: inherit;
   font-size: var(--fs-13);
   background: transparent;
@@ -144,14 +123,61 @@
   color: var(--text);
   background: var(--surface-2);
 }
-/* pressed: filled, bold and ticked, so it does not rely on colour */
+/* pressed: filled with the active colour and bold, so it does not rely on colour alone */
 .layout-switch button[aria-pressed='true'] {
-  color: var(--accent-ink);
+  color: var(--text);
   font-weight: 700;
-  background: var(--accent);
-  box-shadow: inset 0 -3px 0 var(--accent-ink);
+  background: var(--active-bg, #5A3A1D);
+  box-shadow: inset 0 0 0 1px var(--active-border, #A8682F);
 }
-.modebar .book-settings-link {
+
+/* ---------- top bar additions (the studio's top bar; TopBar.jsx) ---------- */
+
+.topbar .logo-word {
+  font-family: var(--font-heading);
+}
+.topbar .search {
+  flex: 0 1 460px;
+}
+.topbar .search input {
+  padding: 0 64px 0 36px;
+  border-radius: 999px;
+}
+.topbar .search-icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.topbar .search-hint {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  padding: 0 var(--s2);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-12);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.topbar .search-hint:hover {
+  color: var(--text);
+}
+.topbar .search-hint:focus-visible {
+  outline: var(--focus);
+  outline-offset: var(--focus-offset, 2px);
+}
+.topbar-book {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.topbar .book-settings-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -160,27 +186,27 @@
   color: var(--text-3);
   border-radius: var(--r-control);
 }
-.modebar .book-settings-link:hover {
+.topbar .book-settings-link:hover {
   color: var(--text);
   text-decoration: none;
 }
-.modebar .book-actions {
+.topbar .book-actions {
   display: flex;
   align-items: center;
   gap: var(--s1);
 }
-.modebar .book-actions-menu {
+.topbar .book-actions-menu {
   padding: 0;
 }
-.modebar .book-actions .btn,
-.modebar .book-actions-menu .row-menu-button {
+.topbar .book-actions .btn,
+.topbar .book-actions-menu .row-menu-button {
   min-height: 36px;
   padding: 0 10px;
   border-color: transparent;
   color: var(--text-3);
   font-size: var(--fs-13);
 }
-.modebar .book-actions .btn:hover {
+.topbar .book-actions .btn:hover {
   color: var(--text);
   border-color: var(--border);
 }
@@ -212,7 +238,7 @@
   justify-content: center;
   gap: 2px;
   width: 100%;
-  min-height: 48px;
+  min-height: 56px;
   padding: var(--s1);
   color: var(--text-3);
   font: inherit;
@@ -229,6 +255,10 @@
   color: var(--text);
   background: var(--surface-2);
   text-decoration: none;
+}
+.tool-accent,
+.tool-accent:hover {
+  color: var(--accent);
 }
 .tool[aria-current='page'] {
   color: var(--text);
@@ -514,9 +544,8 @@
 
 .modebar-toggle:focus-visible,
 .mode-link:focus-visible,
-.modebar-commands:focus-visible,
 .layout-switch button:focus-visible,
-.modebar .book-settings-link:focus-visible,
+.topbar .book-settings-link:focus-visible,
 .tool:focus-visible,
 .explorer-link:focus-visible,
 .doctab-link:focus-visible,
@@ -595,9 +624,6 @@
     overflow-x: auto;
     max-width: 55%;
   }
-  .modebar-commands kbd {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -653,7 +679,7 @@
 }
 .cmdk-group-title {
   padding: var(--s3, 12px) var(--s2, 8px) var(--s1, 4px);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -691,13 +717,13 @@
   cursor: default;
 }
 .cmdk-reason {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 .cmdk-kbd {
   padding: 2px 6px;
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--text-3);
   background: var(--surface-2);
   border: 1px solid var(--border);

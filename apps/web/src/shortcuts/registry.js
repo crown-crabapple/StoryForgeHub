@@ -72,6 +72,8 @@ export const WIDGET_KEYS = [
   { file: 'planner/ScenePlanSection.jsx', keys: 'Enter, Escape', what: 'save or revert the plan field you are editing in the scene rail' },
   { file: 'timeline/TimelinePage.jsx', keys: 'Enter, Space', what: 'select an event card' },
   { file: 'platform/RefPreview.jsx', keys: 'Escape', what: 'hide the preview card of a linked item (it also shows on keyboard focus)' },
+  { file: 'library/NewMenu.jsx', keys: 'Escape', what: 'close the New menu of the library' },
+  { file: 'platform/InspectorTabs.jsx', keys: 'Arrow keys, Home, End', what: 'move between the tabs of an inspector panel' },
   { file: 'platform/ResizeHandle.jsx', keys: 'Arrow Left, Arrow Right, Home, End', what: 'resize the explorer or the inspector of the studio (role=separator)' },
   { file: 'prefs/PanelSeparator.jsx', keys: 'Arrow Left, Arrow Right, Home, End', what: 'resize a side panel (role=separator)' },
   { file: 'prefs/ShortcutSettings.jsx', keys: 'any chord', what: 'capture a key chord to rebind a command' },

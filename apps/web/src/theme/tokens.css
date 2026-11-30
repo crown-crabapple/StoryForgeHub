@@ -2,25 +2,25 @@
    This file is the dark reference theme; prefs/themes.js holds the light and high-contrast values of the colour tokens. */
 :root {
   /* Surfaces */
-  --bg: #161718;
-  --surface: #1E1F20;
-  --surface-2: #28292A; /* hover */
-  --surface-sunken: #101112; /* inset wells: inputs, code, editor gutter */
-  --surface-overlay: #2C2E2F; /* dialogs, menus, popovers */
+  --bg: #120F0B;
+  --surface: #1A1510;
+  --surface-2: #241C15; /* hover */
+  --surface-sunken: #0E0B08; /* inset wells: inputs, code, editor gutter */
+  --surface-overlay: #2A2119; /* dialogs, menus, popovers */
   --scrim: rgb(0 0 0 / 0.6); /* backdrop behind a modal or drawer */
-  --divider: #2E2E2C;
-  --border: #3B3A38;
-  --border-strong: #8A857D; /* edge of an input, checkbox or outline button (3:1) */
+  --divider: #2A2119;
+  --border: #3A2F25;
+  --border-strong: #8A7A68; /* edge of an input, checkbox or outline button (3:1) */
   --bw: 1px;
   --bw-strong: 2px;
 
   /* Text. --muted is for labels on --bg, --surface and --surface-2 (not on --border fills). */
-  --text: #EEEAE2;
-  --text-2: #D9D4CA; /* reading text on chrome surfaces (manuscript prose uses --paper-text) */
-  --text-3: #B5B0A7; /* secondary */
-  --muted: #A8A39A; /* labels */
-  --selection-text: #EEEAE2;
-  --selection-bg: #5A4326;
+  --text: #F0E7DA;
+  --text-2: #DDD0BF; /* reading text on chrome surfaces (manuscript prose uses --paper-text) */
+  --text-3: #B9AA98; /* secondary */
+  --muted: #A8998A; /* labels */
+  --selection-text: #F0E7DA;
+  --selection-bg: #5A3A1D;
 
   /* Manuscript paper: the cream sheet behind prose, in every theme (never derived from a chrome token) */
   --paper-bg: #F3EBDD;
@@ -34,17 +34,19 @@
   --paper-ok: #17592F;
 
   /* Accent (gold by default; see the [data-accent] overrides below) */
-  --accent: #E0A64B;
-  --accent-hover: #EDB963;
+  --accent: #E3A466;
+  --accent-hover: #F3C48E;
+  --active-bg: #5A3A1D; /* the active or selected item: fill and edge */
+  --active-border: #A8682F;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-  --accent-ink: #141414; /* text on accent */
+  --accent-ink: #1A1108; /* text on accent */
 
   /* Status: lighter or darker than the accent, so they never differ by hue alone. Soft = the foreground at 14% for a tinted background. */
-  --danger: #F06B6F;
+  --danger: #E8665C;
   --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
-  --warning: #F0C27A;
+  --warning: #E8B050;
   --warning-soft: color-mix(in srgb, var(--warning) 14%, transparent);
-  --ok: #6FCF8E;
+  --ok: #7CC67F;
   --ok-soft: color-mix(in srgb, var(--ok) 14%, transparent);
   --info: #7FB2E5;
   --info-soft: color-mix(in srgb, var(--info) 14%, transparent);
@@ -121,7 +123,7 @@
 
 /* The four reference accents. Choosing one is a setting in M07; this only makes it possible. */
 [data-accent='#E0A64B'] {
-  --accent: #E0A64B;
+  --accent: #E3A466;
 }
 [data-accent='#E8743B'] {
   --accent: #E97A43; /* a touch lighter than #E8743B: it must reach 4.5:1 on its own tint over the lighter v3 --surface */

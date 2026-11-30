@@ -184,12 +184,12 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
   return (
     <div className={classes.join(' ')} style={{ '--studio-explorer': `${explorerWidth}px`, '--studio-inspector': `${inspectorWidth}px` }}>
       <SkipLink />
-      {show.topBar && <TopBar books={books} bookId={bookId} />}
-      {show.modeBar && <ModeBar bookId={bookId} current={current} activeMode={activeMode} explorerOpen={explorerOpen} onToggleExplorer={toggleExplorer} onOpenPalette={openPalette} />}
+      {show.topBar && <TopBar books={books} bookId={bookId} onOpenPalette={openPalette} />}
+      {show.modeBar && <ModeBar bookId={bookId} current={current} activeMode={activeMode} explorerOpen={explorerOpen} onToggleExplorer={toggleExplorer} />}
       <div className="studio-body">
-        {show.toolRail && <ToolRail bookId={bookId} activeKey={activeKey} onOpenPalette={openPalette} />}
+        {show.toolRail && <ToolRail bookId={known ? bookId : null} pathname={location.pathname} activeKey={activeKey} onOpenPalette={openPalette} />}
         {known && (
-          <Explorer bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} selection={selection} slotRef={setExplorerEl} hidden={!show.explorer} inSeries={current?.series != null} extraModes={extraModes} />
+          <Explorer book={current} bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} selection={selection} slotRef={setExplorerEl} hidden={!show.explorer} inSeries={current?.series != null} extraModes={extraModes} />
         )}
         {show.explorer && !narrow && (
           <ResizeHandle label="Resize the explorer" value={explorerWidth} min={PANEL_RANGES.explorer.min} max={PANEL_RANGES.explorer.max} step={PANEL_RANGES.explorer.step} side="left" onChange={resize('explorer')} />
