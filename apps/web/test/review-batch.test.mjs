@@ -107,8 +107,8 @@ describe('Review queue batch page', () => {
   test('each suggestion has a checkbox labelled with its title; buttons are disabled with nothing selected; badges show', () => {
     const markup = html(h(m.ReviewQueueView, { bookId: B, sources }));
     const all = nodes(markup);
-    const boxes = [...walk(list(markup))].filter((n) => n.tag === 'label').filter((l) => [...walk(l)].some((x) => x.tag === 'input' && x.attrs.type === 'checkbox'));
-    assert.deepEqual(boxes.map(text).sort(), ['Suggestion for Arrival', 'Suggestion for The Key', 'Suggestion for Wall']);
+    const boxes = [...walk(list(markup))].filter((n) => n.tag === 'input' && n.attrs.type === 'checkbox');
+    assert.deepEqual(boxes.map((b) => b.attrs['aria-label']).sort(), ['Select Suggestion for Arrival', 'Select Suggestion for The Key', 'Select Suggestion for Wall']);
     const buttons = all.filter((n) => n.tag === 'button');
     assert.deepEqual(buttons.map(text), ['Accept selected', 'Decline selected']);
     assert.ok(buttons.every((b) => 'disabled' in b.attrs), 'both disabled');

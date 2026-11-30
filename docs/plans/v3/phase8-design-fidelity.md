@@ -1,10 +1,22 @@
 # Phase 8: design fidelity
 
-Status: approved 2026-11-29. M1 built and CI green; waiting for owner review.
+Status: approved 2026-11-29. M1–M5 built on branch `v3-design`, each with a full CI run and a browser check on the demo library.
 
 ## Goal
 
-Make the v3 studio look and read like the approved design canvas (8 screens: Library, Project Home, Develop, World, Plan, Write, Revise, Publish). The v3 shell and all six modes already exist (Phases 1–7). This phase restyles and rearranges them. It does not change book content, routes or the API contract.
+Make the v3 studio look and read like the approved design canvas (8 screens: Library, Project Home, Develop, World, Plan, Write, Revise, Publish). The v3 shell and all six modes already exist (Phases 1–7). This phase restyles and rearranges them. It does not change book content or the API contract. Routes are additive only (see below).
+
+## Built
+
+| Milestone | Commit | Notes |
+| --- | --- | --- |
+| M1 look and shell | 87044a8 | Danger colour darkened to `#E8665C` so it differs from the accent by lightness. No chapter count in the book summary, so the project card shows Scenes and Draft % only. |
+| M2 Library and Project Home | 88958eb | The library now renders inside the studio shell (rail with Home, Search, Settings). My Library is one grid in the chosen sort, not grouped by series. |
+| M3 Write and Plan | 9e0417f | New route `/books/:id/structure` (Plan landing). POV and Status chips save through the existing one-field write; Location is display-only (the fields route does not write it). The AI actions menu is in the source editor's toolbar; the chapter editor's toolbar has no AI buttons. |
+| M4 World and Develop | 89eba24 | New route `/books/:id/studio` (Develop landing). Sticky-note tints are contrast-tested in the dark theme only. |
+| M5 Revise and Publish | (this commit) | Review queue lists Resolved items from decided suggestions, acknowledged findings and done tasks. Publishing studio keeps the `/preflight` URL; the classic shell no longer has the inline "Book details" inspector (the form is in the page). |
+
+New view keys `structure` and `studio` were added to `BUILTIN_VIEW_KEYS` in `@storyforge/format` (additive). Every legacy URL still works.
 
 Design reference: the "StoryForgeHub Studio UI" design canvas (claude.ai artifact). Its sample text (The Last Salvage, Emily Teague) is placeholder content; real books show their own data.
 

@@ -13,13 +13,19 @@ export function BookCover({ book, width = undefined, height = undefined }) {
     return <img className="cover cover-image" src={book.cover_url} alt={`Cover of ${title}`} loading="lazy" style={size} />;
   }
   const { background, color } = coverColors(book);
+  // below 56px wide the title cannot be read: the generated cover shows its colours only (the label still names it)
+  const tiny = width !== undefined && width < 56;
   return (
     <div className="cover cover-generated" role="img" aria-label={`Generated cover for ${title}`} style={{ backgroundColor: background, color, ...size }}>
-      <span className="cover-title" style={width !== undefined ? { fontSize: `${Math.max(9, Math.min(22, Math.round(width / 7)))}px` } : undefined}>
-        {title}
-      </span>
-      <span className="cover-rule" style={{ backgroundColor: color }} />
-      {book.pen_name_display && <span className="cover-pen">{book.pen_name_display}</span>}
+      {tiny ? null : (
+        <>
+          <span className="cover-title" style={width !== undefined ? { fontSize: `${Math.max(9, Math.min(22, Math.round(width / 7)))}px` } : undefined}>
+            {title}
+          </span>
+          <span className="cover-rule" style={{ backgroundColor: color }} />
+          {book.pen_name_display && <span className="cover-pen">{book.pen_name_display}</span>}
+        </>
+      )}
     </div>
   );
 }
