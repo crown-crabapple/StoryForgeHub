@@ -3,6 +3,7 @@
 // can render it with fixtures. WorkspaceView.jsx fetches and writes.
 import { useEffect, useId, useRef, useState } from 'react';
 import { AiActivityView, actorName, whenText } from '../insights/AiActivityPanel.jsx';
+import { ShellExplorer, useInStudio } from '../platform/regions.jsx';
 import { Link } from '../router.jsx';
 import { STEP_LABEL, STEP_LEVEL, levelAllows } from './pipeline.js';
 import { workspaceHref } from './model.js';
@@ -39,8 +40,9 @@ export function PipelineRail({ bookId, title, levelLabel, steps, active, progres
   const nav = useRef(/** @type {HTMLElement | null} */ (null));
   // on a phone the steps are a sideways row: keep the open one in view (only the row scrolls, never the page)
   useCurrentInView(nav, active);
-  return (
-    <aside className="ws-pipeline" aria-label="AI pipeline">
+  const inStudio = useInStudio();
+  const rail = (
+    <>
       <div className="ws-pipeline-head">
         <p className="ws-book-title">{title}</p>
         <p className="ws-book-meta">
@@ -77,6 +79,13 @@ export function PipelineRail({ bookId, title, levelLabel, steps, active, progres
           })}
         </ol>
       </nav>
+    </>
+  );
+  return inStudio ? (
+    <ShellExplorer label="AI pipeline">{rail}</ShellExplorer>
+  ) : (
+    <aside className="ws-pipeline" aria-label="AI pipeline">
+      {rail}
     </aside>
   );
 }

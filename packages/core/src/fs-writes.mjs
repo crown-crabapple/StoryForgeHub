@@ -1,8 +1,9 @@
 // FsRepository write methods. No filesystem access here: every change goes through
 // @storyforge/store (the single writer) or @storyforge/manuscript (which uses the store).
+import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { AI_LEVELS, GRAMMAR_DIALECTS, GRAMMAR_RULE_RE, INTERIOR_DEFAULTS, MAX_GRAMMAR_WORDS, STYLE_RULE_IDS, extractDocs, isGrammarWord, preferenceProblems, validate } from '@storyforge/format';
-import { isMap, parseDocument } from 'yaml';
+import { AI_LEVELS, DRAFT_VERSION_MAX, EDITION_MAX, GRAMMAR_DIALECTS, MILESTONE_KEYS, GRAMMAR_RULE_RE, INTERIOR_DEFAULTS, MAX_GRAMMAR_WORDS, STYLE_RULE_IDS, extractDocs, isGrammarWord, isValidIsbn, preferenceProblems, validate } from '@storyforge/format';
+import { isMap, isScalar, parseDocument } from 'yaml';
 import {
   archiveArc,
   archiveChapter,
@@ -72,6 +73,7 @@ import {
   updateSynopsis,
   updateStructure,
   uploadAttachment,
+  isAssetImagePath,
 } from '@storyforge/manuscript';
 import { countWords } from '@storyforge/index';
 import { openStore } from '@storyforge/store';
@@ -151,6 +153,203 @@ export function withAiLevel(bytes, level) {
   else doc.set('preferences', doc.createNode({ ai: { level } }));
   const text = doc.toString({ lineWidth: 0 });
   const next = Buffer.concat([Buffer.from(head.slice(0, firstNl + 1) + (head.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text) + rest.slice(close), 'utf8'), bytes.subarray(end)]);
+  return { ok: true, buf: next, changed: !next.equals(bytes) };
+}
+
+/** v3 Phase 4: the book.md keys the Preflight "Book details & edition" form may change, and how long each text may be. */
+export const BOOK_METADATA_KEYS = ['subtitle', 'pen_name', 'genre', 'language', 'edition', 'isbn', 'cover', 'draft_version', 'word_target', 'planned_chapters', 'planned_scenes', 'milestones'];
+/** v3 Phase 9 M1: whole-number keys; `word_target` may be 0, the planned totals start at 1. */
+const BOOK_INT_KEYS = { word_target: 0, planned_chapters: 1, planned_scenes: 1 };
+const MAX_BOOK_INT = 10_000_000;
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar day YYYY-MM-DD. @param {unknown} v */
+const isIsoDay = (v) => {
+  if (typeof v !== 'string' || !ISO_DAY_RE.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
+
+/**
+ * v3 Phase 9 M1: the milestone map of a patch, normalised (fixed keys, in MILESTONE_KEYS order; each { done, done_at?, target? }). An empty map is null (remove the key).
+ * @param {unknown} raw @returns {{ ok: true, value: Record<string, any> | null } | { ok: false, message: string }}
+ */
+function normaliseMilestones(raw) {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: 'milestones must be an object keyed by stage' };
+  for (const k of Object.keys(raw)) if (!MILESTONE_KEYS.includes(k)) return { ok: false, message: `milestone must be one of ${MILESTONE_KEYS.join(', ')}` };
+  /** @type {Record<string, any>} */
+  const out = {};
+  for (const key of MILESTONE_KEYS) {
+    if (!Object.hasOwn(raw, key)) continue;
+    const v = /** @type {any} */ (raw)[key];
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) return { ok: false, message: `milestones.${key} must be an object with done` };
+    for (const k of Object.keys(v)) if (!['done', 'done_at', 'target'].includes(k)) return { ok: false, message: `milestones.${key}.${k} is not a milestone field` };
+    if (typeof v.done !== 'boolean') return { ok: false, message: `milestones.${key}.done must be true or false` };
+    /** @type {Record<string, any>} */
+    const m = { done: v.done };
+    for (const k of ['done_at', 'target']) {
+      if (v[k] === undefined || v[k] === null || v[k] === '') continue;
+      if (!isIsoDay(v[k])) return { ok: false, message: `milestones.${key}.${k} must be a date YYYY-MM-DD` };
+      m[k] = v[k];
+    }
+    out[key] = m;
+  }
+  return { ok: true, value: Object.keys(out).length === 0 ? null : out };
+}
+const BOOK_TEXT_LIMITS = { subtitle: 200, pen_name: 80, edition: EDITION_MAX, draft_version: DRAFT_VERSION_MAX };
+const LANGUAGE_TAG_RE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+const MAX_GENRES = 10;
+const MAX_GENRE_LENGTH = 40;
+
+/**
+ * v3 Phase 4: check a book-details patch. Each value is a string (trimmed; '' removes the key), null (removes the key), or for `genre` also a list of strings (or a comma-separated
+ * string; an empty list removes it). Returns the normalised patch (a string, a list, or null for "remove") or the first problem with the field it is about.
+ * @param {unknown} patch
+ * @returns {{ ok: true, values: Record<string, string | number | string[] | Record<string, any> | null> } | { ok: false, code: 'BAD_ARGS', field: string | null, message: string }}
+ */
+export function checkBookMetadata(patch) { // v3 Phase 9 M1: also draft_version, word_target, planned_chapters, planned_scenes, milestones
+  const bad = (field, message) => ({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('BAD_ARGS'), field, message });
+  if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) return bad(null, `expected an object with any of: ${BOOK_METADATA_KEYS.join(', ')}`);
+  /** @type {Record<string, string | number | string[] | Record<string, any> | null>} */
+  const values = {};
+  for (const [key, raw] of Object.entries(patch)) {
+    if (!BOOK_METADATA_KEYS.includes(key)) return bad(key, `${key} cannot be changed here; allowed: ${BOOK_METADATA_KEYS.join(', ')}`);
+    if (raw === null || raw === undefined) {
+      values[key] = null;
+      continue;
+    }
+    if (key === 'cover') {
+      // v3 Phase 9 M1: a book-relative image under assets/ (an upload from POST /assets?for=cover); null or '' removes it. The file must exist (checked on write).
+      if (typeof raw !== 'string') return bad(key, 'cover must be a path under assets/, or null to remove it');
+      const p = raw.trim();
+      if (p === '') {
+        values[key] = null;
+        continue;
+      }
+      if (!isAssetImagePath(p)) return bad(key, 'cover must be a path to a png, jpg, jpeg, webp or gif under assets/');
+      values[key] = p;
+      continue;
+    }
+    if (key === 'milestones') {
+      const m = normaliseMilestones(raw);
+      if (!m.ok) return bad(key, m.message);
+      values[key] = m.value;
+      continue;
+    }
+    if (Object.hasOwn(BOOK_INT_KEYS, key)) {
+      const min = /** @type {Record<string, number>} */ (BOOK_INT_KEYS)[key];
+      const n = typeof raw === 'string' && raw.trim() === '' ? null : typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : raw;
+      if (n === null) {
+        values[key] = null;
+        continue;
+      }
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < min || n > MAX_BOOK_INT) return bad(key, `${key} must be a whole number from ${min} to ${MAX_BOOK_INT}`);
+      values[key] = n;
+      continue;
+    }
+    if (key === 'genre') {
+      const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : null;
+      if (items === null || items.some((x) => typeof x !== 'string')) return bad(key, 'genre must be a list of words, or one comma-separated string');
+      const list = items.map((x) => x.trim()).filter((x) => x !== '');
+      if (list.length > MAX_GENRES) return bad(key, `genre may hold at most ${MAX_GENRES} entries`);
+      if (list.some((x) => x.length > MAX_GENRE_LENGTH || CONTROL_RE.test(x))) return bad(key, `each genre must be one line of at most ${MAX_GENRE_LENGTH} characters`);
+      values[key] = list.length === 0 ? null : list;
+      continue;
+    }
+    if (typeof raw !== 'string') return bad(key, `${key} must be text`);
+    const text = raw.trim();
+    if (CONTROL_RE.test(text)) return bad(key, `${key} must be one line of text`);
+    if (text === '') {
+      values[key] = null;
+      continue;
+    }
+    if (key === 'language' && (text.length > 35 || !LANGUAGE_TAG_RE.test(text))) return bad(key, 'language must be a language tag such as en or en-GB');
+    if (key === 'isbn' && !isValidIsbn(text)) return bad(key, 'isbn must be a valid ISBN-10 or ISBN-13 (the check digit must match; hyphens are fine)');
+    const limit = /** @type {Record<string, number>} */ (BOOK_TEXT_LIMITS)[key];
+    if (limit !== undefined && text.length > limit) return bad(key, `${key} may be at most ${limit} characters`);
+    values[key] = text;
+  }
+  return { ok: true, values };
+}
+
+/** One-line YAML for a text value: plain when it reads back as the same string, else double-quoted (JSON strings are valid YAML). @param {string} s */
+function yamlScalar(s) {
+  if (!/^\s|\s$|#|^[-?:,[\]{}&*!|>'"%@`]/.test(s)) {
+    const back = parseDocument(`k: ${s}`, { version: '1.2', schema: 'core' });
+    if (back.errors.length === 0 && back.toJS()?.k === s) return s;
+  }
+  return JSON.stringify(s);
+}
+/** An item of a flow list ([a, b]): plain only for simple words, so a comma or bracket can never split it. @param {string} s */
+const yamlFlowItem = (s) => (/^[A-Za-z0-9][A-Za-z0-9 .'-]*$/.test(s) && yamlScalar(s) === s ? s : JSON.stringify(s));
+/** @param {unknown} a @param {unknown} b */
+const sameValue = (a, b) => {
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
+  if (a !== null && typeof a === 'object') return b !== null && typeof b === 'object' && !Array.isArray(b) && canonicalJson(a) === canonicalJson(b);
+  return a === b;
+};
+/** JSON with object keys sorted, so two maps with the same content compare equal. @param {unknown} v @returns {string} */
+const canonicalJson = (v) =>
+  v !== null && typeof v === 'object' && !Array.isArray(v)
+    ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(/** @type {any} */ (v)[k])}`).join(',')}}`
+    : JSON.stringify(v);
+/**
+ * The one-line YAML of a value: a string as a scalar, a whole number as is, a list as a flow list, a map as JSON (a valid YAML flow mapping: dates stay quoted strings).
+ * @param {string | number | string[] | Record<string, any>} value
+ */
+const yamlValue = (value) =>
+  typeof value === 'number' ? String(value) : Array.isArray(value) ? `[${value.map(yamlFlowItem).join(', ')}]` : typeof value === 'object' ? JSON.stringify(value) : yamlScalar(value);
+
+/**
+ * v3 Phase 4: the bytes of a book.md with the book-details keys of `values` (from checkBookMetadata) set or, for null, removed. Byte-precise: only the lines of keys whose value
+ * really changes are rewritten (a key the file already has with that value is left exactly as written, quoting and spacing included); every other line and the body are copied
+ * unchanged, and a new key is added at the end of the front matter. `changed: false` when the file already says so.
+ * @param {Buffer} bytes @param {Record<string, string | number | string[] | Record<string, any> | null>} values
+ * @returns {{ ok: true, buf: Buffer, changed: boolean } | { ok: false, code: string, message: string }}
+ */
+export function withBookMetadata(bytes, values) {
+  const end = frontMatterEnd(bytes);
+  if (end < 0) return { ok: false, code: 'NOT_A_DOCUMENT', message: 'front matter is not terminated' };
+  const head = bytes.subarray(0, end).toString('utf8');
+  const firstNl = head.indexOf('\n');
+  const rest = head.slice(firstNl + 1);
+  const close = rest.lastIndexOf('---');
+  const inner = rest.slice(0, close);
+  const doc = parseDocument(inner, { version: '1.2', schema: 'core' });
+  if (doc.errors.length > 0) return { ok: false, code: 'NOT_A_DOCUMENT', message: `the front matter cannot be read: ${doc.errors[0].message}` };
+  if (!isMap(doc.contents)) return { ok: false, code: 'NOT_A_DOCUMENT', message: 'the front matter is not a mapping' };
+  const current = /** @type {Record<string, unknown>} */ (doc.toJS() ?? {});
+  const eol = inner.includes('\r\n') ? '\r\n' : '\n';
+  /** the end of the line holding offset `at`, before its line break */
+  const lineEnd = (/** @type {number} */ at) => {
+    const nl = inner.indexOf('\n', at);
+    if (nl < 0) return inner.length;
+    return inner[nl - 1] === '\r' ? nl - 1 : nl;
+  };
+  /** @type {{ start: number, end: number, text: string }[]} */
+  const edits = [];
+  let append = '';
+  for (const [key, value] of Object.entries(values)) {
+    const now = Object.hasOwn(current, key) ? current[key] : undefined;
+    if (value === null ? now === undefined : sameValue(value, now)) continue; // already so: the line stays exactly as written
+    const pair = /** @type {any[]} */ (doc.contents.items).find((p) => isScalar(p.key) && p.key.value === key);
+    const line = value === null ? null : `${key}: ${yamlValue(value)}`;
+    if (!pair) {
+      if (line !== null) append += line + eol;
+      continue;
+    }
+    const start = inner.lastIndexOf('\n', pair.key.range[0] - 1) + 1;
+    // a block value (genre:\n  - a) ends at its last item; an empty value (subtitle:) at the end of the key's line
+    let valueEnd = pair.value?.range ? Math.max(pair.value.range[1], start) : lineEnd(start);
+    while (valueEnd > start && (inner[valueEnd - 1] === '\n' || inner[valueEnd - 1] === '\r')) valueEnd -= 1; // a block collection's range ends after its last line break
+    if (line === null) {
+      const nl = inner.indexOf('\n', valueEnd);
+      edits.push({ start, end: nl < 0 ? inner.length : nl + 1, text: '' });
+    } else edits.push({ start, end: valueEnd, text: line });
+  }
+  let out = inner;
+  for (const e of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, e.start) + e.text + out.slice(e.end);
+  if (append) out = (out === '' || out.endsWith('\n') ? out : out + eol) + append;
+  const next = Buffer.concat([Buffer.from(head.slice(0, firstNl + 1) + out + rest.slice(close), 'utf8'), bytes.subarray(end)]);
   return { ok: true, buf: next, changed: !next.equals(bytes) };
 }
 
@@ -768,6 +967,33 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
         return fail('CONFLICT', { current: null });
       }
       return { ok: true, code: 'OK', title: t.title, ...(edit.changed ? {} : { unchanged: true }) };
+    },
+
+    /**
+     * v3 Phase 4 (Preflight): set or remove the book details `subtitle`, `pen_name`, `genre`, `language`, `edition`, `isbn` in book.md (any subset; null or '' removes a key).
+     * `baseSha256` is the book.md the author saw; a stale one gives CONFLICT (nothing is written). Only those front-matter lines change: title, slug, folder, the other keys and the
+     * body stay as they are; one journaled store write. `changed` lists the keys whose value is different now.
+     * @param {string} bookId @param {Record<string, any>} patch @param {{ baseSha256?: string }} [opts]
+     */
+    async setBookMetadata(bookId, patch, { baseSha256 } = {}) {
+      const c = checkBookMetadata(patch);
+      if (!c.ok) return fail(c.code, { field: c.field, message: c.message });
+      const found = await findBook(bookId);
+      if (!found) return fail('NOT_FOUND');
+      const store = await openStore(bookRootOf(found.book));
+      const cur = await store.read('book.md');
+      if (!cur) return fail('NOT_FOUND');
+      if (baseSha256 !== undefined && baseSha256 !== cur.sha256) return fail('CONFLICT', { current: null });
+      if (typeof c.values.cover === 'string' && !(await store.exists(c.values.cover))) return fail('BAD_ARGS', { field: 'cover', message: `no file ${c.values.cover} in the book` });
+      const edit = withBookMetadata(cur.bytes, c.values);
+      if (!edit.ok) return fail(edit.code, { message: edit.message });
+      if (edit.changed) {
+        const r = await store.write('book.md', edit.buf, { baseSha256: cur.sha256 });
+        if (!r.ok) return r.code === 'CONFLICT' ? fail('CONFLICT', { current: null }) : fail(r.code, r.message ? { message: r.message } : {});
+        if (reconcile) await reconcile(found.book.path);
+        else afterWrite(found.book.path);
+      }
+      return { ok: true, code: 'OK', changed: edit.changed ? Object.keys(c.values) : [], sha256: edit.changed ? createHash('sha256').update(edit.buf).digest('hex') : cur.sha256, ...(edit.changed ? {} : { unchanged: true }) };
     },
 
     /**

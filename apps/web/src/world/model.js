@@ -7,8 +7,26 @@
 /** The notice shown before a shared entry is changed (contract section 7). */
 export const SHARED_NOTICE = 'Changes apply to every book in this series.';
 
-/** The badge of a shared entry: "Shared · The Tidewater Books". @param {{ series?: { slug?: string, title?: string | null } | null }} entry */
-export const sharedBadge = (entry) => `Shared · ${entry.series?.title ?? entry.series?.slug ?? 'series'}`;
+/** The notice shown before an entry of the universe is changed (ADR 0014). */
+export const UNIVERSE_NOTICE = 'Changes apply to every book in this universe.';
+
+/** Does this shared entry live in a universe (rather than in the book's series)? @param {{ scope?: string } | null | undefined} entry */
+export const isUniverseEntry = (entry) => entry?.scope === 'universe';
+
+/** The notice for a shared entry: the series' or the universe's. @param {{ scope?: string } | null | undefined} entry */
+export const sharedNotice = (entry) => (isUniverseEntry(entry) ? UNIVERSE_NOTICE : SHARED_NOTICE);
+
+/**
+ * The badge of a shared entry: "Shared · The Tidewater Books" for a series entry, "Universe" for a universe entry (see `sharedTitle` for its tooltip).
+ * @param {{ scope?: string, series?: { slug?: string, title?: string | null } | null }} entry
+ */
+export const sharedBadge = (entry) => (isUniverseEntry(entry) ? 'Universe' : `Shared · ${entry.series?.title ?? entry.series?.slug ?? 'series'}`);
+
+/** The tooltip of the badge: which universe or series the entry is shared across. @param {{ scope?: string, universe?: { slug?: string, title?: string | null } | null, series?: { slug?: string, title?: string | null } | null }} entry */
+export const sharedTitle = (entry) =>
+  isUniverseEntry(entry)
+    ? `Universe entry: shared across the universe ${entry.universe?.title ?? entry.universe?.slug ?? ''}`.trim()
+    : `Series entry: shared across the series ${entry.series?.title ?? entry.series?.slug ?? ''}`.trim();
 
 export const SCOPES = [
   { key: 'all', label: 'All' },
@@ -98,7 +116,7 @@ export const fieldLines = (fields) => fields.map((f) => (typeof f === 'string' ?
 // ---------------------------------------------------------------- labels
 
 /** The dark surface the label colours sit on (--surface of the M06 tokens, #16161A) and the others the app draws on. A test keeps these equal to tokens.css. */
-export const SURFACES = { '--bg': '#0E0E10', '--surface': '#16161A', '--surface-2': '#1C1C21' };
+export const SURFACES = { '--bg': '#120F0B', '--surface': '#1A1510', '--surface-2': '#241C15' };
 /** WCAG 1.4.11: a coloured mark that carries meaning needs 3:1 against what is behind it. */
 export const LABEL_MIN_CONTRAST = 3;
 
@@ -178,6 +196,10 @@ export function crossBookTarget(ref, targets, bookId, codexHref) {
   }
   if (targets.series && targets.series.slug === prefix) {
     const shared = targets.series.items.find((i) => i.slug === slug || i.id === slug);
+    if (shared) return { href: codexHref(bookId, shared.id), name: shared.title };
+  }
+  if (targets.universe && targets.universe.slug === prefix) {
+    const shared = (targets.universe.items ?? []).find((i) => i.slug === slug || i.id === slug);
     if (shared) return { href: codexHref(bookId, shared.id), name: shared.title };
   }
   return null;

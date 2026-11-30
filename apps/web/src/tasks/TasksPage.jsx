@@ -2,7 +2,26 @@ import { useId, useRef, useState } from 'react';
 import { nextRowIndex } from '../continuity/model.js';
 import { Link } from '../router.jsx';
 import { Dialog } from '../shell/Dialog.jsx';
-import { STATUSES, SOURCES, filterTasks, openTargetHref, sourceLabel, statusActions, statusLabel } from './model.js';
+import { ShellExplorer, useInStudio } from '../platform/regions.jsx';
+import './tasks.css';
+import { PRIORITIES, STATUSES, SOURCES, filterTasks, openTargetHref, sortOpenByPriority, sourceLabel, statusActions, statusLabel } from './model.js';
+
+/** The priority of one task: High, Medium, Low or None. `onChange` gets the new priority, null for None. @param {{ task: { id: string, title: string, priority?: string | null }, busy?: boolean, onChange: (priority: string | null) => void }} props */
+export function PriorityControl({ task, busy = false, onChange }) {
+  return (
+    <label className="tk-priority">
+      <span className="tk-priority-label">Priority</span>
+      <select aria-label={`Priority of ${task.title}`} value={task.priority ?? ''} disabled={busy} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}>
+        {PRIORITIES.map((p) => (
+          <option key={p.key} value={p.key}>
+            {p.label}
+          </option>
+        ))}
+        <option value="">None</option>
+      </select>
+    </label>
+  );
+}
 
 /** The window behind "New task": a title and some notes. @param {{ busy?: boolean, error?: string | null, onSubmit: (v: { title: string, notes: string }) => void, onClose: () => void }} props */
 export function NewTaskDialog({ busy = false, error = null, onSubmit, onClose }) {
@@ -120,53 +139,63 @@ export function TaskDetail({ bookId, opened, busy = false, onStatus }) {
  * The Tasks page (/books/:id/tasks): filters (status with counts, source, label) on the left, the tasks as a board of cards (one card in the tab order; ↑ ↓ Home End move, Enter opens),
  * and the opened task in a dialog. Presentational: everything arrives by props.
  * @param {{ bookId: string, data: { tasks: any[], counts: Record<string, number>, labels: string[] }, filter?: { status: string, source: string, label: string }, selectedId?: string | null, opened?: any | null,
- *   busy?: boolean, notice?: string | null, handlers?: { onFilter?: (patch: Record<string, string>) => void, onSelect?: (id: string) => void, onClose?: () => void, onStatus?: (to: string) => void, onNew?: () => void } }} props
+ *   busy?: boolean, notice?: string | null, handlers?: { onFilter?: (patch: Record<string, string>) => void, onSelect?: (id: string) => void, onClose?: () => void, onStatus?: (to: string) => void, onPriority?: (id: string, priority: string | null) => void, onNew?: () => void } }} props
  */
 export function TasksPage({ bookId, data, filter = { status: '', source: '', label: '' }, selectedId = null, opened = null, busy = false, notice = null, handlers = {} }) {
-  const rows = filterTasks(data.tasks, filter);
+  const rows = sortOpenByPriority(filterTasks(data.tasks, filter));
   const listRef = useRef(null);
   const selectedAt = rows.findIndex((r) => r.id === selectedId);
   const [focusAt, setFocusAt] = useState(/** @type {number | null} */ (null));
   const tabAt = focusAt !== null ? Math.min(focusAt, rows.length - 1) : Math.max(0, selectedAt);
   const set = (patch) => handlers.onFilter?.(patch);
   const close = handlers.onClose ?? (() => {});
-  return (
-    <div className="nt cf">
-      <aside aria-label="Task filters" className="codex-sidebar">
-        <h2 className="codex-sidebar-title">Tasks</h2>
-        <button type="button" className="codex-cat" aria-current={filter.status === '' ? 'true' : undefined} onClick={() => set({ status: '' })}>
-          <span>All</span>
-          <span className="codex-cat-count">{data.counts.total}</span>
+  const inStudio = useInStudio();
+  const sidebar = (
+    <>
+      <h2 className="codex-sidebar-title">Tasks</h2>
+      <button type="button" className="codex-cat" aria-current={filter.status === '' ? 'true' : undefined} onClick={() => set({ status: '' })}>
+        <span>All</span>
+        <span className="codex-cat-count">{data.counts.total}</span>
+      </button>
+      {STATUSES.map((s) => (
+        <button key={s.key} type="button" className="codex-cat" aria-current={filter.status === s.key ? 'true' : undefined} onClick={() => set({ status: s.key })}>
+          <span>{s.label}</span>
+          <span className="codex-cat-count">{data.counts[s.key]}</span>
         </button>
-        {STATUSES.map((s) => (
-          <button key={s.key} type="button" className="codex-cat" aria-current={filter.status === s.key ? 'true' : undefined} onClick={() => set({ status: s.key })}>
-            <span>{s.label}</span>
-            <span className="codex-cat-count">{data.counts[s.key]}</span>
-          </button>
-        ))}
-        <h2 className="codex-sidebar-title cf-side-title">Source</h2>
-        <div className="cf-subject">
-          <select aria-label="Source" value={filter.source} onChange={(e) => set({ source: e.target.value })}>
-            <option value="">Any source</option>
-            {SOURCES.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <h2 className="codex-sidebar-title cf-side-title">Label</h2>
-        <div className="cf-subject">
-          <select aria-label="Label" value={filter.label} onChange={(e) => set({ label: e.target.value })}>
-            <option value="">Any label</option>
-            {data.labels.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </div>
-      </aside>
+      ))}
+      <h2 className="codex-sidebar-title cf-side-title">Source</h2>
+      <div className="cf-subject">
+        <select aria-label="Source" value={filter.source} onChange={(e) => set({ source: e.target.value })}>
+          <option value="">Any source</option>
+          {SOURCES.map((s) => (
+            <option key={s.key} value={s.key}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <h2 className="codex-sidebar-title cf-side-title">Label</h2>
+      <div className="cf-subject">
+        <select aria-label="Label" value={filter.label} onChange={(e) => set({ label: e.target.value })}>
+          <option value="">Any label</option>
+          {data.labels.map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </div>
+    </>
+  );
+  return (
+    <div className={inStudio ? 'nt cf is-studio' : 'nt cf'}>
+      {inStudio ? (
+        <ShellExplorer label="Task filters">{sidebar}</ShellExplorer>
+      ) : (
+        <aside aria-label="Task filters" className="codex-sidebar">
+          {sidebar}
+        </aside>
+      )}
 
       <main id="main" tabIndex={-1} className="nt-main">
         <div className="codex-head">
@@ -220,6 +249,7 @@ export function TasksPage({ bookId, data, filter = { status: '', source: '', lab
                     ))}
                   </span>
                 </button>
+                {handlers.onPriority && <PriorityControl task={t} busy={busy} onChange={(p) => handlers.onPriority?.(t.id, p)} />}
               </li>
             ))}
           </ul>

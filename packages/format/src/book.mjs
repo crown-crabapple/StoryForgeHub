@@ -9,7 +9,7 @@ import { resolveLinks } from './links.mjs';
 import { buildTimeline } from './timeline.mjs';
 import { loadDoc } from './load.mjs';
 import { checkPlacement } from './placement.mjs';
-import { checkFields } from './schema.mjs';
+import { checkEditions, checkFields } from './schema.mjs';
 import { checkCodex } from './codex.mjs';
 import { checkExceptions } from './exceptions.mjs';
 import { checkPlanner } from './planner.mjs';
@@ -20,7 +20,8 @@ import { checkLabelRefs, checkShadows, checkTypedValues, labelNames, typeNames }
 /** @typedef {import('./load.mjs').Doc} Doc */
 /**
  * What a book knows of its series: the shared entries and type files (typed documents), and the label names the series defines.
- * @typedef {{ slug: string|null, shared?: Doc[], labels?: Set<string> }} SeriesContext
+ * With a universe (ADR 0014) the series' universe-wide entries follow the series' own in lookup.
+ * @typedef {{ slug: string|null, shared?: Doc[], labels?: Set<string>, universe?: { shared: Doc[], title: string|null, slug: string|null }|null }} SeriesContext
  */
 
 /** @param {string} bookPath @param {string} rel */
@@ -51,11 +52,14 @@ export async function loadBook({ rootDir, bookPath, series, add }) {
     if (doc) docs.push(doc);
   }
 
-  const shared = series?.shared ?? [];
+  const seriesShared = series?.shared ?? [];
+  const universe = series?.universe ?? null;
+  const shared = universe ? [...seriesShared, ...universe.shared] : seriesShared;
   const typed = docs.filter((d) => d.kind);
   for (const d of typed) checkFields(d, { inSeries: series !== null }, add);
   checkDuplicateSlugs(typed, add);
   checkPlacement(typed, add);
+  checkEditions(typed, add); // v3 Phase 9 M4
   checkCodex(typed, add, typeNames(shared));
   checkExceptions(typed, add);
   checkSuggestions(typed, add);
@@ -63,7 +67,7 @@ export async function loadBook({ rootDir, bookPath, series, add }) {
   checkPlanner(typed, add, shared);
   checkActivity(typed, add);
   const bookDoc = typed.find((d) => d.kind === 'book' && d.rel === 'book.md');
-  checkShadows(typed, shared, add);
+  checkShadows(typed, seriesShared, add, universe);
   checkLabelRefs(typed, new Set([...labelNames(bookDoc), ...(series?.labels ?? [])]), add);
   checkTypedValues(typed, typed, shared, add);
   const { order, excluded, positions } = analyzeScenes(typed, bookPath, add);

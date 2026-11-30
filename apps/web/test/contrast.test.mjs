@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { contrast, lightness, over, parseTokens, rgb } from './color.mjs';
-import { BUILTIN_THEMES, DARK, THEME_TOKENS, checkCustomTheme, checkTheme } from '../src/prefs/themes.js';
+import { BUILTIN_THEMES, DARK, EXTRA_TOKENS, THEME_TOKENS, checkCustomTheme, checkTheme, checkThemeExtras } from '../src/prefs/themes.js';
 
 const { root, accents } = parseTokens();
 const hex = (name, vars = root) => {
@@ -12,27 +12,31 @@ const hex = (name, vars = root) => {
 };
 
 const ACCENTS = ['#E0A64B', '#E8743B', '#6FA8DC', '#7FB685'];
+/** A preset's accent value where v3 had to move it off its key to keep 4.5:1 on its own tint over the lighter v3 --surface (the key stays the stored identity). */
+const ACCENT_VALUE = { '#E0A64B': '#E3A466', '#E8743B': '#E97A43' };
 const SURFACES = ['--bg', '--surface', '--surface-2'];
 
 test('tokens: the reference values are present', () => {
   const expected = {
-    '--bg': '#0E0E10',
-    '--surface': '#16161A',
-    '--surface-2': '#1C1C21',
-    '--divider': '#26262C',
-    '--border': '#2A2A31',
-    '--text': '#ECECEF',
-    '--text-2': '#D4D4D8',
-    '--text-3': '#A1A1AA',
-    '--muted': '#8B8B95',
-    '--accent': '#E0A64B',
-    '--accent-ink': '#141414',
+    '--bg': '#120F0B',
+    '--surface': '#1A1510',
+    '--surface-2': '#241C15',
+    '--divider': '#2A2119',
+    '--border': '#3A2F25',
+    '--text': '#F0E7DA',
+    '--text-2': '#DDD0BF',
+    '--text-3': '#B9AA98',
+    '--muted': '#A8998A',
+    '--accent': '#E3A466',
+    '--accent-ink': '#1A1108',
   };
   for (const [k, v] of Object.entries(expected)) assert.equal(root[k]?.toUpperCase(), v, k);
   assert.match(root['--accent-soft'], /16%/, 'accent-soft is the accent at 16%');
   assert.equal(root['--rail'], '260px');
   assert.equal(root['--inspector'], '340px');
   assert.equal(root['--topbar'], '56px');
+  assert.equal(root['--tool-rail'], '66px');
+  assert.equal(root['--modebar'], '48px');
   assert.equal(root['--r-control'], '8px');
   assert.equal(root['--r-input'], '10px');
   assert.equal(root['--r-card'], '12px');
@@ -44,8 +48,8 @@ test('tokens: the reference values are present', () => {
 
 test('tokens: all four reference accents exist as [data-accent] overrides', () => {
   assert.deepEqual(Object.keys(accents).sort(), [...ACCENTS].sort());
-  for (const a of ACCENTS) assert.equal(accents[a]['--accent'].toUpperCase(), a);
-  assert.equal(root['--accent'].toUpperCase(), '#E0A64B', 'gold is the default');
+  for (const a of ACCENTS) assert.equal(accents[a]['--accent'].toUpperCase(), ACCENT_VALUE[a] ?? a);
+  assert.equal(root['--accent'].toUpperCase(), '#E3A466', 'gold is the default');
 });
 
 test('contrast: text tokens on every surface they are allowed on are at least 4.5:1', () => {
@@ -54,10 +58,6 @@ test('contrast: text tokens on every surface they are allowed on are at least 4.
   }
   // --muted is a label colour: allowed on --bg and --surface only.
   for (const s of ['--bg', '--surface']) assert.ok(contrast(hex('--muted'), hex(s)) >= 4.5, `--muted on ${s}`);
-});
-
-test('contrast: --muted is not allowed on --border fills (it measures under 4.5:1 there)', () => {
-  assert.ok(contrast(hex('--muted'), hex('--border')) < 4.5);
 });
 
 test('contrast: no stylesheet rule puts --muted text on a --border or --surface-2 fill', () => {
@@ -179,7 +179,8 @@ for (const accentHex of ACCENTS) {
 test('contrast (rules): borders that carry meaning (focus ring, input borders) are at least 3:1 on the surfaces', () => {
   for (const accentHex of ACCENTS) {
     const vars = { ...root, ...accents[accentHex] };
-    assert.equal(root['--focus'], '2px solid var(--accent)', 'the focus ring is the accent, 2px');
+    assert.equal(root['--focus'], '2px solid var(--focus-ring)', 'the focus ring is 2px');
+    assert.equal(root['--focus-ring'], 'var(--accent)', 'the dark focus ring is the accent');
     for (const s of SURFACES) assert.ok(contrast(resolve('--accent', vars), resolve(s, vars)) >= 3, `focus ring ${accentHex} on ${s}`);
   }
   // an input's edge: the border token against the surface it sits on is a 1px decoration (the text inside is what must be readable); the focus ring replaces it while typing
@@ -235,6 +236,35 @@ for (const theme of BUILTIN_THEMES) {
     }
     assert.ok(checked >= 15, `pairs checked: ${checked}`);
     assert.deepEqual(bad, []);
+  });
+
+  test(`theme ${theme.name}: the extra v3 tokens are the known set; the dark ones are exactly tokens.css`, () => {
+    assert.deepEqual(Object.keys(theme.extra).sort(), [...EXTRA_TOKENS].sort());
+    if (theme.name === 'dark') for (const k of EXTRA_TOKENS) assert.equal(theme.extra[k], root[k], k);
+  });
+
+  test(`contrast theme ${theme.name}: paper text and muted text on the paper (4.5:1), paper selection and focus ring, status colours on their soft backgrounds, with this file's maths`, () => {
+    const x = (name) => rgb(theme.extra[name]);
+    assert.ok(contrast(x('--paper-text'), x('--paper-bg')) >= 4.5, 'paper text on paper');
+    assert.ok(contrast(x('--paper-muted'), x('--paper-bg')) >= 4.5, 'paper muted on paper');
+    assert.ok(contrast(x('--paper-text'), x('--paper-selection')) >= 4.5, 'paper text on paper selection');
+    assert.ok(contrast(x('--paper-focus'), x('--paper-bg')) >= 3, 'paper focus ring on paper');
+    for (const [name, fg] of [['--danger', get('--danger')], ['--warning', get('--warning')], ['--ok', get('--ok')], ['--info', x('--info')]]) {
+      for (const s of ['--bg', '--surface']) {
+        const soft = over(fg, 0.14, get(s)); // the status soft background over the surface
+        assert.ok(contrast(fg, soft) >= 4.5, `${name} on its soft background over ${s}: ${contrast(fg, soft).toFixed(2)}`);
+        assert.ok(contrast(get('--text'), soft) >= 4.5, `--text on the ${name} soft background over ${s}`);
+      }
+    }
+  });
+
+  test(`contrast theme ${theme.name}: the app's checkThemeExtras agrees (no failing pair)`, () => {
+    assert.deepEqual(checkThemeExtras(theme.tokens, theme.extra), []);
+  });
+
+  test(`contrast theme ${theme.name}: the mark colours drawn on paper (--paper-danger, --paper-warning, --paper-ok at 4.5:1, --paper-focus at 3:1) read on the paper`, () => {
+    for (const k of ['--paper-danger', '--paper-warning', '--paper-ok']) assert.ok(contrast(hex(k), rgb(theme.extra['--paper-bg'])) >= 4.5, k);
+    assert.ok(contrast(rgb(theme.extra['--paper-focus']), rgb(theme.extra['--paper-bg'])) >= 3, '--paper-focus');
   });
 
   test(`contrast theme ${theme.name}: the app's own checkTheme agrees (no failing pair)`, () => {

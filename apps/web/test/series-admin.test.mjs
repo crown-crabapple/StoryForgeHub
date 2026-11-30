@@ -134,8 +134,9 @@ test('saveTitle posts { title } to the book title route and reports the server m
   }
 });
 
-test('Library page: a New series… button opens the New series dialog', () => {
+test('Library page: the New menu opens the New series dialog', () => {
   const html = render(h(m.LibraryPage, { books: [], error: null, loading: false }));
-  assert.match(text(html), /<button type="button" class="btn">New series…<\/button>/);
+  assert.match(text(html), /aria-haspopup="menu"/);
+  assert.match(src('library/NewMenu.jsx'), /pick\('new-series'\)/);
   assert.match(src('library/LibraryPage.jsx'), /dialog === 'new-series' && <NewSeriesFlow/);
 });

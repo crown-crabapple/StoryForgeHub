@@ -12,6 +12,7 @@ import { onWrite } from '@storyforge/store';
 import { listTemplates } from '@storyforge/templates';
 import { createBookMethod } from './create-book.mjs';
 import { moveBookToSeriesMethod } from './move-book.mjs';
+import { detachBookFromSeriesMethod } from './detach-book.mjs';
 import { createSeriesMethod } from './create-series.mjs';
 import { createActivity } from './activity.mjs';
 import { createIndexManager } from './index-manager.mjs';
@@ -21,6 +22,9 @@ import { createWriteMethods } from './fs-writes.mjs';
 import { createWorldMethods, fieldDefsOf, labelDefsOf, labelsOfDoc } from './fs-world.mjs';
 import { createGoalMethods } from './fs-goals.mjs';
 import { createTaskMethods } from './fs-tasks.mjs';
+import { createPassMethods } from './passes.mjs';
+import { createDecisionMethods } from './decisions.mjs';
+import { createEditionMethods } from './editions.mjs';
 import { createLedgerMethods } from './fs-ledger.mjs';
 import { createContextMethods } from './fs-context.mjs';
 import { createInsightReads } from './fs-insights.mjs';
@@ -28,8 +32,11 @@ import { registerReceiptEngine } from './provenance.mjs';
 import { createReceiptEngine } from './receipts.mjs';
 import { createTimelineReads } from './fs-timeline.mjs';
 import { createCanvasMethods } from './fs-canvas.mjs';
+import { createRefMethods } from './resolve-ref.mjs';
 import { createWorkspaceMethods } from './fs-workspace.mjs';
 import { createPlannerMethods } from './fs-planner.mjs';
+import { createSeriesMethods } from './fs-series.mjs';
+import { createUniverseMethods } from './fs-universe.mjs';
 import { countWords } from './word-count.mjs';
 
 /** @typedef {import('./repository.mjs').FileRepository} FileRepository */
@@ -85,7 +92,9 @@ const str = (v) => (typeof v === 'string' ? v : null);
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** @param {string} a @param {string} b */
-const BUILTIN_TYPES = ['character', 'location', 'faction', 'object', 'lore'];
+const BUILTIN_TYPES = ['character', 'location', 'faction', 'object', 'lore', 'rule']; // rule: v3 Phase 9 M3 (world rules)
+/** v3 Phase 9 M3: typed fields a built-in type has when the book defines no type file for it. */
+const BUILTIN_FIELDS = { rule: [{ label: 'Statement', kind: 'text' }, { label: 'Scope', kind: 'text' }] };
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 const noop = () => {};
@@ -343,6 +352,7 @@ export function createFsRepository(libraryRoot, options = {}) {
       status: str(fm.status),
       path: book.path,
       scene_count: scenes.length,
+      chapter_count: new Set(scenes.map((s) => `${s.summary.act}:${s.summary.chapter}`)).size, // v3 Phase 9 M1: chapters that hold scenes
       word_count: scenes.reduce((n, s) => n + s.summary.word_count, 0),
       error_count: own.filter((d) => d.severity === 'error').length,
       warning_count: own.filter((d) => d.severity === 'warning').length,
@@ -524,7 +534,7 @@ export function createFsRepository(libraryRoot, options = {}) {
         act = { act: c.act, label: c.act_label, chapters: [] };
         acts.push(act);
       }
-      act.chapters.push({ chapter: c.chapter, label: c.label, title: c.title, scenes: [] });
+      act.chapters.push({ chapter: c.chapter, label: c.label, title: c.title, ...(c.id ? { id: c.id } : {}), scenes: [] });
     }
     for (const s of q.scenes()) {
       const act = /** @type {any} */ (acts.find((a) => a.act === s.act));
@@ -719,11 +729,13 @@ export function createFsRepository(libraryRoot, options = {}) {
         if (!chapter) {
           const dir = path.posix.dirname(s.path);
           let title = null;
+          let id = null;
           if (path.posix.basename(dir).startsWith('ch-')) {
             const ch = await readParsed(abs(`${dir}/chapter.md`));
             title = ch ? str(ch.fm.title) : null;
+            id = ch && typeof ch.fm.id === 'string' ? ch.fm.id : null; // v3 Phase 9 M2
           }
-          chapter = { chapter: s.chapter, label: s.chapter_label, title, scenes: [] };
+          chapter = { chapter: s.chapter, label: s.chapter_label, title, ...(id ? { id } : {}), scenes: [] };
           act.chapters.push(chapter);
         }
         chapter.scenes.push(scenes[i].summary);
@@ -817,6 +829,11 @@ export function createFsRepository(libraryRoot, options = {}) {
       return manager.query(bookId, (x, prefix) => x.backlinks(id).map((/** @type {any} */ b) => ({ ...b, src_path: prefix + b.src_path })));
     },
 
+    /** The link rows that start at `id` (its wiki-links and front-matter references): getBacklinks rows plus `target_title`. Null for an unknown book. */
+    getOutlinks(bookId, id) {
+      return manager.query(bookId, (x, prefix) => x.outlinks(id).map((/** @type {any} */ b) => ({ ...b, src_path: prefix + b.src_path })));
+    },
+
     getMentions(bookId, { entryId, sceneId } = {}) {
       return manager.query(bookId, (x) => x.mentions({ entryId, sceneId }));
     },
@@ -829,9 +846,11 @@ export function createFsRepository(libraryRoot, options = {}) {
       const book = await bookById(bookId);
       const shared = book ? extractShared(await readValidate(), book.path) : null;
       const slugs = new Set(own.filter((o) => o.kind === 'entry').map((o) => o.slug));
-      const extra = (shared?.docs ?? [])
-        .filter((doc) => doc.kind === 'entry' && !doc.archived && typeof doc.fm.id === 'string' && !slugs.has(str(doc.fm.slug)))
-        .map((doc) => ({ id: doc.fm.id, kind: 'entry', slug: str(doc.fm.slug), title: str(doc.fm.name) ?? str(doc.fm.title), type: str(doc.fm.type), shared: true }));
+      const live = (docs) => docs.filter((doc) => doc.kind === 'entry' && !doc.archived && typeof doc.fm.id === 'string' && !slugs.has(str(doc.fm.slug)));
+      const row = (doc, scope) => ({ id: doc.fm.id, kind: 'entry', slug: str(doc.fm.slug), title: str(doc.fm.name) ?? str(doc.fm.title), type: str(doc.fm.type), shared: true, scope });
+      const seriesRows = live(shared?.docs ?? []).map((doc) => row(doc, 'series'));
+      for (const r of seriesRows) slugs.add(r.slug);
+      const extra = [...seriesRows, ...live(shared?.universe?.docs ?? []).map((doc) => row(doc, 'universe'))];
       if (extra.length === 0) return own;
       const key = (o) => (o.title ?? '').toLowerCase();
       return [...own, ...extra].sort((a, b) => cmp(a.kind, b.kind) || cmp(key(a), key(b)) || cmp(a.id, b.id));
@@ -965,6 +984,29 @@ export function createFsRepository(libraryRoot, options = {}) {
       },
     }),
 
+    /**
+     * v3 Phase 6: take a book out of its series, back to the library root (detach-book.mjs). { dryRun: true } previews and changes nothing.
+     */
+    detachBookFromSeries: detachBookFromSeriesMethod({
+      root,
+      probe: createProbe,
+      readValidate: () => validate(root),
+      bookById: (id) => bookById(id, true),
+      copyEntry: (id, entryId) => repository.copyEntryIntoBook(id, entryId),
+      async beforeMove() {
+        await watcher.release();
+        await manager.drain();
+      },
+      async afterMove(oldPath, newPath, bookId, moved) {
+        if (moved) {
+          await manager.forget(oldPath);
+          manager.learn(newPath, bookId);
+          await manager.reconcile(newPath, 'create');
+        }
+        await watcher.rescan({ force: true });
+      },
+    }),
+
     /** Absolute folder of a book (for export and backup, which read the files directly), or null for an unknown book. @param {string} bookId */
     async bookRoot(bookId) {
       const book = await bookById(bookId);
@@ -1019,7 +1061,7 @@ export function createFsRepository(libraryRoot, options = {}) {
       }
       // the series' shared world (M07-J01): its type files apply to every book unless the book has a type file of its own; its entries count too
       const shared = extractShared(await readValidate(), book.path);
-      for (const doc of shared?.docs ?? []) {
+      for (const doc of [...(shared?.docs ?? []), ...(shared?.universe?.docs ?? [])]) {
         if (doc.archived) continue;
         if (doc.kind === 'codex-type' && typeof doc.fm.type === 'string' && /^[a-z]+$/.test(doc.fm.type) && !defs.has(doc.fm.type)) {
           defs.set(doc.fm.type, doc);
@@ -1035,8 +1077,8 @@ export function createFsRepository(libraryRoot, options = {}) {
           type,
           name,
           plural: str(doc?.fm.plural) ?? (type === 'lore' ? name : `${name}s`),
-          fields: fieldLabels(doc?.fm.fields),
-          field_defs: fieldDefsOf(doc?.fm.fields),
+          fields: fieldLabels(doc?.fm.fields ?? /** @type {any} */ (BUILTIN_FIELDS)[type]),
+          field_defs: fieldDefsOf(doc?.fm.fields ?? /** @type {any} */ (BUILTIN_FIELDS)[type]),
           description: doc ? doc.body.trim() : '',
           builtin: BUILTIN_TYPES.includes(type),
           defined: doc !== undefined,
@@ -1066,10 +1108,15 @@ export function createFsRepository(libraryRoot, options = {}) {
         }
       }
       if (candidates.length === 0 && sharedDocs) {
-        const doc = sharedDocs.docs.find((d) => d.kind === 'entry' && !d.archived && (d.fm.id === ref || d.fm.slug === ref));
-        if (doc) candidates.push({ doc, abs: abs(doc.file), shared: true });
+        const isRef = (d) => d.kind === 'entry' && !d.archived && (d.fm.id === ref || d.fm.slug === ref);
+        const doc = sharedDocs.docs.find(isRef);
+        if (doc) candidates.push({ doc, abs: abs(doc.file), shared: true, scope: 'series' });
+        else {
+          const up = sharedDocs.universe?.docs.find(isRef);
+          if (up) candidates.push({ doc: up, abs: abs(up.file), shared: true, scope: 'universe' });
+        }
       }
-      for (const { doc, abs: file0, shared } of candidates) {
+      for (const { doc, abs: file0, shared, scope } of candidates) {
         const id = str(doc.fm.id);
         const links = id ? await graphOf(bookId) : null;
         const appearsIn = [];
@@ -1099,7 +1146,8 @@ export function createFsRepository(libraryRoot, options = {}) {
           sections: entrySections(doc.body),
           appears_in: appearsIn,
           related,
-          ...(shared && sharedDocs ? { shared: true, series: { slug: sharedDocs.series.slug, title: sharedDocs.series.title, path: sharedDocs.series.path } } : {}),
+          ...(shared && sharedDocs && scope === 'universe' && sharedDocs.universe ? { shared: true, scope, universe: { slug: sharedDocs.universe.slug, title: sharedDocs.universe.title, path: sharedDocs.universe.path } } : {}),
+          ...(shared && sharedDocs && scope === 'series' ? { shared: true, scope, series: { slug: sharedDocs.series.slug, title: sharedDocs.series.title, path: sharedDocs.series.path } } : {}),
         };
       }
       return null;
@@ -1132,9 +1180,12 @@ export function createFsRepository(libraryRoot, options = {}) {
       const sharedWorld = extractShared(result, book.path);
       const series = sharedWorld ? { id: sharedWorld.series.id, slug: sharedWorld.series.slug, title: sharedWorld.series.title, path: sharedWorld.series.path } : null;
       const seriesDocs = new Set(sharedWorld?.docs ?? []);
-      for (const doc of [...extractDocs(result, book.path), ...(sharedWorld?.docs ?? [])]) {
+      const universe = sharedWorld?.universe ? { id: sharedWorld.universe.id, slug: sharedWorld.universe.slug, title: sharedWorld.universe.title, path: sharedWorld.universe.path } : null;
+      const universeDocs = new Set(sharedWorld?.universe?.docs ?? []);
+      for (const doc of [...extractDocs(result, book.path), ...(sharedWorld?.docs ?? []), ...(sharedWorld?.universe?.docs ?? [])]) {
         if (doc.kind !== 'entry' || typeof doc.fm.id !== 'string') continue;
-        const isShared = seriesDocs.has(doc);
+        const inUniverse = universeDocs.has(doc);
+        const isShared = seriesDocs.has(doc) || inUniverse;
         const id = doc.fm.id;
         /** @type {Map<string, any>} */
         const byScene = new Map();
@@ -1157,7 +1208,8 @@ export function createFsRepository(libraryRoot, options = {}) {
         const c = isShared ? { state: 'none' } : await resolveCover(book.path, image);
         const st = await stat(abs(doc.file)).catch(() => null);
         entries.push({
-          ...(isShared && series ? { shared: true, series: { slug: series.slug, title: series.title } } : {}),
+          ...(isShared && !inUniverse && series ? { shared: true, scope: 'series', series: { slug: series.slug, title: series.title } } : {}),
+          ...(inUniverse && universe ? { shared: true, scope: 'universe', universe: { slug: universe.slug, title: universe.title } } : {}),
           ...(labelsOfDoc(doc.fm).length > 0 ? { labels: labelsOfDoc(doc.fm) } : {}),
           id,
           slug: str(doc.fm.slug),
@@ -1170,6 +1222,10 @@ export function createFsRepository(libraryRoot, options = {}) {
           image,
           image_url: c.state === 'image' ? `/api/books/${encodeURIComponent(bookId)}/entries/${encodeURIComponent(id)}/image?v=${(await coverSha(c)).slice(0, 8)}` : null,
           first_appearance: str(doc.fm.first_appearance),
+          // v3 Phase 9 M3: canon level, confirmed facts and named states (malformed items are left out; the validator reports them)
+          canon_level: ['primary', 'secondary', 'tentative'].includes(doc.fm.canon_level) ? doc.fm.canon_level : null,
+          facts: (Array.isArray(doc.fm.facts) ? doc.fm.facts : []).filter((f) => f && typeof f.text === 'string').map((f) => (typeof f.scene === 'string' ? { text: f.text, scene: f.scene } : { text: f.text })),
+          states: (Array.isArray(doc.fm.states) ? doc.fm.states : []).filter((st) => st && typeof st.name === 'string').map((st) => ({ name: st.name, ...(typeof st.from === 'string' ? { from: st.from } : {}), ...(typeof st.to === 'string' ? { to: st.to } : {}), ...(typeof st.note === 'string' ? { note: st.note } : {}) })),
           path: doc.file,
           archived: doc.archived,
           updated_at: st ? new Date(st.mtimeMs).toISOString() : null,
@@ -1180,7 +1236,7 @@ export function createFsRepository(libraryRoot, options = {}) {
         });
       }
       entries.sort((a, b) => cmp((a.name ?? '').toLowerCase(), (b.name ?? '').toLowerCase()) || cmp(a.id, b.id));
-      return { entries, chapters, ...(series ? { series } : {}) };
+      return { entries, chapters, ...(series ? { series } : {}), ...(universe ? { universe } : {}) };
     },
 
     /**
@@ -1279,13 +1335,20 @@ export function createFsRepository(libraryRoot, options = {}) {
       if (!book) return [];
       const own = forBook(result.diagnostics, book.path);
       // the shared entries' own problems (M07-J01): shown in the problems list of every book of the series, badged "Series"
-      const series = extractShared(result, book.path)?.series;
+      const world = extractShared(result, book.path);
+      const series = world?.series;
       if (!series) return own;
       const at = series.path === '' ? '' : `${series.path}/`;
       const shared = result.diagnostics
         .filter((d) => d.file === `${at}series.md` || d.file.startsWith(`${at}codex/`) || d.file.startsWith(`${at}archive/`))
         .map((d) => ({ ...d, scope: 'series', series: series.slug }));
-      return [...own, ...shared];
+      // v3 Phase 9 M6: the universe's own problems, badged "Universe", in every book of every member series
+      const up = world.universe;
+      const uat = up ? `${up.path}/` : null;
+      const fromUniverse = uat === null ? [] : result.diagnostics
+        .filter((d) => d.file === `${uat}universe.md` || d.file.startsWith(`${uat}codex/`) || d.file.startsWith(`${uat}archive/`))
+        .map((d) => ({ ...d, scope: 'universe', universe: up.slug }));
+      return [...own, ...shared, ...fromUniverse];
     },
   };
   // Act titles and scene-less acts / chapters come from act.md / chapter.md (FORMAT-v1 4.5: metadata without
@@ -1384,14 +1447,42 @@ export function createFsRepository(libraryRoot, options = {}) {
       },
     }),
   );
+  // v3 Phase 9 M6 (ADR 0014): universes (list, create, retitle, which series belong). Universe entry writes are in the world methods above.
+  Object.assign(
+    repository,
+    createUniverseMethods({
+      root,
+      readValidate,
+      reconcile: (p) => manager.reconcile(p, 'write', { full: true }),
+      afterWrite: (p) => manager.afterWrite(p),
+      libraryKind: () => createProbe.libraryKind(),
+      seriesSlugs: async () => (await seriesList()).map((s) => s.slug),
+      rescan: () => watcher.rescan(),
+    }),
+  );
   // M07-J02: goals and session rows, revision tasks, the Insights numbers
   const reconcileBook = (p) => manager.reconcile(p, 'write', { full: true });
   Object.assign(repository, createGoalMethods({ root, activity, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook }));
   Object.assign(repository, createTaskMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock }));
+  Object.assign(repository, createPassMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M2
+  Object.assign(repository, createDecisionMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M3
+  Object.assign(repository, createEditionMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M4 (ADR 0012)
   Object.assign(repository, createLedgerMethods({ repository, readValidate, activity })); // M12 W3: ledgers, chapter cast, knowledge and state events, AI words
   Object.assign(repository, createContextMethods({ repository })); // M12 W6: the chapter context pack (reads only; every repository method it uses is on `repository` by the time it runs)
   Object.assign(repository, createInsightReads({ root, manager, readValidate, activity, now: options.clock }));
   // M09-J01: canvases (planning/canvases/*.canvas). Read from the files on every call; this module lists and reads for them.
+  /** A file under the library root (its real path stays inside it, a regular file), or null. */
+  const readFileInRoot = async (libRel) => {
+    try {
+      const real = await realpath(abs(libRel));
+      const rel = path.relative(await realpath(root), real);
+      if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+      const [bytes, st] = await Promise.all([readFile(real), stat(real)]);
+      return st.isFile() ? { bytes, mtimeMs: st.mtimeMs } : null;
+    } catch {
+      return null;
+    }
+  };
   Object.assign(
     repository,
     createCanvasMethods({
@@ -1405,19 +1496,13 @@ export function createFsRepository(libraryRoot, options = {}) {
           return [];
         }
       },
-      async readFileAt(libRel) {
-        try {
-          const real = await realpath(abs(libRel));
-          const rel = path.relative(await realpath(root), real);
-          if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
-          const [bytes, st] = await Promise.all([readFile(real), stat(real)]);
-          return st.isFile() ? { bytes, mtimeMs: st.mtimeMs } : null;
-        } catch {
-          return null;
-        }
-      },
+      readFileAt: readFileInRoot,
     }),
   );
+  // v3 Phase 3: compact summaries for StoryRefs (GET /api/books/:b/refs). Reads only.
+  Object.assign(repository, createRefMethods({ readValidate, readFileAt: readFileInRoot }));
+  // v3 Phase 9 M5 (ADR 0013): the per-book activity feed, computed from receipts (titles from resolveRefs).
+  repository.listActivityFeed = (bookId, opts) => receipts.listActivityFeed(bookId, opts, repository.resolveRefs);
   // M12 W2: workspace docs (planning/workspace, planning/state, planning/development). Read from the validated documents and the files on every call.
   Object.assign(
     repository,
@@ -1458,6 +1543,24 @@ export function createFsRepository(libraryRoot, options = {}) {
           return null;
         }
       },
+    }),
+  );
+  // V3 Phase 6: the series timeline, shared entry usage and canon snapshots (series-wide reads; snapshot writes go through the series store)
+  Object.assign(
+    repository,
+    createSeriesMethods({
+      root,
+      readValidate,
+      repository,
+      now: options.clock,
+      async listDir(libRel) {
+        try {
+          return (await readdir(abs(libRel), { withFileTypes: true })).filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => e.name).sort();
+        } catch {
+          return [];
+        }
+      },
+      readFileAt: readFileInRoot,
     }),
   );
   return repository;

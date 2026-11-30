@@ -4,13 +4,13 @@
 // key's own lines. YAML is never re-serialised.
 import path from 'node:path';
 import { openStore } from '@storyforge/store';
-import { loadBook, loadSeries } from './book.mjs';
-import { editFrontMatterLine, formatYamlText, frontMatterRange } from './frontmatter.mjs';
+import { loadBook, loadSeries, loadUniverse } from './book.mjs';
+import { editFrontMatterLine, formatYamlText, frontMatterRange, removeFrontMatterLine } from './frontmatter.mjs';
 import { fail, finish, guarded, readBytes } from './ops.mjs';
 import { sha256, SLUG_RE, slugify, ulid } from './util.mjs';
 
 export const ENTRY_STATUSES = ['seed', 'sketch', 'canon'];
-const BUILTIN_FOLDERS = { character: 'characters', location: 'locations', faction: 'factions', object: 'objects', lore: 'lore' };
+const BUILTIN_FOLDERS = { character: 'characters', location: 'locations', faction: 'factions', object: 'objects', lore: 'lore', rule: 'rules' };
 const TYPE_RE = /^[a-z]+$/;
 const CONTROL_RE = new RegExp(`[\x00-\x1f\x7f\x85${String.fromCharCode(0x2028, 0x2029)}]`);
 const isText = (v) => typeof v === 'string' && !CONTROL_RE.test(v);
@@ -141,12 +141,18 @@ export function replaceFrontMatterBlock(bytes, key, newLines, { after = [] } = {
  * Open the store, validate the book. Codex commands do not need a clean manuscript: the post-write check refuses *new* errors.
  * `scope: 'series'` (M07-J01): `bookRoot` is a series folder and the documents are its shared entries and type files (paths relative to the series folder);
  * the check then covers every book of the series, since a shared entry can break a book's link. A book in a series is read together with its series.
- * @param {string} bookRoot @param {'book' | 'series'} [scope]
+ * `scope: 'universe'` (v3 Phase 9 M6): `bookRoot` is a universe folder (<library>/_universes/<slug>); the check covers the whole library.
+ * @param {string} bookRoot @param {'book' | 'series' | 'universe'} [scope]
  */
 export async function prepareCodex(bookRoot, scope = 'book') {
-  if (typeof bookRoot !== 'string' || bookRoot === '') return { result: fail(scope === 'series' ? 'REFUSED_NOT_A_SERIES' : 'REFUSED_NOT_A_BOOK', 'bookRoot must be a path') };
+  if (typeof bookRoot !== 'string' || bookRoot === '') return { result: fail(scope === 'series' ? 'REFUSED_NOT_A_SERIES' : scope === 'universe' ? 'REFUSED_NOT_A_UNIVERSE' : 'REFUSED_NOT_A_BOOK', 'bookRoot must be a path') };
   const root = path.resolve(bookRoot);
   const store = await openStore(root);
+  if (scope === 'universe') {
+    const u = await loadUniverse(root);
+    if ('error' in u) return { result: fail(u.error.code, u.error.message) };
+    return { lb: { root, diagnostics: u.diagnostics, book: null, reload: () => loadUniverse(root) }, store, docs: u.docs, links: u.links, shared: null };
+  }
   if (scope === 'series') {
     const s = await loadSeries(root);
     if ('error' in s) return { result: fail(s.error.code, s.error.message) };
@@ -283,9 +289,17 @@ export function createEntry(bookRoot, args = {}) {
  */
 export function setEntryFields(bookRoot, ref, args = {}) {
   return guarded(async () => {
-    const { name, status, role, aliases, fields, related, labels, firstAppearance, dryRun = false, baseSha256, scope = 'book' } = args ?? {};
+    const { name, status, role, aliases, fields, related, labels, firstAppearance, image, canonLevel, facts, states, dryRun = false, baseSha256, scope = 'book' } = args ?? {};
     if (typeof ref !== 'string' || ref === '') return fail('REFUSED_BAD_ARGS', 'the entry must be an id or slug');
-    if ([name, status, role, aliases, fields, related, labels, firstAppearance].every((v) => v === undefined)) return fail('REFUSED_BAD_ARGS', 'nothing to change');
+    if ([name, status, role, aliases, fields, related, labels, firstAppearance, image, canonLevel, facts, states].every((v) => v === undefined)) return fail('REFUSED_BAD_ARGS', 'nothing to change');
+    // v3 Phase 9 M3: canon level (null removes), facts [{ text, scene? }] and states [{ name, from?, to?, note? }] (an empty list removes the key)
+    if (canonLevel !== undefined && canonLevel !== null && !CANON_LEVELS.includes(canonLevel)) return fail('REFUSED_BAD_ARGS', `canon_level must be one of ${CANON_LEVELS.join(', ')}, or null`);
+    const factList = facts === undefined ? undefined : normaliseFacts(facts);
+    if (typeof factList === 'string') return fail('REFUSED_BAD_ARGS', factList);
+    const stateList = states === undefined ? undefined : normaliseStates(states);
+    if (typeof stateList === 'string') return fail('REFUSED_BAD_ARGS', stateList);
+    // v3 Phase 9 M1: `image` is a book-relative image path under assets/ (an upload from POST /assets?for=entry), or null / '' to remove it
+    if (image !== undefined && image !== null && image !== '' && !isAssetImagePath(image)) return fail('REFUSED_BAD_ARGS', 'image must be a path to a png, jpg, jpeg, webp or gif under assets/, or null to remove it');
     if (name !== undefined && (!isText(name) || name.trim() === '' || name.length > 300)) return fail('REFUSED_BAD_ARGS', 'name must be a non-empty string without control characters (max 300)');
     if (status !== undefined && !ENTRY_STATUSES.includes(status)) return fail('REFUSED_BAD_ARGS', `status must be one of ${ENTRY_STATUSES.join(', ')}`);
     if (role !== undefined && (!isText(role) || role.length > 300)) return fail('REFUSED_BAD_ARGS', 'role must be a string without control characters (max 300)');
@@ -335,6 +349,25 @@ export function setEntryFields(bookRoot, ref, args = {}) {
     };
     for (const bad of [line('name', name, ['slug', 'type']), line('status', status, ['name']), line('role', role, ['status', 'name'])]) if (bad) return bad;
 
+    if (image === null || image === '') {
+      const r = removeFrontMatterLine(buf, 'image');
+      if (!r.ok) return fail(r.code, `${doc.rel}: ${r.message}`, { file: doc.rel, field: r.field });
+      buf = r.buf;
+    } else if (image !== undefined) {
+      if (!(await store.exists(image))) return fail('REFUSED_BAD_ARGS', `no file ${image} in the book`, { field: 'image' });
+      const bad = line('image', image, ['role', 'status', 'name']);
+      if (bad) return bad;
+    }
+
+    if (canonLevel === null) {
+      const r = removeFrontMatterLine(buf, 'canon_level');
+      if (!r.ok) return fail(r.code, `${doc.rel}: ${r.message}`, { file: doc.rel, field: r.field });
+      buf = r.buf;
+    } else if (canonLevel !== undefined) {
+      const bad = line('canon_level', canonLevel, ['status', 'name']);
+      if (bad) return bad;
+    }
+
     if (firstAppearance === null || firstAppearance === '') {
       const r = removeFrontMatterLine(buf, 'first_appearance');
       if (!r.ok) return fail(r.code, `${doc.rel}: ${r.message}`, { file: doc.rel, field: r.field });
@@ -368,28 +401,75 @@ export function setEntryFields(bookRoot, ref, args = {}) {
       const bad = block('labels', flowList('labels', labels), ['aliases', 'role', 'status', 'name']);
       if (bad) return bad;
     }
+    // facts and states are one JSON line each (valid YAML flow); an empty list removes the key
+    for (const [key, list] of [['facts', factList], ['states', stateList]]) {
+      if (list === undefined) continue;
+      if (list.length === 0) {
+        if (!has(key)) continue;
+        const r = removeFrontMatterLine(buf, key);
+        if (!r.ok) return fail('REFUSED_UNSIMPLE_FIELD', `${doc.rel}: ${key} is not a single line; edit it by hand`, { file: doc.rel, field: key });
+        buf = r.buf;
+        continue;
+      }
+      const bad = block(key, [`${key}: ${JSON.stringify(list)}`], []);
+      if (bad) return bad;
+    }
     const changes = buf.equals(before) ? [] : [{ from: doc.rel, to: doc.rel, content: buf, before }];
-    return finish({ bookRoot, store, lb, op: 'setEntryFields', args: { ref, name, status, role, aliases: aliases?.length, fields: pairs?.length, related: related?.length, labels: labels?.length, firstAppearance, ...(scope === 'series' ? { scope } : {}) }, changes, dryRun, withDiff: true, extra: { id: doc.fm.id, path: doc.rel } });
+    return finish({ bookRoot, store, lb, op: 'setEntryFields', args: { ref, name, status, role, aliases: aliases?.length, fields: pairs?.length, related: related?.length, labels: labels?.length, firstAppearance, image, canonLevel, facts: factList?.length, states: stateList?.length, ...(scope === 'series' ? { scope } : {}) }, changes, dryRun, withDiff: true, extra: { id: doc.fm.id, path: doc.rel } });
   });
 }
 
-/** Remove the single-line scalar `key:` from the front matter (nothing to remove: unchanged). A multi-line or repeated key: REFUSED_UNSIMPLE_FIELD. @param {Buffer} bytes @param {string} key */
-function removeFrontMatterLine(bytes, key) {
-  const refuse = (message) => ({ ok: false, code: 'REFUSED_UNSIMPLE_FIELD', field: key, message });
-  const s = bytes.toString('latin1');
-  const range = frontMatterRange(s);
-  if (!range) return refuse('the file has no closed front matter');
-  const region = s.slice(range.start, range.end);
-  const re = new RegExp(`^${key}:[^\r\n]*(\r?\n|$)`, 'gm');
-  const hits = [...region.matchAll(re)];
-  if (hits.length === 0) return { ok: true, buf: bytes };
-  if (hits.length > 1) return refuse(`"${key}" appears more than once`);
-  const [hit] = hits;
-  const rest = region.slice(hit.index + hit[0].length);
-  if (/^[ 	]+\S/.test(rest) || /^[|>&*!]/.test(hit[0].slice(key.length + 1).trim()) || /(^|[ 	])#/.test(hit[0])) return refuse(`"${key}" is not a single-line scalar without comment, anchor or tag`);
-  const next = region.slice(0, hit.index) + rest;
-  return { ok: true, buf: Buffer.from(s.slice(0, range.start) + next + s.slice(range.end), 'latin1') };
+/** v3 Phase 9 M3: an entry's canon level (separate from its status). */
+export const CANON_LEVELS = ['primary', 'secondary', 'tentative'];
+const CHAPTER_ID_RE = /^chap_[0-9A-HJKMNP-TV-Z]{26}$/;
+const SCENE_ID_RE = /^scene_[0-9A-HJKMNP-TV-Z]{26}$/;
+const oneLine = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max && isText(v);
+
+/** v3 Phase 9 M3: facts [{ text (one line, 1..500), scene? (scene id) }], at most 100. A problem is a string. @param {unknown} v */
+function normaliseFacts(v) {
+  if (!Array.isArray(v) || v.length > 100) return 'facts must be a list of at most 100 { text, scene? }';
+  const out = [];
+  for (const f of v) {
+    if (!f || typeof f !== 'object' || !oneLine(f.text, 500)) return 'each fact needs a one-line text of 1 to 500 characters';
+    if (f.scene !== undefined && f.scene !== null && f.scene !== '' && !(typeof f.scene === 'string' && SCENE_ID_RE.test(f.scene))) return 'a fact scene must be a scene id';
+    out.push(typeof f.scene === 'string' && f.scene !== '' ? { text: f.text.trim(), scene: f.scene } : { text: f.text.trim() });
+  }
+  return out;
 }
+
+/** v3 Phase 9 M3: states [{ name (one line, 1..80), from?, to? (chapter ids), note? (≤500) }], at most 50. A problem is a string. @param {unknown} v */
+function normaliseStates(v) {
+  if (!Array.isArray(v) || v.length > 50) return 'states must be a list of at most 50 { name, from?, to?, note? }';
+  const out = [];
+  for (const st of v) {
+    if (!st || typeof st !== 'object' || !oneLine(st.name, 80)) return 'each state needs a one-line name of 1 to 80 characters';
+    /** @type {Record<string, string>} */
+    const s = { name: st.name.trim() };
+    for (const k of ['from', 'to']) {
+      if (st[k] === undefined || st[k] === null || st[k] === '') continue;
+      if (!(typeof st[k] === 'string' && CHAPTER_ID_RE.test(st[k]))) return `a state ${k} must be a chapter id`;
+      s[k] = st[k];
+    }
+    if (st.note !== undefined && st.note !== null && st.note !== '') {
+      if (typeof st.note !== 'string' || st.note.length > 500) return 'a state note must be text of at most 500 characters';
+      s.note = st.note;
+    }
+    out.push(s);
+  }
+  return out;
+}
+
+/**
+ * v3 Phase 9 M1: a book-relative path under assets/ to a supported image (png, jpg, jpeg, webp, gif): no empty, dot or dot-dot segment, no backslash, at most 300 characters.
+ * @param {unknown} p
+ */
+export function isAssetImagePath(p) {
+  if (typeof p !== 'string' || p.length > 300 || p.includes('\\') || p.includes('\0')) return false;
+  const segs = p.split('/');
+  if (segs[0] !== 'assets' || segs.length < 2 || segs.some((s) => s === '' || s === '.' || s === '..' || s.startsWith('.'))) return false;
+  return /\.(png|jpe?g|webp|gif)$/i.test(p) && !CONTROL_CHARS.test(p);
+}
+const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
 
 /** The front-matter interior of a document, latin1. */
 export function frontOf(buf) {

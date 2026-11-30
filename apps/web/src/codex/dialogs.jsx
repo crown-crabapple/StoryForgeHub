@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Dialog } from '../shell/Dialog.jsx';
 import { TypedFieldInput } from '../world/TypedFieldInput.jsx';
-import { SHARED_NOTICE, coerceTyped, fieldDef, parseFieldLine, sharedBadge } from '../world/model.js';
+import { SHARED_NOTICE, UNIVERSE_NOTICE, coerceTyped, fieldDef, parseFieldLine, sharedBadge, sharedNotice, sharedTitle } from '../world/model.js';
 import { ENTRY_STATUSES, factsOf, fieldsPatch, linesOf, slugOf, statusLabel, typeWordOf } from './model.js';
 import { fieldsRequest, newEntryRequests, newTypeRequest, slugRequest } from './requests.js';
 
@@ -53,10 +53,12 @@ function Select({ value, onChange, children, ...rest }) {
  * a plain label, or `Label | kind` / `Label | choice | a, b` for a typed field.
  * @param {{ bookId: string, types: { type: string, name: string, fields?: string[] }[], takenSlugs: Set<string>, defaultType?: string | null,
  *   series?: { slug: string, title?: string | null } | null, sharedSlugs?: Set<string>,
+ *   universe?: { slug: string, title?: string | null } | null, universeSlugs?: Set<string>,
  *   onClose: () => void, onPreview: (title: string, requests: any[], then: { select: string, where?: string }) => void }} props
  *   `series` is the book's series (the "Where" choice shows only then); `sharedSlugs` are the slugs the series' shared entries use.
+ *   `universe` is the book's universe (adds the "Universe: <title>" choice); `universeSlugs` are the slugs the universe's entries use.
  */
-export function NewEntryDialog({ bookId, types, takenSlugs, defaultType = null, series = null, sharedSlugs = new Set(), onClose, onPreview }) {
+export function NewEntryDialog({ bookId, types, takenSlugs, defaultType = null, series = null, sharedSlugs = new Set(), universe = null, universeSlugs = new Set(), onClose, onPreview }) {
   const first = defaultType && types.some((t) => t.type === defaultType) ? defaultType : (types[0]?.type ?? NEW_TYPE);
   const [typeKey, setTypeKey] = useState(first);
   const [where, setWhere] = useState('book');
@@ -77,7 +79,9 @@ export function NewEntryDialog({ bookId, types, takenSlugs, defaultType = null, 
     if (name.trim() === '') return setError('Give the entry a name.');
     if (shownSlug === '') return setError('The name has no letters or digits to make a slug from. Type a slug.');
     if (!SLUG_RE.test(shownSlug) || shownSlug.length > 60) return setError('The slug can use lower-case letters, digits and single hyphens (up to 60 characters).');
-    if ((where === 'series' ? sharedSlugs : takenSlugs).has(shownSlug)) {
+    const taken = where === 'universe' ? universeSlugs : where === 'series' ? sharedSlugs : takenSlugs;
+    if (taken.has(shownSlug)) {
+      if (where === 'universe') return setError(`The universe already has an entry with the slug "${shownSlug}".`);
       return setError(where === 'series' ? `The series already has an entry with the slug "${shownSlug}".` : `The slug "${shownSlug}" is already used by another entry, thread or event.`);
     }
     let newType = null;
@@ -92,25 +96,37 @@ export function NewEntryDialog({ bookId, types, takenSlugs, defaultType = null, 
     }
     setError(null);
     const title = isNew ? `New ${typeName.trim()} entry: ${name.trim()}` : `New entry: ${name.trim()}`;
-    onPreview(where === 'series' ? `${title} (shared with the series)` : title, newEntryRequests(bookId, { type, name: name.trim(), slug: shownSlug, status, where, newType }), { select: shownSlug, where });
+    onPreview(where === 'series' ? `${title} (shared with the series)` : where === 'universe' ? `${title} (shared with the universe)` : title, newEntryRequests(bookId, { type, name: name.trim(), slug: shownSlug, status, where, newType }), { select: shownSlug, where });
   }
 
   return (
     <Dialog label="New entry" onClose={onClose}>
       <h2>New entry</h2>
       <form onSubmit={submit}>
-        {series && (
+        {(series || universe) && (
           <fieldset className="form-group where-choice">
             <legend className="form-label">Where</legend>
             <label className="form-radio">
               <input type="radio" name="where" value="book" checked={where === 'book'} onChange={() => setWhere('book')} /> This book
             </label>
-            <label className="form-radio">
-              <input type="radio" name="where" value="series" checked={where === 'series'} onChange={() => setWhere('series')} /> Series (shared): {series.title ?? series.slug}
-            </label>
+            {series && (
+              <label className="form-radio">
+                <input type="radio" name="where" value="series" checked={where === 'series'} onChange={() => setWhere('series')} /> Series (shared): {series.title ?? series.slug}
+              </label>
+            )}
+            {universe && (
+              <label className="form-radio">
+                <input type="radio" name="where" value="universe" checked={where === 'universe'} onChange={() => setWhere('universe')} /> Universe: {universe.title ?? universe.slug}
+              </label>
+            )}
             {where === 'series' && (
               <p className="muted form-hint" role="note">
                 Every book in the series will see this entry. {SHARED_NOTICE}
+              </p>
+            )}
+            {where === 'universe' && (
+              <p className="muted form-hint" role="note">
+                Every book in every series of the universe will see this entry. {UNIVERSE_NOTICE}
               </p>
             )}
           </fieldset>
@@ -304,7 +320,7 @@ export function EditFieldsDialog({ bookId, entry, entries, types = [], labelDefs
       <h2>Edit {entry.name}</h2>
       {entry.shared && (
         <p className="shared-notice" role="note">
-          <span className="shared-badge">{sharedBadge(entry)}</span> {SHARED_NOTICE}
+          <span className="shared-badge" title={sharedTitle(entry)}>{sharedBadge(entry)}</span> {sharedNotice(entry)}
         </p>
       )}
       <form onSubmit={submit}>

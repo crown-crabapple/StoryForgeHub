@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useApi } from '../api.js';
 import { Link } from '../router.jsx';
 import { Dialog } from '../shell/Dialog.jsx';
+import { ShellExplorer, useInStudio } from '../platform/regions.jsx';
 import { SuggestionReview } from '../suggestions/SuggestionReview.jsx';
 import { SuggestionsGroup } from '../suggestions/SuggestionsGroup.jsx';
 import { ShowBoth, SourceLink } from './ShowBoth.jsx';
@@ -220,50 +221,60 @@ export function ContinuityPage({ bookId, result, filter = { status: 'all', rule:
   const selected = findByFingerprint(result, selectedFp);
   const set = (patch) => handlers.onFilter?.(patch);
   const close = handlers.onClose ?? (() => {});
+  const inStudio = useInStudio();
+  const sidebar = (
+    <>
+      <h2 className="codex-sidebar-title">Continuity</h2>
+      {STATUS_FILTERS.map((s) => (
+        <button key={s.key} type="button" className="codex-cat" aria-current={s.key === filter.status ? 'true' : undefined} onClick={() => set({ status: s.key })}>
+          <span>{s.label}</span>
+          <span className="codex-cat-count">{model.counts[s.key]}</span>
+        </button>
+      ))}
+      <h2 className="codex-sidebar-title cf-side-title">Family</h2>
+      <button type="button" className="codex-cat" aria-current={(filter.family ?? null) === null ? 'true' : undefined} onClick={() => set({ family: null, rule: null })}>
+        <span>All</span>
+      </button>
+      {Object.entries(RULE_FAMILIES).map(([key, fam]) => (
+        <button key={key} type="button" className="codex-cat" aria-current={filter.family === key ? 'true' : undefined} onClick={() => set({ family: key, rule: null })}>
+          <span>{fam.label}</span>
+        </button>
+      ))}
+      <h2 className="codex-sidebar-title cf-side-title">Rule</h2>
+      <button type="button" className="codex-cat" aria-current={filter.rule === null ? 'true' : undefined} onClick={() => set({ rule: null })}>
+        <span>All rules</span>
+      </button>
+      {model.rules.map((r) => (
+        <button key={r.id} type="button" className="codex-cat" aria-current={filter.rule === r.id ? 'true' : undefined} onClick={() => set({ rule: r.id })}>
+          <span>
+            {r.id} {r.name}
+          </span>
+          <span className="codex-cat-count">{r.count}</span>
+        </button>
+      ))}
+      <h2 className="codex-sidebar-title cf-side-title">Character or entry</h2>
+      <div className="cf-subject">
+        <select aria-label="Character or entry" value={filter.subject ?? ''} onChange={(e) => set({ subject: e.target.value === '' ? null : e.target.value })}>
+          <option value="">Everyone</option>
+          {model.subjects.map((s) => (
+            <option key={s.key} value={s.key}>
+              {s.label} ({s.count})
+            </option>
+          ))}
+        </select>
+      </div>
+      {suggestions && <SuggestionsGroup suggestions={suggestions} selectedId={selectedSuggestionId} onSelect={suggestionHandlers.onSelect} />}
+    </>
+  );
   return (
-    <div className="nt cf">
-      <aside aria-label="Continuity filters" className="codex-sidebar">
-        <h2 className="codex-sidebar-title">Continuity</h2>
-        {STATUS_FILTERS.map((s) => (
-          <button key={s.key} type="button" className="codex-cat" aria-current={s.key === filter.status ? 'true' : undefined} onClick={() => set({ status: s.key })}>
-            <span>{s.label}</span>
-            <span className="codex-cat-count">{model.counts[s.key]}</span>
-          </button>
-        ))}
-        <h2 className="codex-sidebar-title cf-side-title">Family</h2>
-        <button type="button" className="codex-cat" aria-current={(filter.family ?? null) === null ? 'true' : undefined} onClick={() => set({ family: null, rule: null })}>
-          <span>All</span>
-        </button>
-        {Object.entries(RULE_FAMILIES).map(([key, fam]) => (
-          <button key={key} type="button" className="codex-cat" aria-current={filter.family === key ? 'true' : undefined} onClick={() => set({ family: key, rule: null })}>
-            <span>{fam.label}</span>
-          </button>
-        ))}
-        <h2 className="codex-sidebar-title cf-side-title">Rule</h2>
-        <button type="button" className="codex-cat" aria-current={filter.rule === null ? 'true' : undefined} onClick={() => set({ rule: null })}>
-          <span>All rules</span>
-        </button>
-        {model.rules.map((r) => (
-          <button key={r.id} type="button" className="codex-cat" aria-current={filter.rule === r.id ? 'true' : undefined} onClick={() => set({ rule: r.id })}>
-            <span>
-              {r.id} {r.name}
-            </span>
-            <span className="codex-cat-count">{r.count}</span>
-          </button>
-        ))}
-        <h2 className="codex-sidebar-title cf-side-title">Character or entry</h2>
-        <div className="cf-subject">
-          <select aria-label="Character or entry" value={filter.subject ?? ''} onChange={(e) => set({ subject: e.target.value === '' ? null : e.target.value })}>
-            <option value="">Everyone</option>
-            {model.subjects.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label} ({s.count})
-              </option>
-            ))}
-          </select>
-        </div>
-        {suggestions && <SuggestionsGroup suggestions={suggestions} selectedId={selectedSuggestionId} onSelect={suggestionHandlers.onSelect} />}
-      </aside>
+    <div className={inStudio ? 'nt cf is-studio' : 'nt cf'}>
+      {inStudio ? (
+        <ShellExplorer label="Continuity filters">{sidebar}</ShellExplorer>
+      ) : (
+        <aside aria-label="Continuity filters" className="codex-sidebar">
+          {sidebar}
+        </aside>
+      )}
 
       <main id="main" tabIndex={-1} className="nt-main">
         <div className="codex-head">

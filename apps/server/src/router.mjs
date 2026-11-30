@@ -3,13 +3,16 @@
 import { createHash } from 'node:crypto';
 import { DEFAULT_BUDGET, MAX_BUDGET, MIN_BUDGET } from '@storyforge/core';
 import { AI_LEVELS, FINGERPRINT_RE, preferenceProblems } from '@storyforge/format';
+import { parseRef } from '@storyforge/format/story-ref';
 import { STYLE_RULE_IDS, checkStyle, styleFingerprint } from '@storyforge/style';
 import { ExportError, ExportVerificationError, FORMATS, INCLUDE_MODES, RestoreError, createBackup, exportBook, planningZip, restoreBackup } from '@storyforge/export';
 import pkg from '../package.json' with { type: 'json' };
 import { handleAgentRead, handleAgentWrite } from './agent-routes.mjs';
 import { handleAiRead, handleAiWrite } from './ai-routes.mjs';
+import { universesFor } from './book-scope.mjs';
 import { handleIntegrationsRead, handleIntegrationsWrite } from './plugin-admin.mjs';
-import { checkModule, handlePreferencesRead, handleProfileWrite, styleChecksOf } from './preferences.mjs';
+import { handleExtensionsRead, handleExtensionsWrite } from './extension-admin.mjs';
+import { checkModule, handlePreferencesRead, handleProfileWrite, moduleOn, styleChecksOf } from './preferences.mjs';
 import { handleEpubChecksWrite, handleToolsRead, handleToolsWrite, handleValidationCancel, handleValidationRead, handleValidationStart } from './epub-routes.mjs';
 import { handleInteriorFingerprint, handleInteriorLayout, handleInteriorPreview, handleInteriorSnapshot } from './interior-routes.mjs';
 import { styleScans } from './style-scans.mjs';
@@ -21,6 +24,10 @@ import { ENGINE_GATES, ENGINE_STAGES, ENGINE_STAGE_LABELS, applyGate, parseEngin
 
 const NOT_FOUND = { status: 404, body: { error: 'not_found' } };
 const NOT_SUPPORTED = { status: 501, body: { error: 'not_supported' } };
+/** GET /api/books/:b/refs: how many refs one request may name. */
+const MAX_REFS = 50;
+/** A refs request the server refuses: the usual bad_request body, plus the BAD_ARGS code the write routes use. */
+const badRefs = (message) => ({ status: 400, body: { error: 'bad_request', code: 'BAD_ARGS', message } });
 
 /** @param {string} s @returns {string | null} */
 function decode(s) {
@@ -46,13 +53,13 @@ export function isApiPath(pathname) {
  * @param {URLSearchParams} [params] the query string
  * @returns {Promise<ApiResult>}
  */
-export async function handleApi(repository, pathname, state, params = new URLSearchParams()) {
+export async function handleApi(repository, pathname, state, params = new URLSearchParams(), who = {}) {
   const parts = pathname.split('/').filter(Boolean).map(decode);
   if (parts.some((p) => p === null)) return NOT_FOUND;
   const [api, a, b, c, d, e, f, ...rest] = /** @type {string[]} */ (parts);
   if (api !== 'api' || rest.length > 0) return NOT_FOUND;
   // only the revisions routes (scenes/:s/revisions[/:file]), an entry image and a synopsis extract (synopses/:slug/extract) are longer than five segments
-  if (e !== undefined && !(a === 'books' && ((c === 'scenes' && d !== undefined && e === 'revisions') || (c === 'entries' && d !== undefined && e === 'image') || (c === 'synopses' && d !== undefined && e === 'extract' && f === undefined) || (c === 'agent' && ((d === 'sessions' && e !== undefined && f === undefined) || (d === 'runs' && e !== undefined && f === 'events'))) || (c === 'export' && d === 'planning' && e === undefined) || (c === 'export' && d === 'validations' && e !== undefined && (f === undefined || f === 'file' || f === 'report')) || (c === 'interior' && d === 'snapshots' && e !== undefined && f === 'preview.html') || (c === 'checks' && d === 'style' && ((e === 'dismissals' && f === undefined) || (e === 'scans' && f !== undefined)))))) return NOT_FOUND;
+  if (e !== undefined && !(a === 'books' && ((c === 'scenes' && d !== undefined && e === 'revisions') || (c === 'entries' && d !== undefined && (e === 'image' || (e === 'series-usage' && f === undefined))) || (c === 'canon' && d !== undefined && (e === undefined || (e === 'diff' && f !== undefined))) || (c === 'synopses' && d !== undefined && e === 'extract' && f === undefined) || (c === 'agent' && ((d === 'sessions' && e !== undefined && f === undefined) || (d === 'runs' && e !== undefined && f === 'events'))) || (c === 'export' && d === 'planning' && e === undefined) || (c === 'export' && d === 'validations' && e !== undefined && (f === undefined || f === 'file' || f === 'report')) || (c === 'interior' && d === 'snapshots' && e !== undefined && f === 'preview.html') || (c === 'checks' && d === 'style' && ((e === 'dismissals' && f === undefined) || (e === 'scans' && f !== undefined)))))) return NOT_FOUND;
 
   if (a === 'health' && b === undefined) {
     const info = await repository.libraryInfo();
@@ -71,6 +78,7 @@ export async function handleApi(repository, pathname, state, params = new URLSea
         watch: status.watch,
         books: status.books,
         recover: { needsAttention: last?.needsAttention ?? [], rolledBack: last?.rolledBack ?? [] },
+        safeMode: state?.safeMode === true, // V3-P7: started with --safe-mode / STORYFORGE_SAFE_MODE=1: no extension contributes anything
         ...(state?.database ? { database: await state.database() } : {}), // database mode only: { kind, library_id, files }; never the URL
       },
     };
@@ -83,12 +91,17 @@ export async function handleApi(repository, pathname, state, params = new URLSea
   if (a === 'search' && b === undefined) return handleSearch(repository, params);
   // M08-J02: the plugins found in the library and the access granted to them; the webhook subscriptions (never a token or a secret)
   if ((a === 'plugins' || a === 'webhooks') && b === undefined) return handleIntegrationsRead(repository, state, a);
+  // V3-P7: declarative extensions found in the library with their status, and what the approved ones contribute
+  if (a === 'extensions' && b === undefined) return handleExtensionsRead(repository, state, 'list');
+  if (a === 'extensions' && b === 'active' && c === undefined) return handleExtensionsRead(repository, state, 'active');
   if (a === 'index' && b === 'status' && c === undefined) {
     return { status: 200, body: await repository.indexStatus() };
   }
   if (a === 'library' && b === undefined) {
-    return { status: 200, body: await repository.libraryInfo() };
+    return { status: 200, body: { ...(await repository.libraryInfo()), universes: await repository.listUniverses() } }; // v3 Phase 9 M6 (ADR 0014)
   }
+  // v3 Phase 9 M6 (ADR 0014): [{ id, slug, title, path, sha256, series: [slug], labels: [{ name, color }], entries }] (book-scope.mjs narrows it for a limited member)
+  if (a === 'universes' && b === undefined) return { status: 200, body: await universesFor(who?.principal, repository, await repository.listUniverses()) };
   if (a === 'library' && b === 'recent' && c === undefined) {
     if (!state?.host) return NOT_SUPPORTED;
     return { status: 200, body: await state.host.recent() };
@@ -109,13 +122,15 @@ export async function handleApi(repository, pathname, state, params = new URLSea
     if (c === 'checks' && d === 'style' && e === 'dismissals') return handleStyleDismissals(repository, b);
     if (c === 'checks' && d === 'style' && e === 'scans') return handleStyleScanStatus(state, b, f, params);
     if (c === 'cover' && d === undefined) return handleCover(repository, b, params);
-    if (c === 'export' && d === undefined) return handleExport(repository, b, params);
+    if (c === 'export' && d === undefined) return handleExport(repository, b, params, state, who);
+    // v3 Phase 9 M4: the book's export history (members only: `exports`, not `export`, so a share link's export scope never reaches it)
+    if (c === 'exports' && d === 'log' && e === undefined) return handleExportLog(repository, state, b, params, who);
     // M13-J04: an EPUB validation job (in memory): its status, the exact EPUB that was checked, the report
     if (c === 'export' && d === 'validations' && e !== undefined && f === undefined) return handleValidationRead(state, b, e, 'status', download);
     if (c === 'export' && d === 'validations' && e !== undefined && (f === 'file' || f === 'report')) return handleValidationRead(state, b, e, f, download);
     if (c === 'export' && d === 'planning' && e === undefined) return handlePlanningExport(repository, b);
     // M13-J05: the Book interior preview: the fingerprint of the current interior, and a snapshot's preview document (in memory)
-    if (c === 'interior' && d === 'fingerprint' && e === undefined) return handleInteriorFingerprint(repository, state, b);
+    if (c === 'interior' && d === 'fingerprint' && e === undefined) return handleInteriorFingerprint(repository, state, b, params);
     if (c === 'interior' && d === 'snapshots' && e !== undefined && f === 'preview.html') return handleInteriorPreview(state, b, e);
     if (c === 'backup' && d === undefined) return handleBackup(repository, b, params);
     if (c === 'diagnostics' && d === undefined) {
@@ -224,6 +239,14 @@ export async function handleApi(repository, pathname, state, params = new URLSea
       const r = await repository.getRevision(b, d, f);
       return r.ok ? { status: 200, body: r.revision } : NOT_FOUND;
     }
+    // v3 Phase 9 M5 (ADR 0013): the activity feed, computed from receipts (no text). Off with the receipts module: an empty list the page explains.
+    if (c === 'activity' && d === 'feed' && e === undefined) {
+      const limitParam = params.get('limit');
+      if (limitParam !== null && (!/^[0-9]+$/.test(limitParam) || Number(limitParam) < 1 || Number(limitParam) > 200)) return badRequest('limit must be an integer from 1 to 200');
+      if (!(await moduleOn(repository, state, 'receipts', { bookId: b }))) return (await repository.getBook(b)) ? { status: 200, body: { enabled: false, rows: [] } } : NOT_FOUND;
+      const rows = await repository.listActivityFeed(b, limitParam !== null ? { limit: Number(limitParam) } : {});
+      return rows ? { status: 200, body: { enabled: true, rows } } : NOT_FOUND;
+    }
     if (c === 'activity' && d === undefined) {
       const daysParam = params.get('days');
       if (daysParam !== null && (!/^[0-9]+$/.test(daysParam) || Number(daysParam) < 1 || Number(daysParam) > 366)) return badRequest('days must be an integer from 1 to 366');
@@ -240,6 +263,33 @@ export async function handleApi(repository, pathname, state, params = new URLSea
     if (c === 'goals' && d === undefined) {
       const r = await repository.getGoals(b);
       return r.ok ? { status: 200, body: { goals: r.goals, skipped: r.skipped, daily_word_goal: r.daily_word_goal, effective: r.effective } } : NOT_FOUND;
+    }
+    // v3 Phase 9 M3: story decisions and the inspiration board (members only: not a share-link read)
+    if (c === 'decisions' && d === undefined) {
+      const decisions = await repository.listDecisions(b);
+      return decisions ? { status: 200, body: { decisions } } : NOT_FOUND;
+    }
+    // v3 Phase 9 M4 (ADR 0012): editions (members only: not a share-link read)
+    if (c === 'editions' && d === undefined) {
+      const listed = await repository.listEditions(b);
+      return listed ? { status: 200, body: { editions: listed.editions, virtual: listed.virtual } } : NOT_FOUND;
+    }
+    if (c === 'chapters' && d === 'images' && e === undefined) {
+      const images = await repository.listChapterImages(b);
+      return images ? { status: 200, body: { images } } : NOT_FOUND;
+    }
+    if (c === 'inspiration' && d === undefined) {
+      const images = await repository.listInspiration(b);
+      return images ? { status: 200, body: { images } } : NOT_FOUND;
+    }
+    // v3 Phase 9 M2: editorial passes and the deferred review list (members only: not a share-link read)
+    if (c === 'passes' && d === undefined) {
+      const passes = await repository.listPasses(b);
+      return passes ? { status: 200, body: { passes } } : NOT_FOUND;
+    }
+    if (c === 'review' && d === 'deferred' && e === undefined) {
+      const deferred = await repository.getDeferred(b);
+      return deferred ? { status: 200, body: { deferred } } : NOT_FOUND;
     }
     if (c === 'tasks' && d === undefined) {
       const status = params.get('status');
@@ -426,6 +476,29 @@ export async function handleApi(repository, pathname, state, params = new URLSea
       const plan = await repository.seriesPlan(b);
       return plan ? { status: 200, body: { hidden: 0, ...plan } } : NOT_FOUND;
     }
+    // V3-P6 connected series studio: the series timeline, where a shared entry is used, canon snapshots (book-scope.mjs narrows the first two to the member's books; hidden counts the rest)
+    if (c === 'series-timeline' && d === undefined) {
+      const timeline = await repository.seriesTimeline(b);
+      return timeline ? { status: 200, body: { hidden: 0, ...timeline } } : NOT_FOUND;
+    }
+    if (c === 'entries' && d !== undefined && e === 'series-usage' && f === undefined) {
+      return fromIndex(async () => {
+        const usage = await repository.seriesUsage(b, d);
+        return usage ? { hidden: 0, ...usage } : null;
+      });
+    }
+    if (c === 'canon' && d === undefined) {
+      const list = await repository.listCanon(b);
+      return list ? { status: 200, body: list } : NOT_FOUND;
+    }
+    if (c === 'canon' && d !== undefined && e === undefined) {
+      const snap = await repository.getCanon(b, d);
+      return snap ? { status: 200, body: snap } : NOT_FOUND;
+    }
+    if (c === 'canon' && d !== undefined && e === 'diff' && f !== undefined) {
+      const diff = await repository.canonDiff(b, d, f);
+      return diff ? { status: 200, body: diff } : NOT_FOUND;
+    }
     if (c === 'plan-badges' && d === undefined) {
       const badges = await repository.planBadges(b);
       return badges ? { status: 200, body: badges } : NOT_FOUND;
@@ -433,7 +506,7 @@ export async function handleApi(repository, pathname, state, params = new URLSea
     // the in-app agent (AI Workspace chat): its sessions and the events of a run (local only; shared mode answers 503 HOSTED)
     if (c === 'agent') return handleAgentRead(repository, state, b, d, e, f, params);
     // M05-J04 status; M08-J03: the cover generator's state, a draft picture, and a streamed reply in progress
-    if (c === 'ai' && ['status', 'cover', 'cover-draft', 'stream'].includes(d) && e === undefined) return handleAiRead(repository, state, d, b, params);
+    if (c === 'ai' && ['status', 'cover', 'cover-draft', 'stream', 'runs'].includes(d) && e === undefined) return handleAiRead(repository, state, d, b, params, who);
     if (c === 'graph' && d === undefined) {
       const kindsParam = params.get('kinds');
       let kinds;
@@ -464,6 +537,24 @@ export async function handleApi(repository, pathname, state, params = new URLSea
     }
     if (c === 'backlinks' && d !== undefined) {
       return fromIndex(() => repository.getBacklinks(b, d));
+    }
+    // v3 Phase 3: the links that start at an object (the other direction of backlinks), and compact summaries for StoryRefs (?ids=<kind>:<id>,...)
+    if (c === 'outlinks' && d !== undefined && e === undefined) {
+      return fromIndex(() => repository.getOutlinks(b, d));
+    }
+    if (c === 'refs' && d === undefined) {
+      const raw = params.get('ids');
+      if (raw === null || raw === '') return badRefs('ids is required: a comma-separated list of <kind>:<id>');
+      const parts = raw.split(',');
+      if (parts.length > MAX_REFS) return badRefs(`ids may name at most ${MAX_REFS} refs`);
+      const refs = [];
+      for (const part of parts) {
+        const ref = parseRef(part, b);
+        if (!ref) return badRefs(`not a valid ref: ${part.length > 80 ? `${part.slice(0, 80)}…` : part}`);
+        refs.push(ref);
+      }
+      const list = await repository.resolveRefs(b, refs);
+      return list ? { status: 200, body: { refs: list } } : NOT_FOUND;
     }
     if (c === 'mentions' && d === undefined) {
       const entry = params.get('entry');
@@ -497,7 +588,7 @@ const flag = (v) => (v === null || v === '0' ? false : v === '1' ? true : null);
  * (M05-J07: `summary` appends a provenance summary; `evidence` is a private zip of the manuscript, receipts, verify.json and README.txt).
  * Read-only: the book folder is never written. 400 bad parameters, 404 unknown book, 500 { error: 'export_failed', problems } when verification fails.
  */
-async function handleExport(repository, bookId, params) {
+async function handleExport(repository, bookId, params, state = null, who = {}) {
   const format = params.get('format');
   if (format === null || !Object.hasOwn(FORMATS, format)) return badRequest(`format must be one of: ${Object.keys(FORMATS).join(', ')}`);
   const sceneTitles = flag(params.get('sceneTitles'));
@@ -505,8 +596,12 @@ async function handleExport(repository, bookId, params) {
   const page = params.get('page') ?? 'letter';
   if (page !== 'letter' && page !== 'a4') return badRequest('page must be letter or a4');
   const statusParam = params.get('excludeStatuses');
-  const excludeStatuses = statusParam === null || statusParam === '' ? [] : statusParam.split(',').map((x) => x.trim());
-  if (excludeStatuses.some((x) => !/^[A-Za-z0-9_-]{1,40}$/.test(x))) return badRequest('excludeStatuses must be a comma-separated list of status names');
+  // v3 Phase 9 M4: no excludeStatuses at all means the edition's own exclude_statuses; an empty value means none
+  const excludeStatuses = statusParam === null ? undefined : statusParam === '' ? [] : statusParam.split(',').map((x) => x.trim());
+  if (excludeStatuses?.some((x) => !/^[A-Za-z0-9_-]{1,40}$/.test(x))) return badRequest('excludeStatuses must be a comma-separated list of status names');
+  const editionParam = params.get('edition');
+  const edition = editionParam === null || editionParam === '' ? undefined : editionParam;
+  if (edition !== undefined && !(edition.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(edition))) return badRequest('edition must be an edition slug');
   const include = params.get('include') ?? 'manuscript';
   if (!INCLUDE_MODES.includes(include)) return badRequest(`include must be one of: ${INCLUDE_MODES.join(', ')}`);
   const sceneParam = params.get('scenes');
@@ -516,12 +611,65 @@ async function handleExport(repository, bookId, params) {
   if (!root) return NOT_FOUND;
   try {
     const verify = include === 'evidence' && typeof repository.verifyReceipts === 'function' ? await repository.verifyReceipts(bookId) : undefined;
-    return download(await exportBook(root, format, { excludeStatuses, sceneTitles, page, include, sceneIds, verify }));
+    const out = await exportBook(root, format, { excludeStatuses, sceneTitles, page, include, sceneIds, verify, edition });
+    await logExport(repository, state, who, bookId, { edition: edition ?? null, format, include, filename: out.filename, bytes: out.bytes.length, outcome: 'completed' });
+    return download(out);
   } catch (e) {
+    if (e instanceof ExportError && e.code === 'NO_EDITION') return { status: 404, body: { error: 'not_found', code: 'NO_EDITION', message: e.message } };
+    const failed = e instanceof ExportVerificationError || (e instanceof ExportError && e.code !== 'NOT_A_BOOK' && e.code !== 'BAD_OPTION');
+    if (failed) await logExport(repository, state, who, bookId, { edition: edition ?? null, format, include, filename: null, bytes: null, outcome: 'failed' });
     if (e instanceof ExportVerificationError) return { status: 500, body: { error: 'export_failed', problems: e.problems } };
     if (e instanceof ExportError) return e.code === 'NOT_A_BOOK' ? NOT_FOUND : badRequest(e.message);
     throw e;
   }
+}
+
+/**
+ * v3 Phase 9 M4: record one export in export-log.json (never file content). A failure to record is logged and never fails the export.
+ * The edition is the slug asked for, or the primary's slug (null for a book with no edition files). Only people are recorded (no share links).
+ * @param {any} repository @param {any} state @param {any} who @param {string} bookId
+ * @param {{ edition: string | null, format: string, include: string, filename: string | null, bytes: number | null, outcome: 'completed' | 'failed' }} row
+ */
+async function logExport(repository, state, who, bookId, row) {
+  try {
+    if (!state?.exportLog) return;
+    const owner = state.runOwner ? state.runOwner(who?.principal ?? null) : 'local';
+    if (!owner) return;
+    const book = await repository.getBook(bookId);
+    const slug = typeof book?.slug === 'string' ? book.slug : null;
+    if (!slug) return;
+    let edition = row.edition;
+    if (edition === null && typeof repository.resolveEdition === 'function') {
+      const r = await repository.resolveEdition(bookId);
+      edition = r?.ok && typeof r.edition?.slug === 'string' ? r.edition.slug : null;
+    }
+    const ext = row.format === 'markdown' ? 'md' : row.format;
+    const filename = row.filename ?? `${slug}${row.include === 'evidence' ? '-evidence.zip' : `.${ext}`}`;
+    const store = await state.exportLog();
+    const r = await store.add(bookId, { owner, book: slug, edition, format: row.format, include: row.include, filename, bytes: row.bytes, outcome: row.outcome });
+    if (!r.ok) process.stderr.write(`storyforge: export not recorded: ${r.message}\n`);
+  } catch (e) {
+    process.stderr.write(`storyforge: export not recorded: ${/** @type {any} */ (e)?.message ?? e}\n`);
+  }
+}
+
+/** GET /api/books/:b/exports/log[?limit=1..200]: the book's exports, newest first. The owner (and personal mode) sees every row; anyone else only their own. */
+async function handleExportLog(repository, state, bookId, params, who = {}) {
+  const raw = params.get('limit');
+  let limit = 50;
+  if (raw !== null) {
+    if (!/^[0-9]+$/.test(raw) || Number(raw) < 1 || Number(raw) > 200) return badRequest('limit must be a whole number from 1 to 200');
+    limit = Number(raw);
+  }
+  if (!(await repository.getBook(bookId))) return NOT_FOUND;
+  const me = state?.runOwner ? state.runOwner(who?.principal ?? null) : 'local';
+  if (me === null) return { status: 403, body: { error: 'forbidden', code: 'ROLE' } };
+  const store = state?.exportLog ? await state.exportLog().catch(() => null) : null;
+  if (!store) return { status: 200, body: { rows: [] } };
+  const everyone = me === 'local' || who?.principal?.role === 'owner';
+  const r = store.list(bookId, { ...(everyone ? {} : { owner: me }), limit });
+  if (!r.ok) return { status: 503, body: { error: 'unavailable', code: r.code, message: r.message } };
+  return { status: 200, body: { rows: r.rows } };
 }
 
 /** GET /api/books/:b/backup[?provenance=0|1]: the book folder as a zip (no .storyforge/; provenance/ only when asked). */
@@ -696,7 +844,7 @@ export function parseContextQuery(params) {
  * Which write route (if any) a method + path is. Anything else non-GET stays 405.
  * @param {string} method
  * @param {string} pathname
- * @returns {{ route: string, profileId?: string, bookId?: string, commentId?: string, sceneId?: string, entryId?: string, threadId?: string, eventId?: string, noteId?: string, n?: string, opId?: string, file?: string, goalId?: string, taskId?: string, tokenId?: string, webhookId?: string, scanId?: string, validationId?: string, sessionId?: string, runId?: string } | null}
+ * @returns {{ route: string, profileId?: string, bookId?: string, commentId?: string, sceneId?: string, entryId?: string, threadId?: string, eventId?: string, noteId?: string, n?: string, opId?: string, file?: string, goalId?: string, taskId?: string, tokenId?: string, webhookId?: string, slug?: string, scanId?: string, validationId?: string, sessionId?: string, runId?: string } | null}
  */
 export function matchWriteRoute(method, pathname) {
   const parts = pathname.split('/').filter(Boolean).map(decode);
@@ -710,6 +858,10 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'POST' && a === 'index' && b === 'rebuild' && c === undefined) return { route: 'index-rebuild' };
   if (method === 'POST' && a === 'books' && b === undefined) return { route: 'book-create' };
   if (method === 'POST' && a === 'series' && b === undefined) return { route: 'series-create' };
+  // v3 Phase 9 M6 (ADR 0014): universes are library-level records, like series (class admin)
+  if (method === 'POST' && a === 'universes' && b === undefined) return { route: 'universe-create' };
+  if (method === 'POST' && a === 'universes' && b !== undefined && c === undefined) return { route: 'universe-update', slug: b };
+  if (method === 'POST' && a === 'universes' && b !== undefined && c === 'series' && d === undefined) return { route: 'universe-series', slug: b };
   if (method === 'POST' && a === 'library' && b === 'open' && c === undefined) return { route: 'library-open' };
   if (method === 'POST' && a === 'library' && b === 'recent' && c === 'remove' && d === undefined) return { route: 'recent-remove' };
   if (method === 'POST' && a === 'library' && b === 'restore' && c === undefined) return { route: 'backup-restore' };
@@ -724,6 +876,9 @@ export function matchWriteRoute(method, pathname) {
     if (method === 'POST' && c !== undefined && d === 'secure' && e === undefined) return { route: 'ai-profile-secure', profileId: c };
     return null;
   }
+  // v3 ADR 0007: the caller's own workspace state (server.mjs answers it itself: it needs the signed-in account)
+  if (a === 'me' && b === 'workspace' && c === undefined && method === 'PUT') return { route: 'me-workspace-save' };
+  if (a === 'me' && b === 'notifications' && c === 'read' && d === undefined && method === 'POST') return { route: 'me-notifications-read' };
   // M07-J04 profiles: per-machine appearance settings (a file in the user config folder, never a library file)
   if (a === 'profile' && b === undefined && method === 'PUT') return { route: 'profile-save' };
   if (a === 'profile' && b === 'switch' && c === undefined && method === 'POST') return { route: 'profile-switch' };
@@ -737,6 +892,12 @@ export function matchWriteRoute(method, pathname) {
   if (a === 'plugins' && b === 'grants') {
     if (method === 'POST' && c === undefined) return { route: 'plugin-grant' };
     if (method === 'DELETE' && c !== undefined && d === undefined) return { route: 'plugin-revoke', tokenId: c };
+    return null;
+  }
+  // V3-P7 declarative extensions: the owner's approval (owner only in shared mode)
+  if (a === 'extensions' && b !== undefined && method === 'POST') {
+    if (c === 'approve' && d === undefined) return { route: 'extension-approve', slug: b };
+    if (c === 'revoke' && d === undefined) return { route: 'extension-revoke', slug: b };
     return null;
   }
   if (a === 'webhooks') {
@@ -797,11 +958,36 @@ export function matchWriteRoute(method, pathname) {
   // rename a book's title; put a standalone book into a series (owner only in shared mode)
   if (method === 'POST' && c === 'title' && d === undefined) return { route: 'book-title', bookId: b };
   if (method === 'POST' && c === 'move-to-series' && d === undefined) return { route: 'book-move-to-series', bookId: b };
+  if (method === 'POST' && c === 'detach-from-series' && d === undefined) return { route: 'book-detach-from-series', bookId: b }; // V3-P6
+  // V3-P6: canon snapshots of the series' shared codex: take one, trash one (owner only in shared mode)
+  if (method === 'POST' && c === 'canon' && d === undefined) return { route: 'canon-create', bookId: b };
+  if (method === 'POST' && c === 'canon' && d !== undefined && e === 'delete') return { route: 'canon-delete', bookId: b, slug: d };
+  // v3 Phase 4 (Preflight): the book details in book.md (subtitle, pen name, genre, language, edition, ISBN): an ordinary edit, no layout change
+  if (method === 'PUT' && c === 'metadata' && d === undefined) return { route: 'book-metadata', bookId: b };
   // M07-J02: goals file, revision tasks
   if (method === 'POST' && c === 'goals' && d === undefined) return { route: 'goal-set', bookId: b };
   if (method === 'DELETE' && c === 'goals' && d !== undefined && e === undefined) return { route: 'goal-remove', bookId: b, goalId: d };
   if (method === 'POST' && c === 'tasks' && d === undefined) return { route: 'task-create', bookId: b };
   if (method === 'POST' && c === 'tasks' && d !== undefined && e === 'status' && f === undefined) return { route: 'task-status', bookId: b, taskId: d };
+  if (method === 'POST' && c === 'tasks' && d !== undefined && e === 'priority' && f === undefined) return { route: 'task-priority', bookId: b, taskId: d }; // v3 Phase 9 M1
+  // v3 Phase 9 M3: decisions and inspiration notes
+  if (method === 'POST' && c === 'decisions' && d === undefined) return { route: 'decision-create', bookId: b };
+  if (method === 'POST' && c === 'decisions' && d !== undefined && e === undefined) return { route: 'decision-update', bookId: b, slug: d };
+  if (method === 'POST' && c === 'decisions' && d !== undefined && e === 'archive' && f === undefined) return { route: 'decision-archive', bookId: b, slug: d };
+  // v3 Phase 9 M4 (ADR 0012): editions ('init' is matched before the :slug update)
+  if (method === 'POST' && c === 'editions' && d === undefined) return { route: 'edition-create', bookId: b };
+  if (method === 'POST' && c === 'editions' && d === 'init' && e === undefined) return { route: 'edition-init', bookId: b };
+  if (method === 'POST' && c === 'editions' && d !== undefined && e === undefined) return { route: 'edition-update', bookId: b, slug: d };
+  if (method === 'POST' && c === 'editions' && d !== undefined && e === 'primary' && f === undefined) return { route: 'edition-primary', bookId: b, slug: d };
+  if (method === 'POST' && c === 'editions' && d !== undefined && e === 'archive' && f === undefined) return { route: 'edition-archive', bookId: b, slug: d };
+  if (method === 'POST' && c === 'inspiration' && d === 'note' && e === undefined) return { route: 'inspiration-note', bookId: b };
+  if (method === 'POST' && c === 'inspiration' && d === 'archive' && e === undefined) return { route: 'inspiration-archive', bookId: b };
+  // v3 Phase 9 M2: editorial passes and Defer
+  if (method === 'POST' && c === 'passes' && d === undefined) return { route: 'pass-create', bookId: b };
+  if (method === 'POST' && c === 'passes' && d !== undefined && e === undefined) return { route: 'pass-update', bookId: b, slug: d };
+  if (method === 'POST' && c === 'passes' && d !== undefined && e === 'archive' && f === undefined) return { route: 'pass-archive', bookId: b, slug: d };
+  if (method === 'POST' && c === 'review' && d === 'defer' && e === undefined) return { route: 'review-defer', bookId: b };
+  if (method === 'POST' && c === 'review' && d === 'reopen' && e === undefined) return { route: 'review-reopen', bookId: b };
   // M12 W3: chapter cast, knowledge and state events (the chapter's state event), the AI words of the writing log
   if (method === 'POST' && c === 'scenes' && d !== undefined && e === 'cast' && f === undefined) return { route: 'scene-cast', bookId: b, sceneId: d };
   if (method === 'POST' && c === 'knowledge' && d === undefined) return { route: 'ledger-knowledge-record', bookId: b };
@@ -869,6 +1055,7 @@ export function matchWriteRoute(method, pathname) {
   // M12 W4: the author's continuity settings (the app only; there is no plugin route for it)
   if (method === 'POST' && c === 'continuity' && d === 'settings' && e === undefined) return { route: 'continuity-settings-save', bookId: b };
   // M05-J06 suggestions: decide one hunk or every pending hunk; check one scene (read-only report)
+  if (method === 'POST' && c === 'suggestions' && d === 'batch' && e === undefined) return { route: 'suggestion-batch', bookId: b }; // V3-P5: decide several at once (before the :id route, which would take 'batch' as an id)
   if (method === 'POST' && c === 'suggestions' && d !== undefined && e === undefined) return { route: 'suggestion-decide', bookId: b, suggestionId: d };
   if (method === 'POST' && c === 'suggestions' && d !== undefined && e === 'hunks' && f !== undefined) return { route: 'suggestion-hunk-decide', bookId: b, suggestionId: d, hunkId: f };
   if (method === 'POST' && c === 'suggestions' && d === undefined) return { route: 'suggestion-create', bookId: b };
@@ -881,6 +1068,7 @@ export function matchWriteRoute(method, pathname) {
   // M05-J07: "Record now" (flush the author's pending changes to a scene into a receipt)
   if (method === 'POST' && c === 'receipts' && d === 'flush' && e === undefined) return { route: 'receipts-flush', bookId: b };
   if (method === 'POST' && c === 'attachments' && d === undefined) return { route: 'attachment-upload', bookId: b };
+  if (method === 'POST' && c === 'assets' && d === undefined) return { route: 'asset-upload', bookId: b }; // v3 Phase 9 M1: images for covers, inspiration, chapters, entries
   // M09-J01 canvases
   if (method === 'POST' && c === 'canvases' && d === undefined) return { route: 'canvas-create', bookId: b };
   if (method === 'PUT' && c === 'canvases' && d !== undefined && e === undefined) return { route: 'canvas-save', bookId: b, slug: d };
@@ -1151,6 +1339,7 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
   if (!isObject(body)) return badRequest('body must be a JSON object');
   if (match.route.startsWith('profile-')) return handleProfileWrite(match, body, state); // M07-J04: a file in the user config folder, no library file
   if (match.route.startsWith('plugin-') || match.route.startsWith('webhook-')) return handleIntegrationsWrite(repository, match, body, state); // M08-J02: files in the user config (or shared-data) folder, no library file
+  if (match.route.startsWith('extension-')) return handleExtensionsWrite(repository, match, body, state, ctx); // V3-P7: extensions.json in the user config (or shared-data) folder, no library file
   if (match.route === 'tools-save') return handleToolsWrite(state, body); // M13-J04: tools.json in the user config folder, no library file
   const off = await checkModule(repository, state, match); // M07-J04: a write of a module that is off is refused (403 MODULE_OFF) before anything runs
   if (off) return off;
@@ -1187,6 +1376,31 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
         body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '', ...(r.diagnostics?.length ? { diagnostics: r.diagnostics } : {}) },
       };
     }
+    case 'universe-create': {
+      const r = await repository.createUniverse({ title: body.title, slug: body.slug });
+      if (r.ok) return { status: 201, body: { ok: true, universeId: r.universeId, slug: r.slug, path: r.path } };
+      const taken = ['FOLDER_EXISTS', 'SLUG_TAKEN'].includes(r.code);
+      const mine = ['BAD_TITLE', 'BAD_SLUG', 'OUTSIDE_ROOT'].includes(r.code);
+      return {
+        status: taken ? 409 : mine ? 400 : 500,
+        body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '', ...(r.diagnostics?.length ? { diagnostics: r.diagnostics } : {}) },
+      };
+    }
+    case 'universe-update': {
+      if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
+      const r = await repository.updateUniverse(/** @type {string} */ (match.slug), { title: body.title, labels: body.labels, base_sha256: body.base_sha256 });
+      if (r.ok) return { status: 200, body: { ok: true, slug: r.slug, changed: r.changed, sha256: r.sha256, ...(r.unchanged ? { unchanged: true } : {}) } };
+      if (r.code === 'NOT_FOUND') return NOT_FOUND;
+      if (r.code === 'CONFLICT') return { status: 409, body: { error: 'conflict', code: 'CONFLICT', current: r.current ?? null } };
+      return { status: r.code === 'BAD_ARGS' ? 400 : 500, body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' } };
+    }
+    case 'universe-series': {
+      const r = await repository.setUniverseSeries(/** @type {string} */ (match.slug), { add: body.add, remove: body.remove });
+      if (r.ok) return { status: 200, body: { ok: true, slug: r.slug, series: r.series, moved_from: r.moved_from, changed: r.changed } };
+      if (r.code === 'NOT_FOUND') return NOT_FOUND;
+      if (r.code === 'CONFLICT') return { status: 409, body: { error: 'conflict', code: 'CONFLICT', current: r.current ?? null } };
+      return { status: r.code === 'BAD_ARGS' ? 400 : 500, body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' } };
+    }
     case 'book-title': {
       if (typeof body.title !== 'string') return badRequest('expected { title: string, base_sha256?: string }');
       if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
@@ -1196,6 +1410,20 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       if (r.code === 'CONFLICT') return { status: 409, body: { error: 'conflict', code: 'CONFLICT', current: r.current ?? null } };
       return {
         status: r.code === 'BAD_TITLE' ? 400 : r.code === 'ROLLED_BACK' ? 500 : 400,
+        body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' },
+      };
+    }
+    case 'book-metadata': {
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) return badRefs('expected { base_sha256: string, subtitle?, pen_name?, genre?, language?, edition?, isbn?, draft_version?, word_target?, planned_chapters?, planned_scenes?, milestones? }');
+      if (typeof body.base_sha256 !== 'string' || body.base_sha256 === '') return badRefs('base_sha256 is required: the sha256 of book.md as you read it');
+      const { base_sha256: baseSha256, ...patch } = body;
+      if (Object.keys(patch).length === 0) return badRefs('nothing to change: send at least one of subtitle, pen_name, genre, language, edition, isbn, draft_version, word_target, planned_chapters, planned_scenes, milestones');
+      const r = await repository.setBookMetadata(bookId, patch, { baseSha256 });
+      if (r.ok) return { status: 200, body: { ok: true, changed: r.changed, sha256: r.sha256, ...(r.unchanged ? { unchanged: true } : {}) } };
+      if (r.code === 'NOT_FOUND') return NOT_FOUND;
+      if (r.code === 'CONFLICT') return { status: 409, body: { error: 'conflict', code: 'CONFLICT', current: r.current ?? null } };
+      return {
+        status: r.code === 'ROLLED_BACK' ? 500 : 400,
         body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' },
       };
     }
@@ -1210,6 +1438,13 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
         status: r.code === 'NOT_FOUND' ? 404 : r.code === 'FOLDER_EXISTS' ? 409 : mine ? 400 : 500,
         body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' },
       };
+    }
+    // ---- V3-P6: leave the series (preview with dryRun; see packages/core/src/detach-book.mjs)
+    case 'book-detach-from-series': {
+      const r = await repository.detachBookFromSeries(bookId, { expectSeries: body.expectSeries, ...(body.dryRun === undefined ? {} : { dryRun: body.dryRun }), ...(body.copyShared === undefined ? {} : { copyShared: body.copyShared }) });
+      if (r.ok) return { status: 200, body: r };
+      const status = r.code === 'NOT_FOUND' ? 404 : r.code === 'BAD_ARGS' || r.code === 'OUTSIDE_ROOT' ? 400 : ['NOT_IN_SERIES', 'SERIES_CHANGED', 'FOLDER_TAKEN', 'COPY_FAILED'].includes(r.code) ? 409 : 500;
+      return { status, body: r };
     }
     case 'library-open': {
       if (!state?.host) return NOT_SUPPORTED;
@@ -1306,6 +1541,77 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       if (body.for !== undefined && !['ai', 'author'].includes(/** @type {any} */ (body.for))) return badRequest('for must be ai or author');
       const r = await repository.setTaskStatus(bookId, /** @type {string} */ (match.taskId), body.status, body.for !== undefined ? { for: /** @type {string} */ (body.for) } : {});
       return respond(r, 200, (x) => ({ ok: true, id: x.id, slug: x.slug, status: x.status, for: x.for, path: x.path }));
+    }
+    case 'decision-create': {
+      const r = await repository.createDecision(bookId, body);
+      return respond(r, 201, (x) => ({ ok: true, id: x.id, slug: x.slug, file: x.file }));
+    }
+    case 'decision-update': {
+      if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
+      const { base_sha256: baseSha256, ...patch } = body;
+      const r = await repository.updateDecision(bookId, /** @type {string} */ (match.slug), patch, baseSha256 !== undefined ? { baseSha256: /** @type {string} */ (baseSha256) } : {});
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, sha256: x.sha256 ?? null, ...(x.unchanged ? { unchanged: true } : {}) }));
+    }
+    case 'decision-archive': {
+      const r = await repository.archiveDecision(bookId, /** @type {string} */ (match.slug));
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, archived: x.archived }));
+    }
+    case 'edition-create': {
+      const r = await repository.createEdition(bookId, body);
+      return respond(r, 201, (x) => ({ ok: true, slug: x.slug, file: x.file, created: x.created }));
+    }
+    case 'edition-init': {
+      const r = await repository.initEditions(bookId);
+      return respond(r, 201, (x) => ({ ok: true, slug: x.slug, file: x.file, created: x.created }));
+    }
+    case 'edition-update': {
+      if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
+      const { base_sha256: baseSha256, ...patch } = body;
+      const r = await repository.updateEdition(bookId, /** @type {string} */ (match.slug), patch, baseSha256 !== undefined ? { baseSha256: /** @type {string} */ (baseSha256) } : {});
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, sha256: x.sha256 ?? null, ...(x.unchanged ? { unchanged: true } : {}) }));
+    }
+    case 'edition-primary': {
+      const r = await repository.setPrimaryEdition(bookId, /** @type {string} */ (match.slug));
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, ...(x.unchanged ? { unchanged: true } : {}) }));
+    }
+    case 'edition-archive': {
+      const r = await repository.archiveEdition(bookId, /** @type {string} */ (match.slug));
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, archived: x.archived }));
+    }
+    case 'inspiration-note': {
+      const r = await repository.setInspirationNote(bookId, { asset: body.asset, caption: body.caption, tags: body.tags, links: body.links });
+      return respond(r, 200, (x) => ({ ok: true, asset: x.asset, note_path: x.note_path, ...(x.unchanged ? { unchanged: true } : {}) }));
+    }
+    case 'inspiration-archive': {
+      const r = await repository.archiveInspiration(bookId, /** @type {string} */ (body.asset));
+      return respond(r, 200, (x) => ({ ok: true, asset: x.asset, archived: x.archived }));
+    }
+    case 'pass-create': {
+      const r = await repository.createPass(bookId, { title: body.title, goals: body.goals });
+      return respond(r, 201, (x) => ({ ok: true, id: x.id, slug: x.slug, file: x.file }));
+    }
+    case 'pass-update': {
+      if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
+      const { base_sha256: baseSha256, ...patch } = body;
+      const r = await repository.updatePass(bookId, /** @type {string} */ (match.slug), patch, baseSha256 !== undefined ? { baseSha256: /** @type {string} */ (baseSha256) } : {});
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, sha256: x.sha256 ?? null, ...(x.unchanged ? { unchanged: true } : {}) }));
+    }
+    case 'pass-archive': {
+      const r = await repository.archivePass(bookId, /** @type {string} */ (match.slug));
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, archived: x.archived }));
+    }
+    case 'review-defer':
+    case 'review-reopen': {
+      if (typeof body.ref !== 'string') return badRequest('expected { ref: "suggestion:<id>" | "task:<id>" | "continuity:<fingerprint>" }');
+      const by = ctx.principal?.kind === 'user' ? ctx.principal.id : 'local';
+      const r = await repository.setDeferred(bookId, body.ref, match.route === 'review-defer', { by });
+      return respond(r, 200, (x) => ({ ok: true, ref: x.ref, deferred: x.deferred, ...(x.unchanged ? { unchanged: true } : {}) }));
+    }
+    case 'task-priority': {
+      if (!Object.hasOwn(body, 'priority') || !(body.priority === null || ['high', 'medium', 'low'].includes(/** @type {any} */ (body.priority)))) return badRequest("expected { priority: 'high' | 'medium' | 'low' | null, base_sha256?: string }");
+      if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
+      const r = await repository.setTaskPriority(bookId, /** @type {string} */ (match.taskId), /** @type {any} */ (body.priority), body.base_sha256 !== undefined ? { baseSha256: /** @type {string} */ (body.base_sha256) } : {});
+      return respond(r, 200, (x) => ({ ok: true, id: x.id, slug: x.slug, priority: x.priority, path: x.path }));
     }
     // ---- M12 W3. scene-cast writes only the scene's `cast` key (never prose); the ledger routes only append state items to the chapter's "Chapter N (state)" event; activity-ai-log adds AI words to today's row.
     case 'scene-cast': {
@@ -1487,6 +1793,18 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       const r = await repository.decideSuggestion(bookId, /** @type {string} */ (match.suggestionId), { decision: body.decision, ...(match.route === 'suggestion-hunk-decide' ? { hunkId: match.hunkId } : {}) });
       return respondSuggestion(r, 200, (x) => ({ ok: true, decision: x.decision, hunkIds: x.hunkIds, opId: x.opId ?? null, undo: x.undo ?? null, suggestion: x.suggestion ?? null }));
     }
+    // ---- V3-P5: batch review. Each id is decided on its own, in order, with the same call as suggestion-decide; one refusal does not stop the rest.
+    case 'suggestion-batch': {
+      if (body.decision !== 'accept' && body.decision !== 'decline') return badRequest("expected { decision: 'accept' | 'decline' }");
+      const ids = body.ids;
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 50 || ids.some((x) => typeof x !== 'string' || x === '') || new Set(ids).size !== ids.length) return badRequest('expected { ids: 1 to 50 different suggestion ids }');
+      const results = [];
+      for (const id of ids) {
+        const r = await repository.decideSuggestion(bookId, id, { decision: body.decision });
+        results.push(r.ok ? { id, ok: true, opId: r.opId ?? null, status: r.suggestion?.status ?? null } : { id, ok: false, code: r.code, message: r.message ?? r.code });
+      }
+      return { status: 200, body: { results } };
+    }
     // ---- M07-J03b: a suggestion made by a person (a reviewer's "Suggest change"), comments, and the presence heartbeat
     case 'suggestion-create': {
       if (typeof body.target !== 'string' || body.target === '') return badRequest('expected { target: string, proposedText | proposedRange, rationale? }');
@@ -1541,7 +1859,7 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
     }
     default:
       if (match.route.startsWith('agent-')) return handleAgentWrite(repository, match, body, state);
-      if (match.route.startsWith('ai-')) return handleAiWrite(repository, match, body, state);
+      if (match.route.startsWith('ai-')) return handleAiWrite(repository, match, body, state, ctx);
       return handleStructure(repository, match, body, ctx);
   }
 }
@@ -1619,7 +1937,8 @@ async function handleStructure(repository, match, body, ctx = {}) {
     }
     case 'chapter-fields': {
       if (num === null) return NOT_FOUND;
-      const r = await repository.setChapterFields(bookId, num, { title: body.title, label: body.label, dryRun });
+      if (body.image !== undefined && body.image !== null && typeof body.image !== 'string') return badRequest('image must be a path under assets/ or null');
+      const r = await repository.setChapterFields(bookId, num, { title: body.title, label: body.label, image: body.image, dryRun });
       return respond(r, 200, structureBody);
     }
     case 'chapter-archive': {
@@ -1656,7 +1975,9 @@ async function handleStructure(repository, match, body, ctx = {}) {
     case 'entry-fields': {
       if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
       if (body.first_appearance !== undefined && body.first_appearance !== null && typeof body.first_appearance !== 'string') return badRequest('first_appearance must be a scene id or null');
-      const r = await repository.setEntryFields(bookId, /** @type {string} */ (match.entryId), { name: body.name, status: body.status, role: body.role, aliases: body.aliases, fields: body.fields, related: body.related, labels: body.labels, firstAppearance: body.first_appearance, dryRun, baseSha256: body.base_sha256 });
+      if (body.image !== undefined && body.image !== null && typeof body.image !== 'string') return badRequest('image must be a path under assets/ or null');
+      if (body.canon_level !== undefined && body.canon_level !== null && typeof body.canon_level !== 'string') return badRequest('canon_level must be primary, secondary, tentative or null');
+      const r = await repository.setEntryFields(bookId, /** @type {string} */ (match.entryId), { canonLevel: body.canon_level, facts: body.facts, states: body.states, name: body.name, status: body.status, role: body.role, aliases: body.aliases, fields: body.fields, related: body.related, labels: body.labels, firstAppearance: body.first_appearance, image: body.image, dryRun, baseSha256: body.base_sha256 });
       return respond(r, 200, structureBody);
     }
     case 'entry-slug': {
@@ -1690,6 +2011,17 @@ async function handleStructure(repository, match, body, ctx = {}) {
     case 'entry-copy-to-book': {
       const r = await repository.copyEntryIntoBook(bookId, /** @type {string} */ (match.entryId), { dryRun });
       return respond(r, created, structureBody);
+    }
+    // ---- V3-P6 canon snapshots: one journaled batch in the series store. NOT_IN_SERIES (a standalone book) and SLUG_TAKEN are 409.
+    case 'canon-create': {
+      const r = await repository.createCanon(bookId, { title: body.title, slug: body.slug, book: body.book, note: body.note });
+      if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, 201, (x) => ({ snapshot: x.snapshot, opId: x.opId }));
+    }
+    case 'canon-delete': {
+      const r = await repository.deleteCanon(bookId, /** @type {string} */ (match.slug));
+      if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, 200, (x) => ({ opId: x.opId }));
     }
     case 'labels-set': {
       if (body.scope !== undefined && body.scope !== 'book' && body.scope !== 'series') return badRequest("scope must be 'book' or 'series'");
@@ -1754,8 +2086,8 @@ async function handleStructure(repository, match, body, ctx = {}) {
     }
     case 'note-fields': {
       if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
-      const { title, canon, locked, tags, links, sources, type, author, year, publisher, url, accessed, locator } = body;
-      const r = await repository.setNoteFields(bookId, /** @type {string} */ (match.noteId), { title, canon, locked, tags, links, sources, type, author, year, publisher, url, accessed, locator, dryRun, baseSha256: body.base_sha256 });
+      const { title, canon, locked, tags, links, sources, stage, priority, type, author, year, publisher, url, accessed, locator } = body;
+      const r = await repository.setNoteFields(bookId, /** @type {string} */ (match.noteId), { title, canon, locked, tags, links, sources, stage, priority, type, author, year, publisher, url, accessed, locator, dryRun, baseSha256: body.base_sha256 });
       return respond(r, 200, structureBody);
     }
     case 'note-archive': {
@@ -2047,7 +2379,11 @@ async function handleStructure(repository, match, body, ctx = {}) {
  */
 export async function handleUpload(repository, match, { name, note, purpose = null, bytes }) {
   if (name === null || name.trim() === '') return badRequest('name is required (the file name)');
-  if (purpose !== null && purpose !== 'research' && purpose !== 'canvas') return badRequest('for must be research or canvas');
+  if (match.route === 'asset-upload') {
+    // v3 Phase 9 M1: images only, and the purpose is required
+    if (purpose === null || !['cover', 'inspiration', 'chapter', 'entry'].includes(purpose)) return badRequest('for must be cover, inspiration, chapter or entry');
+    if (note !== null) return badRequest('note is not used here');
+  } else if (purpose !== null && purpose !== 'research' && purpose !== 'canvas') return badRequest('for must be research or canvas');
   const r = await repository.uploadAttachment(/** @type {string} */ (match.bookId), { name, bytes, ...(note !== null ? { note } : {}), ...(purpose !== null ? { purpose } : {}) });
   if (r.ok) return { status: 201, body: { ok: true, path: r.path, name: r.name, markdown: r.markdown } };
   if (r.code === 'NOT_FOUND') return NOT_FOUND;

@@ -48,6 +48,29 @@ export function setFields(buf, edits) {
 }
 
 /**
+ * Remove the single-line scalar `key:` from the front matter (nothing to remove: unchanged). A multi-line or repeated key, or one with a comment, anchor or tag:
+ * REFUSED_UNSIMPLE_FIELD. Every other byte stays identical. (Moved here from codex.mjs in v3 Phase 9 M1, now shared; `changed` added.)
+ * @param {Buffer} bytes @param {string} key
+ * @returns {{ ok: true, buf: Buffer, changed: boolean } | { ok: false, code: string, field: string, message: string }}
+ */
+export function removeFrontMatterLine(bytes, key) {
+  const refuse = (message) => ({ ok: /** @type {const} */ (false), code: 'REFUSED_UNSIMPLE_FIELD', field: key, message });
+  const s = bytes.toString('latin1');
+  const range = frontMatterRange(s);
+  if (!range) return refuse('the file has no closed front matter');
+  const region = s.slice(range.start, range.end);
+  const re = new RegExp(`^${key}:[^\r\n]*(\r?\n|$)`, 'gm');
+  const hits = [...region.matchAll(re)];
+  if (hits.length === 0) return { ok: /** @type {const} */ (true), buf: bytes, changed: false };
+  if (hits.length > 1) return refuse(`"${key}" appears more than once`);
+  const [hit] = hits;
+  const rest = region.slice(hit.index + hit[0].length);
+  if (/^[ 	]+\S/.test(rest) || /^[|>&*!]/.test(hit[0].slice(key.length + 1).trim()) || /(^|[ 	])#/.test(hit[0])) return refuse(`"${key}" is not a single-line scalar without comment, anchor or tag`);
+  const next = region.slice(0, hit.index) + rest;
+  return { ok: /** @type {const} */ (true), buf: Buffer.from(s.slice(0, range.start) + next + s.slice(range.end), 'latin1'), changed: true };
+}
+
+/**
  * Is the front-matter line for `key` in the simple `key: <integer>` form (exactly once)?
  * @param {Buffer} buf @param {string} key
  */

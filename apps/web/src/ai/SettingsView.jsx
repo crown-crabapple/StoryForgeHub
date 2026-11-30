@@ -3,6 +3,7 @@
 // The only AI entry in the app is the AI tab's "Set up AI (optional)". StoryForge works completely without it; with no provider profile nothing is ever sent anywhere.
 import { useState } from 'react';
 import { useApi } from '../api.js';
+import { ExtensionsSettings } from '../extensions/ExtensionsSettings.jsx';
 import { ClaudeSettings } from '../integrations/ClaudePanel.jsx';
 import { PluginsSettings } from '../integrations/PluginsPanel.jsx';
 import { WebhooksSettings } from '../integrations/WebhooksPanel.jsx';
@@ -10,10 +11,12 @@ import { AiLevelSettings } from '../prefs/AiLevelSettings.jsx';
 import { EpubSettings } from '../prefs/EpubSettings.jsx';
 import { PreferencesSettings } from '../prefs/PreferencesSettings.jsx';
 import { SettingsTabs } from '../prefs/SettingsTabs.jsx';
+import { CustomModesSettings } from '../platform/CustomModesSettings.jsx';
 import { Link } from '../router.jsx';
 import { SETTINGS_SECTIONS, bookSettingsHref, settingsHref } from '../routes.js';
 import { useSession } from '../shared/session.jsx';
 import { backendText, hostOf, isInsecureCloud, keyStorageChoices, localityOf } from './model.js';
+import { factsLine } from './p5-model.js';
 import { LocalityBadge } from './parts.jsx';
 import { aiRequest, aiUrl } from './requests.js';
 
@@ -289,6 +292,7 @@ function ProfileRow({ profile, secureBackend = null, onEdit, onDelete, onChanged
       <div className="muted">
         {profile.kind === CLI_KIND ? `${profile.model} · Claude CLI on this server · signed in on the server` : `${profile.model} · ${profile.baseUrl} · ${storage}`}
       </div>
+      {factsLine(profile.facts) && <div className="muted ai-facts-line">{factsLine(profile.facts)}</div>}
       <div className="ai-actions">
         <button type="button" className="btn" onClick={() => onEdit(profile)}>
           Edit
@@ -503,6 +507,8 @@ export function SettingsView({ section = 'general' } = {}) {
   let body;
   if (!shown) body = <p>Only the owner of this library can change these settings.</p>;
   else if (section === 'appearance') body = <PreferencesSettings part="appearance" />;
+  else if (section === 'workspace') body = <CustomModesSettings />;
+  else if (section === 'extensions') body = <ExtensionsSettings />;
   else if (section === 'ai')
     body = (
       <>

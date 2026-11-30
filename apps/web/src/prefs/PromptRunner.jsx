@@ -5,6 +5,8 @@
 import { useState } from 'react';
 import { useApi } from '../api.js';
 import { hostOf } from '../ai/model.js';
+import { roleOptions } from '../ai/p5-model.js';
+import { FindingsList, RolePicker } from '../ai/p5-parts.jsx';
 import { CloudConfirm, ContextPreview, DiffView, LocalityBadge } from '../ai/parts.jsx';
 import { aiRequest, aiUrl, problemText } from '../ai/requests.js';
 import { useExchange } from '../ai/useExchange.js';
@@ -26,6 +28,7 @@ export function PromptRunner({ book, active, scene, selection, onClose }) {
   const { data: objects } = useApi(`/api/books/${encodeURIComponent(book.id)}/objects?kinds=entry,thread`);
   const { data: notes } = useApi(`/api/books/${encodeURIComponent(book.id)}/notes`);
   const [choice, setChoice] = useState('');
+  const [role, setRole] = useState('');
   const [step, setStep] = useState(0);
   const [previous, setPrevious] = useState('');
   const [picked, setPicked] = useState(/** @type {Record<string, string[]>} */ ({ entries: [], threads: [], notes: [] }));
@@ -77,7 +80,7 @@ export function PromptRunner({ book, active, scene, selection, onClose }) {
 
   async function preview() {
     // the server fills the placeholders and lists exactly what it would send; nothing leaves this computer yet
-    await ex.preview({ prompt: spec() });
+    await ex.preview({ prompt: spec(), ...(role ? { role } : {}) });
   }
 
   async function apply() {
@@ -156,6 +159,8 @@ export function PromptRunner({ book, active, scene, selection, onClose }) {
         </select>
       </div>
 
+      <RolePicker id="prompt-role" roles={roleOptions(library)} value={role} onChange={(v) => edit(() => setRole(v))} />
+
       {workflow && (
         <p role="status" className="muted">
           Step {step + 1} of {workflow.steps.length}: {prompt?.name ?? slug}. Every step is previewed and sent on its own.
@@ -229,7 +234,7 @@ export function PromptRunner({ book, active, scene, selection, onClose }) {
       {result && (
         <section aria-label="Reply">
           <h3>{rewriteResult ? 'Proposed rewrite' : 'Reply'}</h3>
-          {rewriteResult ? <DiffView before={ex.pkg?.selection?.text ?? selection?.text ?? ''} after={rewriteResult} /> : <pre className="ai-message-text">{result.reply}</pre>}
+          {rewriteResult ? <DiffView before={ex.pkg?.selection?.text ?? selection?.text ?? ''} after={rewriteResult} /> : result.findings ? <FindingsList bookId={book.id} result={result} refs={ex.pkg?.refs ?? []} /> : <pre className="ai-message-text">{result.reply}</pre>}
           {applied && <p role="status">Applied to the scene.</p>}
           {rewriteResult && !applied && result.suggestion && <p className="muted">Saved as a suggestion: the scene is unchanged until you accept a change.</p>}
         </section>

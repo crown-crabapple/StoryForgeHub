@@ -90,33 +90,24 @@ function page(books, extra = {}) {
 const cardLinks = (html) => [...html.matchAll(/<a\b[^>]*href="\/books\/([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({ id: decodeURIComponent(m[1]), inner: m[2] }));
 
 // ---------------------------------------------------------------- 6: render
-test('series section then standalone; books in series_number order with Book N labels', () => {
+test('series order: series books by number with "<series> · Book N" labels, then standalone books', () => {
   const html = page(ALL);
-  const series = html.indexOf('Harbour Lights');
-  const standalone = html.indexOf('Standalone');
-  assert.ok(series > -1, 'series heading');
-  assert.ok(standalone > series, 'Standalone section comes after the series sections');
-  const first = html.indexOf('First Light');
-  const second = html.indexOf('Second Light');
-  assert.ok(series < first && first < second && second < standalone, 'First Light, Second Light, then standalone');
-  assert.match(html, /Book 1\b/);
-  assert.match(html, /Book 2\b/);
-  assert.match(html, /<h2[^>]*>[^<]*Harbour Lights/);
-  assert.match(html, /<h2[^>]*>[^<]*Standalone/);
-  assert.ok(html.indexOf('North Road') > standalone);
+  const grid = html.slice(html.indexOf('class="card-grid'));
+  const first = grid.indexOf('First Light');
+  const second = grid.indexOf('Second Light');
+  assert.ok(first > -1 && first < second, 'First Light before Second Light');
+  assert.ok(second < grid.indexOf('North Road'), 'standalone books come after the series');
+  assert.match(html, /Harbour Lights · Book 1\b/);
+  assert.match(html, /Harbour Lights · Book 2\b/);
 });
 
-test('empty sections are not shown (no Standalone heading when every book is in a series)', () => {
-  const html = page([FIRST, SECOND]);
-  assert.match(html, /Harbour Lights/);
-  assert.doesNotMatch(html, /Standalone/);
-});
-
-test('header shows "Library" and the book count', () => {
+test('the page title is Creative Launchpad; the nav counts books, standalone books and each series', () => {
   const html = page([FIRST, SECOND, NORTH]);
-  assert.match(html, /<h1[^>]*>Library<\/h1>/);
-  assert.match(html, /3 books/);
-  assert.match(page([NORTH]), /1 book(?!s)/);
+  assert.match(html, /<h1[^>]*>Creative Launchpad<\/h1>/);
+  assert.match(html, /Your stories, series, and worlds — all in one place\./);
+  assert.match(html, /<span class="lp-nav-label">All books<\/span><span class="sf-count">3<\/span>/);
+  assert.match(html, /<span class="lp-nav-label">Standalone<\/span><span class="sf-count">1<\/span>/);
+  assert.match(html, /<span class="lp-nav-label">Harbour Lights<\/span><span class="sf-count">2<\/span>/);
 });
 
 test('image cover is an img with src and "Cover of <title>"; generated cover is named "Generated cover for <title>"', () => {
@@ -151,30 +142,31 @@ test('badges for missing, unsupported and outside covers; none for none/image', 
   assert.match(html, /title="[^"]*book\.md[^"]*"/);
 });
 
-test('archived books are hidden by default and a "Show archived" toggle is offered, off', () => {
+test('archived books are hidden by default and the Archived nav item is offered, off, with its count', () => {
   const html = page(ALL);
   assert.doesNotMatch(html, /Old Draft/);
-  const toggle = html.match(/<(?:input|button)\b[^>]*>[\s\S]{0,200}?Show archived|Show archived[\s\S]{0,200}?<input\b[^>]*>/);
-  assert.ok(toggle, 'Show archived control');
-  assert.doesNotMatch(toggle[0], /\bchecked\b|aria-pressed="true"/);
+  const toggle = html.match(/<button\b[^>]*aria-pressed="(?:true|false)"[^>]*><span class="lp-nav-label">Archived<\/span><span class="sf-count">1<\/span>/);
+  assert.ok(toggle, 'Archived control with a count of 1');
+  assert.match(toggle[0], /aria-pressed="false"/);
+  const shown = page(ALL, { initial: { showArchived: true } });
+  assert.match(shown, /Old Draft/);
+  assert.match(shown, /<button\b[^>]*aria-pressed="true"[^>]*><span class="lp-nav-label">Archived/);
 });
 
-test('status chips are real buttons with aria-pressed; All starts pressed', () => {
+test('filters: Status, Series, Genre and Sort selects, the search box and the layout toggle (Grid first)', () => {
   const html = page(ALL);
-  for (const label of ['All', 'Planning', 'Drafting', 'Revising', 'Complete']) {
-    assert.match(html, new RegExp(`<button\\b[^>]*aria-pressed="(?:true|false)"[^>]*>\\s*${label}\\s*<`), `${label} chip`);
-  }
-  assert.match(html, /<button\b[^>]*aria-pressed="true"[^>]*>\s*All\s*</);
-  assert.equal(count(html, /<button\b[^>]*aria-pressed="true"/g), 1);
+  for (const label of ['Status', 'Series', 'Genre', 'Sort']) assert.match(html, new RegExp(`<span class="sf-card-meta">${label}</span><select`), `${label} select`);
+  assert.match(html, /<option value="drafting">Drafting<\/option>/);
   assert.match(html, /Filter by title, series or pen name/);
-  assert.match(html, /<select\b/, 'sort select');
+  assert.match(html, /<button\b[^>]*aria-pressed="true"[^>]*>Grid</);
+  assert.match(html, /<button\b[^>]*aria-pressed="false"[^>]*>List</);
 });
 
 test('empty library: honest message, the library path and how to start', () => {
   const html = page([]);
   assert.match(html, /No books here yet\./);
   assert.match(html, /\/synthetic\/library/);
-  assert.match(html, /New book…<\/strong> above to start one/);
+  assert.match(html, /New book…<\/strong> from the New menu to start one/);
   assert.doesNotMatch(html, /arrives in the next update/);
   assert.doesNotMatch(html, /No books match/);
 });

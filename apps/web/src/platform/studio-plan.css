@@ -1,0 +1,51 @@
+/* Studio plan pages: styles for the plan-mode pages inside the StudioShell regions (explorer slot, inspector, main). Tokens only; loaded right after platform.css.
+   Canvas and Timeline add `is-studio` to their page only inside the studio, so the classic layout never meets these rules. */
+
+/* ---------- Canvas ---------- */
+
+/* The classic page is one screen tall through `.app:has(> .cv-page)`, which cannot match here (the page is inside .studio-main, not a direct child of .app).
+   Same idea one level down: the studio is exactly one screen, the body and the main column may shrink, and the page takes what the bars leave, so the board fills
+   the height and only the board, the explorer and the inspector scroll. */
+.studio:has(.cv-page.is-studio) {
+  height: 100dvh;
+  min-height: 0;
+}
+.studio:has(.cv-page.is-studio) .studio-body {
+  min-height: 0;
+}
+.studio:has(.cv-page.is-studio) .studio-main {
+  min-height: 0;
+}
+.cv-page.is-studio {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+
+/* the canvas list lives in the explorer: the explorer draws the column, the border and the scrolling */
+.studio-explorer-page .cv-list {
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* the inspector lives in the shell's right panel: the panel draws the width, the border, the padding and the scrolling */
+.studio-inspector-page .cv-inspector,
+.studio-inspector-page .cv-insp-hint {
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* ---------- Timeline ---------- */
+
+/* the event details moved to the shell inspector, so the page is one column */
+.tl.is-studio {
+  grid-template-columns: minmax(0, 1fr);
+}

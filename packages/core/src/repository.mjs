@@ -21,6 +21,7 @@
  *   status: string | null,
  *   path: string,
  *   scene_count: number,
+ *   chapter_count: number,
  *   word_count: number,
  *   error_count: number,
  *   warning_count: number,
@@ -36,6 +37,10 @@
  *   cover_state: 'image' | 'none' | 'missing' | 'unsupported' | 'outside',
  *   cover_url: string | null,
  *   blurb: string,
+ *   draft_version: string | null,
+ *   planned_chapters: number | null,
+ *   planned_scenes: number | null,
+ *   milestones: Record<string, { done: boolean, done_at?: string, target?: string }> | null,
  *   index_state: 'invalid' | 'ok',
  * }} BookSummary  `path` is relative to the library root, forward slashes ('' for a one-book root).
  *   `cover_url` is /api/books/:id/cover?v=<first 8 hex of the image's sha256> when cover_state is 'image'.
@@ -179,6 +184,28 @@
  *   getTask(bookId: string, ref: string): Promise<WriteResult & { task?: any, notes?: string, targets?: any[] }>,
  *   createTask(bookId: string, args: Record<string, any>): Promise<WriteResult & Record<string, any>>,
  *   setTaskStatus(bookId: string, ref: string, status: string, opts?: { for?: string }): Promise<WriteResult & Record<string, any>>,
+ *   setTaskPriority(bookId: string, ref: string, priority: string | null, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   listDecisions(bookId: string): Promise<any[] | null>,  (v3 Phase 9 M3)
+ *   createDecision(bookId: string, args: Record<string, unknown>): Promise<WriteResult & Record<string, any>>,
+ *   updateDecision(bookId: string, slug: string, patch: Record<string, unknown>, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   archiveDecision(bookId: string, slug: string): Promise<WriteResult & Record<string, any>>,
+ *   listInspiration(bookId: string): Promise<any[] | null>,
+ *   setInspirationNote(bookId: string, args: { asset?: unknown, caption?: unknown, tags?: unknown, links?: unknown }): Promise<WriteResult & Record<string, any>>,
+ *   archiveInspiration(bookId: string, asset: string): Promise<WriteResult & Record<string, any>>,
+ *   listEditions(bookId: string): Promise<{ editions: any[], virtual: boolean } | null>,  (v3 Phase 9 M4, ADR 0012)
+ *   resolveEdition(bookId: string, slug?: string): Promise<{ ok: true, edition: any } | { ok: false, code: 'NOT_FOUND' } | null>,
+ *   createEdition(bookId: string, args: Record<string, unknown>): Promise<WriteResult & Record<string, any>>,
+ *   initEditions(bookId: string): Promise<WriteResult & Record<string, any>>,
+ *   updateEdition(bookId: string, slug: string, patch: Record<string, unknown>, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   setPrimaryEdition(bookId: string, slug: string): Promise<WriteResult & Record<string, any>>,
+ *   archiveEdition(bookId: string, slug: string): Promise<WriteResult & Record<string, any>>,
+ *   listChapterImages(bookId: string): Promise<{ id: string, chapter: number, image: string, url: string }[] | null>,
+ *   listPasses(bookId: string): Promise<any[] | null>,  (v3 Phase 9 M2)
+ *   createPass(bookId: string, args: { title?: unknown, goals?: unknown }): Promise<WriteResult & Record<string, any>>,
+ *   updatePass(bookId: string, slug: string, patch: Record<string, unknown>, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   archivePass(bookId: string, slug: string): Promise<WriteResult & Record<string, any>>,
+ *   getDeferred(bookId: string): Promise<{ ref: string, at: string, by?: string }[] | null>,
+ *   setDeferred(bookId: string, ref: string, on: boolean, opts?: { by?: string }): Promise<WriteResult & Record<string, any>>,
  *   getLedger(bookId: string): Promise<{ promises: any[], questions: any[], clues: any[], counts: any } | null>,  (M12 W3)
  *   getCast(bookId: string, opts?: { chapter?: number }): Promise<{ scene: string, title: string | null, chapter: number, cast: any[] }[] | null>,
  *   setSceneCast(bookId: string, sceneId: string, args: { cast: { entry: string, role: string }[], baseSha256?: string, dryRun?: boolean }): Promise<StructureResult>,
@@ -229,12 +256,26 @@
  *     Promise<{ ok: true, bookId: string, path: string } | { ok: false, code: string, field: string | null, message: string, diagnostics?: any[] }>,
  *   createSeries(input: { title: string, slug?: string, status?: 'planned' | 'active' | 'complete' | 'archived' }):
  *     Promise<{ ok: true, seriesId: string, slug: string, path: string } | { ok: false, code: string, field: string | null, message: string, diagnostics?: any[] }>,
+ *   listUniverses(): Promise<{ id: string, slug: string, title: string | null, path: string, sha256: string | null, series: string[], labels: { name: string, color: string | null }[], entries: number }[]>,  (v3 Phase 9 M6, ADR 0014: every universe of the library, by slug; sha256 = universe.md, the base_sha256 of an update)
+ *   createUniverse(input: { title: string, slug?: string }):
+ *     Promise<{ ok: true, code: 'OK', universeId: string, slug: string, path: string } | { ok: false, code: string, field: string | null, message: string, diagnostics?: any[] }>,
+ *   updateUniverse(slug: string, patch: { title?: string, labels?: { name: string, color: string }[], base_sha256?: string }):
+ *     Promise<{ ok: true, code: 'OK', slug: string, changed: string[], sha256: string, unchanged?: true } | { ok: false, code: string, field?: string | null, message?: string, current?: null }>,
+ *   setUniverseSeries(slug: string, args: { add?: string, remove?: string }):
+ *     Promise<{ ok: true, code: 'OK', slug: string, series: string[], moved_from: string | null, changed: boolean, unchanged?: true } | { ok: false, code: string, field?: string | null, message?: string }>,
  *   moveBookToSeries(bookId: string, input: { seriesSlug: string, seriesNumber?: number }):
  *     Promise<{ ok: true, bookId: string, path: string, from: string, seriesSlug: string, seriesNumber: number, warning?: string } | { ok: false, code: string, field: string | null, message: string }>,
+ *   detachBookFromSeries(bookId: string, input: { expectSeries: string, dryRun?: boolean, copyShared?: boolean }): Promise<any>,  (v3 Phase 6: detach-book.mjs; preview with dryRun)
  *   setBookTitle(bookId: string, title: string, opts?: { baseSha256?: string }): Promise<WriteResult & { title?: string, unchanged?: boolean }>,  (only the title line of book.md; folder and slug stay)
+ *   setBookMetadata(bookId: string, patch: { subtitle?: string | null, pen_name?: string | null, genre?: string[] | string | null, language?: string | null, edition?: string | null, isbn?: string | null }, opts?: { baseSha256?: string }):
+ *     Promise<WriteResult & { changed?: string[], sha256?: string, unchanged?: boolean }>,  (v3 Phase 4: only those book.md lines; null or '' removes a key; BAD_ARGS with `field`; CONFLICT when baseSha256 is stale)
  *   search(q: string, opts?: { bookId?: string, kinds?: string[], limit?: number }):
  *     Promise<{ book_id: string | null, id: string, kind: string, title: string, path: string | null, snippet: string }[]>,
  *   getBacklinks(bookId: string, id: string): Promise<any[] | null>,
+ *   getOutlinks(bookId: string, id: string): Promise<any[] | null>,  (the link rows that start at `id`: getBacklinks rows plus `target_title`)
+ *   resolveRefs(bookId: string, refs: { kind: string, id: string }[]): Promise<{ ref: string, state: 'ok' | 'archived' | 'missing', kind: string, id: string, title: string | null, summary: string, facts?: Record<string, any> }[] | null>,  (v3 StoryRef summaries, request order)
+ *   listActivityFeed(bookId: string, opts?: { limit?: number }): Promise<{ id: string, at: string, last_at: string, count: number, who: { id: string | null, name: string | null }, actor: string, action: string, workflow: string, target: { kind: string, id: string, label: string, path: string } }[] | null>,  (v3 Phase 9 M5: receipts folded into rows, newest first, no text; limit 1..200 after folding; null for an unknown book)
+ *   refFiles(bookId: string, refs: { kind: string, id: string }[]): Promise<{ ref: string, state: 'ok' | 'archived' | 'missing', title: string | null, path: string | null }[] | null>,  (v3 Phase 5: book-relative file paths for scene, entry, thread, event, note, task refs; other kinds answer missing)
  *   getMentions(bookId: string, opts?: { entryId?: string, sceneId?: string }): Promise<{ entry_id: string, scene_id: string, count: number }[] | null>,
  *   getObjects(bookId: string, kinds?: string[]): Promise<{ id: string, kind: string, slug: string | null, title: string | null, type: string | null }[] | null>,
  *   indexStatus(bookId?: string): Promise<any>,
@@ -315,6 +356,13 @@
  *   restoreClue(bookId: string, slug: string, args?: { dryRun?: boolean, baseSha256?: string }): Promise<StructureResult>,  (also REFUSED_PATH_TAKEN)
  *   seriesPlan(bookId: string): Promise<null | { series: null } | { series: { slug: string, title: string | null }, books: { id, slug, title, series_number: number | null, logline: string | null, premise: string | null, synopsis: { type, name, body } | null, arcs: { character: { id, name, shared: true }, start: string | null, end: string | null, milestones: number }[] }[], characters: { id, name, books: { id, title, arc_slug }[] }[] }>,  (Story Planner M8, read-only: every book of the book's series in series_number order, then title; synopsis = first live one-page, else short; arcs = live arcs of series-shared characters; characters = shared entries with an arc in at least one book; null for an unknown book; { series: null } when the book is in no series; no access filtering here)
  *   planBadges(bookId: string): Promise<{ scenes: Record<string, { plan: boolean, goal: string | null, purpose: string | null, links_in: number, links_out: number, beats: { structure_slug: string, structure_name: string | null, primary: boolean, beat_id: string, beat_name: string | null }[], milestones: { arc_slug: string, name: string }[], relationships: { slug: string, name: string, change: string | null }[] }>, arcs: { slug: string, name: string }[], structures: { slug: string, name: string | null, primary: boolean, beats: { id: string, name: string | null, state: 'open' | 'done' | 'omitted', scenes: string[] }[] }[] } | null>,  (Story Planner M5: read-only projection for Board, Outline and Matrix; scenes has an entry for every live scene; links_in / links_out count live links whose other end also resolves (a live scene or a beat of a live structure); structures are live ones, primary first)
+ *   seriesTimeline(bookId: string): Promise<null | { series: { id, slug, title } | null, books: { id, slug, title, series_number: number | null, events: object[] }[], hidden: 0 }>,  (V3-P6, read-only: each book's own getTimeline events unchanged, books in series_number order; { series: null, books: [] } for a standalone book; null for an unknown book; no access filtering here)
+ *   seriesUsage(bookId: string, entryId: string): Promise<null | { shared: boolean, series: { id, slug, title } | null, books: { id, slug, title, series_number: number | null, links: number, mentions: number, scenes: { id, title }[], shadowed: boolean }[], hidden: 0 }>,  (V3-P6, read-only, index-backed: where a shared entry (id or slug) is used, one row per book of the series; shared: false and books: [] for the book's own entry or a standalone book; null for an unknown book or entry; may throw INDEX_NOT_READY)
+ *   listCanon(bookId: string): Promise<null | { series: { id, slug, title } | null, snapshots: { id, slug, title, taken, book: string | null, entries: number }[], problems: { path, message }[] }>,  (V3-P6 canon snapshots, read-only; a bad file is a problem, never an exception)
+ *   getCanon(bookId: string, slug: string): Promise<null | { series, id, slug, title, taken, book: string | null, note: string, entries: { id, slug, sha256 }[], drift: { id, slug, state: 'same' | 'changed' | 'archived' | 'removed' | 'added' }[] }>,
+ *   canonDiff(bookId: string, slug: string, entryId: string): Promise<null | { before: string | null, after: string | null }>,
+ *   createCanon(bookId: string, args: { title: string, slug?: string, book?: string, note?: string }): Promise<{ ok: true, code: 'OK', snapshot: { id, slug, title, taken, book, note, entries: number }, opId: string | null } | { ok: false, code: 'NOT_FOUND' | 'NOT_IN_SERIES' | 'BAD_ARGS' | 'SLUG_TAKEN' | string, field?: string, message?: string }>,  (one journaled series-store batch: objects, then canon/<slug>.md)
+ *   deleteCanon(bookId: string, slug: string): Promise<{ ok: true, code: 'OK', slug, opId: string | null } | { ok: false, code: 'NOT_FOUND' | 'NOT_IN_SERIES' | string }>,  (the snapshot file goes to the trash of the series store; the kept objects stay)
  *   close(): Promise<void>,
  * }} FileRepository
  *   While a book is `invalid` (a file broke outside the app) getBook serves the last valid structure plus `index_state`,

@@ -12,13 +12,13 @@ const EXTENSION = { markdown: 'md', docx: 'docx', epub: 'epub', pdf: 'pdf' };
  * The Export dialog: a format, whether scenes get titles, which statuses to leave out, the PDF page size. Export downloads the file; nothing in the
  * book is changed.
  * With EPUB chosen it also offers "Validate with EPUBCheck" (M13-J04): ticked, the dialog stays open while the EPUB is checked and then shows the outcome, the messages and the downloads.
- * @param {{ book: { id: string, slug?: string | null, acts?: any[] }, onClose: () => void, fetchImpl?: typeof fetch, initialValidate?: boolean, initialFormat?: string, pollMs?: number, sleep?: (ms: number) => Promise<void> }} props
+ * @param {{ book: { id: string, slug?: string | null, acts?: any[] }, onClose: () => void, fetchImpl?: typeof fetch, initialValidate?: boolean, initialFormat?: string, pollMs?: number, sleep?: (ms: number) => Promise<void>, edition?: { slug: string | null, name?: string, excludeStatuses?: string[] } | null, onExported?: () => void }} props
  *   `book` is the book detail from GET /api/books/:id (its scenes give the statuses to offer); `initialValidate` is the book's remembered `checks.epub.validate`.
  */
-export function ExportDialog({ book, onClose, fetchImpl, initialValidate = false, initialFormat = 'docx', pollMs, sleep }) {
+export function ExportDialog({ book, onClose, fetchImpl, initialValidate = false, initialFormat = 'docx', pollMs, sleep, edition = null, onExported = undefined }) {
   const [format, setFormat] = useState(initialFormat);
   const [sceneTitles, setSceneTitles] = useState(false);
-  const [leaveOut, setLeaveOut] = useState([]);
+  const [leaveOut, setLeaveOut] = useState(() => [...(edition?.excludeStatuses ?? [])]);
   const [page, setPage] = useState('letter');
   const [include, setInclude] = useState('manuscript');
   const [busy, setBusy] = useState(false);
@@ -28,7 +28,7 @@ export function ExportDialog({ book, onClose, fetchImpl, initialValidate = false
   const [note, setNote] = useState(/** @type {string | null} */ (null));
   const navigate = useNavigate();
   const live = useRef(new AbortController());
-  const statuses = statusesOf(book);
+  const statuses = [...statusesOf(book), ...(edition?.excludeStatuses ?? []).filter((s) => !statusesOf(book).includes(s))]; // an edition's own exclusions stay visible, so they can be unticked
   const checking = format === 'epub' && validate && include === 'manuscript';
   const running = check?.phase === 'running';
   useEffect(() => {
@@ -47,6 +47,7 @@ export function ExportDialog({ book, onClose, fetchImpl, initialValidate = false
       return;
     }
     saveBlob(r.blob, r.filename);
+    onExported?.();
     onClose();
   }
 
@@ -63,7 +64,7 @@ export function ExportDialog({ book, onClose, fetchImpl, initialValidate = false
     if (busy || running) return;
     setProblem(null);
     setCheck({ phase: 'running', id: null, job: null, cancelling: false });
-    const started = await startValidation(book.id, { sceneTitles, excludeStatuses: leaveOut }, fetchImpl);
+    const started = await startValidation(book.id, { sceneTitles, excludeStatuses: leaveOut, edition: edition?.slug ?? null }, fetchImpl);
     if (live.current.signal.aborted) return;
     if (!started.ok) {
       setCheck(null);
@@ -79,6 +80,7 @@ export function ExportDialog({ book, onClose, fetchImpl, initialValidate = false
       return;
     }
     setCheck({ phase: 'done', id: started.id, job: done.job, cancelling: false });
+    onExported?.();
   }
 
   async function cancelCheck() {
@@ -113,12 +115,12 @@ export function ExportDialog({ book, onClose, fetchImpl, initialValidate = false
   function submit(e) {
     e.preventDefault();
     if (checking) return runCheck();
-    return download(exportUrl(book.id, { format, sceneTitles, excludeStatuses: leaveOut, page, include }), include === 'evidence' ? `${book.slug ?? 'manuscript'}-evidence.zip` : `${book.slug ?? 'manuscript'}.${EXTENSION[format]}`);
+    return download(exportUrl(book.id, { format, sceneTitles, excludeStatuses: leaveOut, page, include, edition: edition?.slug ?? null }), include === 'evidence' ? `${book.slug ?? 'manuscript'}-evidence.zip` : `${book.slug ?? 'manuscript'}.${EXTENSION[format]}`);
   }
 
   return (
     <Dialog label="Export" onClose={close} className="export-dialog">
-      <h2>Export</h2>
+      <h2>{edition?.name ? `Export — ${edition.name}` : 'Export'}</h2>
       <form onSubmit={submit} noValidate>
         <fieldset className="field">
           <legend>Format</legend>

@@ -193,3 +193,21 @@ Every code in spec §11 has at least one case. A case may produce a second diagn
 ## M05-J01 additions (additive within v1)
 
 Event `state` (E102 / E301 / E302 at `state[i].slug|event|value`), `codex/_types` `values` (E102 at `values`), the `continuity-exception` kind (required `slug`, `fingerprint`, `rule`, `title`; E102 for a bad fingerprint or an empty body at `body`; W201 outside `planning/continuity/`) and `W307` (duplicate fingerprint, at `fingerprint`). `@storyforge/format` also exports `readText`, `STATE_EVENTS` and `FINGERPRINT_RE` for `@storyforge/continuity`.
+
+## v3 Phase 9 M6 additions: universes (ADR 0014, additive within v1)
+
+- **Kind `storyforge.universe/v1`**, id prefix `universe` (`universe_` and a 26-character ULID), required `slug` and `title`; fields `slug`, `title`, `series` (a list of series slugs), `labels` (like `series.md`: `{ name, color }`) and `previous_slugs`.
+- **Placement.** Only at `_universes/<slug>/universe.md`, and `slug` must equal the folder name. Anything else is `E102` (`slug`; a folder with no `universe.md`; a `schema` that is not `storyforge.universe/v1`). A `universe.md` anywhere else is not read. `_universes` joins the reserved top-level folders (`_templates`, `_prompts`, `_plugins`, `_extensions`): it is never a book or series, so discovery depth does not change.
+- **Universe codex.** `_universes/<slug>/codex/` and `archive/` hold universe-wide entries and type files, read and checked like a series' shared world (`loadShared`: E208, W201, W312 and the field checks). Their `file` is relative to the library root.
+- **Lookup.** book, then series, then universe: the nearer entry with the same slug wins. A series belongs to the first universe (by folder name) that lists it. Only a library root reads universes (a series or book root validates as before). A book outside any series, or whose series is in no universe, is unchanged.
+- **New codes** (library level, `checkUniverses` in `world.mjs`):
+
+| Code | Severity | Where | Meaning |
+| --- | --- | --- | --- |
+| `E213` | error | the universe.md, at `series[i]` | a series slug is listed by more than one universe (reported on every universe that lists it) |
+| `W321` | warning | the universe.md, at `series[i]` | a listed slug is no series of the library |
+| `W322` | warning | the series entry, at `slug` | a series entry has the same slug as an entry of its universe (the series one wins) |
+
+- `W309` now also fires for a book entry that shadows a universe entry. Its message names the universe (`this entry shadows the entry <slug> of the universe <title>; links in this book reach this one`). A slug the series also has is reported once, against the series (the nearer entry).
+- API additions: `extractUniverses(result)` (the universes validate() read: `id slug title path file series doc docs links`) and `extractShared(result, bookPath).universe` (`{ id, slug, title, path, docs, links }` or `null`). The `layers` of a book's link lookup are the book's own, the series', the universe's.
+- Fixture: `fixtures/hosted-import/_universes/saltmarsh-world/` (a universe listing the fixture's series, one universe codex entry). The new codes are exercised by `test/phase9-m6-format.test.mjs`, which builds its cases from `valid/tidewater`.

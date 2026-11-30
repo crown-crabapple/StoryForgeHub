@@ -1,0 +1,18 @@
+/* Studio revise pages: styles for the revise-mode pages inside the StudioShell regions (explorer slot, inspector, main). Tokens only; loaded right after platform.css.
+   Empty on purpose: the page migration for these views adds its rules here. */
+
+/* Continuity and Tasks: the filters live in the studio explorer, so the page grid is one column and the content takes the full width.
+   The classic .cf .codex-cat rules do not reach the portalled filters, so the filter buttons get the same reset here. */
+.nt.is-studio {
+  grid-template-columns: minmax(0, 1fr);
+}
+.studio-explorer-page .cf-subject select {
+  width: 100%;
+}
+.studio-explorer-page button.codex-cat {
+  background: none;
+  border: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}

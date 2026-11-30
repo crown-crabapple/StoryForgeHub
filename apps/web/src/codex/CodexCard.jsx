@@ -1,5 +1,8 @@
+import { EntryPortrait } from '../platform/EntryPortrait.jsx';
 import { LabelChip } from '../world/LabelChip.jsx';
-import { sharedBadge } from '../world/model.js';
+import { statementOf } from '../world/entry/canon-model.js';
+import { typeLine } from '../world/entry/entry-model.js';
+import { sharedBadge, sharedTitle } from '../world/model.js';
 import { blurbOf, chapterShort, explicitScenes, firstSeen, initialOf, roleLabel, scenesLabel, statusLabel } from './model.js';
 
 /** The round avatar: the entry's image (when it has a usable one) or the initial of its name. @param {{ entry: any, size?: 'card' | 'large' }} props */
@@ -23,22 +26,23 @@ export function StatusChip({ entry }) {
 
 /**
  * One card of the grid: avatar, name, role (or type), a one-line blurb, "First seen Ch N", "N scenes" and the status. The whole card is a
- * button that selects the entry (`aria-pressed`). Presentational.
+ * button that selects the entry (a Rule's Statement, when it has one, is the one-line summary) (`aria-pressed`). Presentational.
  * @param {{ entry: any, chapters?: { chapter: number, scene_ids?: string[] }[], types?: { type: string, name: string }[], selected?: boolean,
  *   tabIndex?: number, onSelect?: (entry: any) => void, labelDefs?: any[] | null, pending?: number }} props
+ *   `bookId` (studio): when given the card is drawn as a portrait card: the entry's EntryPortrait, its name, "<Type> · <role>", the one-line summary.
  *   `pending`: how many suggestions wait on the entry (a small badge in the card's head when above 0).
  *   A shared entry of the series carries a "Shared · <series title>" badge; its labels show as chips.
  */
-export function CodexCard({ entry, chapters = [], types = [], selected = false, tabIndex = 0, onSelect, labelDefs = null, pending = 0 }) {
+export function CodexCard({ entry, chapters = [], types = [], selected = false, tabIndex = 0, onSelect, labelDefs = null, pending = 0, bookId = null }) {
   const seen = firstSeen(entry, chapters);
   const scenes = explicitScenes(entry).length;
   return (
-    <button type="button" className="codex-card" aria-pressed={selected ? 'true' : 'false'} tabIndex={tabIndex} data-entry-id={entry.id} onClick={() => onSelect?.(entry)}>
+    <button type="button" className={bookId ? 'codex-card codex-card-portrait' : 'codex-card'} aria-pressed={selected ? 'true' : 'false'} tabIndex={tabIndex} data-entry-id={entry.id} onClick={() => onSelect?.(entry)}>
       <span className="codex-card-head">
-        <Avatar entry={entry} />
+        {bookId ? <EntryPortrait bookId={bookId} entry={entry} size={56} shape="rounded" /> : <Avatar entry={entry} />}
         <span className="codex-card-id">
           <span className="codex-card-name">{entry.name}</span>
-          <span className="codex-card-role">{roleLabel(entry, types)}</span>
+          <span className="codex-card-role">{bookId ? typeLine(entry, types) : roleLabel(entry, types)}</span>
         </span>
         {pending > 0 && (
           <span className="badge" aria-label={`${pending} pending ${pending === 1 ? 'suggestion' : 'suggestions'}`}>
@@ -47,10 +51,10 @@ export function CodexCard({ entry, chapters = [], types = [], selected = false, 
         )}
         <StatusChip entry={entry} />
       </span>
-      <span className="codex-card-blurb">{blurbOf(entry.sections)}</span>
+      <span className="codex-card-blurb">{statementOf(entry) || blurbOf(entry.sections)}</span>
       {(entry.shared || (entry.labels ?? []).length > 0) && (
         <span className="codex-card-tags">
-          {entry.shared && <span className="shared-badge">{sharedBadge(entry)}</span>}
+          {entry.shared && <span className="shared-badge" title={sharedTitle(entry)}>{sharedBadge(entry)}</span>}
           {(entry.labels ?? []).map((n) => (
             <LabelChip key={n} name={n} defs={labelDefs} />
           ))}

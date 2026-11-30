@@ -162,6 +162,7 @@ const ROUTES = [
   ['POST', `/api/books/${BOOK}/scenes/${SCENE}/apply-finding`, 'scene-apply-finding', 'write'],
   ['POST', `/api/books/${BOOK}/title`, 'book-title', 'admin'],
   ['POST', `/api/books/${BOOK}/move-to-series`, 'book-move-to-series', 'admin'],
+  ['PUT', `/api/books/${BOOK}/metadata`, 'book-metadata', 'write'],
   ['POST', '/api/recover', 'recover', 'admin'],
   ['POST', `/api/books/${BOOK}/repair`, 'repair', 'admin'],
   ['POST', '/api/ai/profiles', 'ai-profile-create', 'admin'],
@@ -751,4 +752,24 @@ test('shared CLI: the default shared-data folder is named by the library path ha
   assert.ok(sharedDirProblem('/some/library/accounts', '/some/library'));
   assert.ok(sharedDirProblem('/some/library', '/some/library'));
   assert.equal(sharedDirProblem('/some/library-accounts', '/some/library'), null);
+});
+
+test('roles: book details (PUT /metadata): an editor and the owner set them; a viewer, reviewer, share link and anonymous caller get 403/401 and book.md stays unchanged', async () => {
+  const t = await boot();
+  const bookSha = async () => (await t.call('GET', `/api/books/${BOOK}/raw?path=book.md`, { cookie: t.c.owner })).json.sha256;
+  const url = `/api/books/${BOOK}/metadata`;
+  const before = await libSnapshot(t);
+  for (const [who, cookie] of [['viewer', t.c.viewer], ['reviewer', t.c.reviewer], ['share', t.c.share], ['export share', t.c.exportShare], ['anonymous', undefined]]) {
+    const r = await t.call('PUT', url, { cookie, body: { base_sha256: await bookSha(), edition: `by ${who}` } });
+    assert.equal(r.status, who === 'anonymous' ? 401 : 403, `${who}: ${r.text}`);
+  }
+  assert.deepEqual(await libSnapshot(t), before, 'a refusal changes no library file');
+  const ed = await t.call('PUT', url, { cookie: t.c.editor, body: { base_sha256: await bookSha(), edition: 'First edition', isbn: '978-0-306-40615-7' } });
+  assert.equal(ed.status, 200, ed.text);
+  const own = await t.call('PUT', url, { cookie: t.c.owner, body: { base_sha256: await bookSha(), subtitle: 'A Novel' } });
+  assert.equal(own.status, 200, own.text);
+  const raw = (await t.call('GET', `/api/books/${BOOK}/raw?path=book.md`, { cookie: t.c.viewer })).json.body;
+  assert.match(raw, /^edition: First edition$/m);
+  assert.match(raw, /^subtitle: "?A Novel"?$/m);
+  assert.equal((await t.call('PUT', url, { cookie: t.c.editor, body: { base_sha256: 'f'.repeat(64), edition: 'x' } })).status, 409);
 });

@@ -9,6 +9,7 @@ The requirement list is [docs/contracts/H0-hosted-foundation.md](../../../../doc
 | Path | What it is |
 |---|---|
 | `library.md`, `_templates/`, `_prompts/`, `_plugins/` | The library root: a pen name, a template, a prompt and a workflow, a plugin manifest. |
+| `_universes/saltmarsh-world/` | One universe (ADR 0014): `universe.md` listing the `saltmarsh` series, and one universe-wide Codex entry (`codex/locations/the-drowned-coast.md`). |
 | `saltmarsh/` | One series: `series.md`, series-shared Codex entries (`codex/`, including `codex/_types/vessel.md`), and two books. |
 | `saltmarsh/salt-orchard/` | Book 1 (`series_number` 1): the whole of `salt-orchard`, plus every other kind, archived records, comment, suggestion, receipts, canvas, activity, assets and `.storyforge/revisions` (six restore points for one scene). |
 | `saltmarsh/the-salt-road/` | Book 2 (`series_number` 2): two scenes, a thread and an entry. A scene in book 1 links to it with `[[the-salt-road:salt-ledger]]`. |

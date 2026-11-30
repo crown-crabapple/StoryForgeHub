@@ -111,11 +111,11 @@
   white-space: pre-wrap;
 }
 .sy-text del {
-  background: rgb(220 70 70 / 0.22);
+  background: var(--danger-soft);
   text-decoration: line-through;
 }
 .sy-text ins {
-  background: rgb(70 170 90 / 0.25);
+  background: var(--ok-soft);
   text-decoration: underline;
 }
 .sy-dirty {

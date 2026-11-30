@@ -42,6 +42,7 @@ export const aiUrl = {
   send: (bookId) => `/api/books/${enc(bookId)}/ai/send`,
   apply: (bookId) => `/api/books/${enc(bookId)}/ai/apply`,
   discard: (bookId) => `/api/books/${enc(bookId)}/ai/discard`,
+  runs: (bookId) => `/api/books/${enc(bookId)}/ai/runs`,
   cancel: (bookId) => `/api/books/${enc(bookId)}/ai/cancel`,
   stream: (bookId, contextId, from) => `/api/books/${enc(bookId)}/ai/stream?context=${enc(contextId)}&from=${from}`,
   cover: (bookId) => `/api/books/${enc(bookId)}/ai/cover`,
@@ -59,6 +60,10 @@ export function problemText(r) {
   if (j.code === 'SCENE_CHANGED') return 'The scene changed after the preview, so nothing was written. Preview again to rewrite the current text.';
   if (j.code === 'KEYS_LOCKED') return `${j.message} Enter the key again in Settings, or restore the key file. Nothing was sent.`;
   if (j.code === 'CONTEXT_NOT_FOUND') return 'That preview expired (they last 15 minutes). Preview again.';
+  if (j.code === 'BAD_REF') return 'One of the story objects cannot be used as context. Remove it and preview again. Nothing was sent.';
+  if (j.code === 'REF_MISSING') return 'One of the story objects is gone, so it cannot be added to the context. Remove it and preview again. Nothing was sent.';
+  if (j.code === 'ROLE_NOT_FOUND') return 'That role no longer exists. Choose another role, or none, and preview again. Nothing was sent.';
+  if (j.code === 'AI_RUNS_DAMAGED') return 'The list of recent runs is damaged and cannot be read. AI still works; the file was left as it is.';
   if (typeof j.message === 'string') return j.message;
   return `The request failed (${r.status}).`;
 }

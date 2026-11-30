@@ -1,0 +1,465 @@
+/* Studio world pages: styles for the world-mode pages inside the StudioShell regions (explorer slot, inspector, main). Tokens only; loaded right after platform.css.
+   Empty on purpose: the page migration for these views adds its rules here. */
+
+/* Codex and Places: the entry details moved to the shell inspector, so the content takes the whole width. */
+.codex-body.is-studio {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- World explorer: entry types as collapsible groups, the active one open, and the World tools ---------- */
+.world-explorer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+.world-explorer-title {
+  font-family: var(--font-heading);
+  font-size: var(--fs-15);
+  font-weight: 600;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.world-explorer-groups,
+.world-explorer-entries,
+.world-explorer-tools {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.world-explorer-entries {
+  padding-left: var(--s5);
+}
+.world-explorer-type,
+.world-explorer-entry,
+.world-explorer-more {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-14);
+  text-align: left;
+  padding: var(--s1) var(--s2);
+  cursor: pointer;
+}
+.world-explorer-type:hover,
+.world-explorer-entry:hover,
+.world-explorer-more:hover {
+  background: var(--surface-2);
+}
+.world-explorer-type.sf-active,
+.world-explorer-entry.sf-active {
+  background: var(--active-bg);
+  border-color: var(--active-border);
+}
+.world-explorer-type-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.world-explorer-more {
+  color: var(--muted);
+}
+.world-explorer-tools-title {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--muted);
+  margin: var(--s3) 0 0;
+}
+
+/* ---------- Entry page: header card, tab row, content and relationships ---------- */
+.entry-page {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  min-width: 0;
+}
+.entry-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s5);
+  flex-wrap: wrap;
+}
+.entry-header-body {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.entry-header-type {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.entry-header-name {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--fs-17);
+  overflow-wrap: anywhere;
+}
+.entry-header-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.entry-header-chips:empty {
+  display: none;
+}
+.entry-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  margin: var(--s2) 0 0;
+}
+.entry-fact dt {
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.entry-fact dd {
+  margin: 0;
+  font-size: var(--fs-14);
+  overflow-wrap: anywhere;
+}
+.entry-header-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.entry-menu {
+  position: relative;
+}
+.entry-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.entry-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.entry-menu-list {
+  position: absolute;
+  right: 0;
+  z-index: 2;
+  margin-top: var(--s1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 200px;
+  padding: var(--s2);
+  background: var(--surface-overlay);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+.entry-page-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: var(--s4);
+  align-items: start;
+}
+.entry-page-main,
+.entry-page-side {
+  min-width: 0;
+}
+@container (max-width: 820px) {
+  .entry-page-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* the existing entry tabs, drawn as the design's tab row (the content is unchanged) */
+.entry-page-tabs .entry-tabs {
+  display: flex;
+  gap: var(--s1);
+  border-bottom: 1px solid var(--divider);
+  margin-bottom: var(--s4);
+}
+.entry-page-tabs .entry-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-14);
+  padding: var(--s2) var(--s3);
+  cursor: pointer;
+}
+.entry-page-tabs .entry-tab[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.entry-page-tabs .entry-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.entry-page-tabs .entry-panel[hidden] {
+  display: none;
+}
+.entry-page-tabs .codex-detail-section.sf-card {
+  padding: var(--s4);
+}
+.entry-overview-heading {
+  font-family: var(--font-heading);
+  font-size: var(--fs-15);
+  margin: var(--s3) 0 var(--s1);
+}
+
+/* relationships card: the entry in the centre, its relations on a ring, the relation on each line */
+.entry-relations-map {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  color: var(--muted);
+}
+.entry-relations-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.entry-relations-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 96px;
+  color: var(--text);
+  text-decoration: none;
+}
+.entry-relations-name {
+  font-size: var(--fs-12);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.entry-relations-line-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 96px;
+  padding: 0 var(--s1);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  text-align: center;
+}
+.entry-relations-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: var(--s3) 0 0;
+  padding: 0;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.entry-relations-full {
+  margin: var(--s3) 0 0;
+  font-size: var(--fs-13);
+}
+
+/* narrative inspector */
+.narrative-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.narrative-mini {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.narrative-mini-id {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.narrative-mini-name {
+  font-family: var(--font-heading);
+  overflow-wrap: anywhere;
+}
+.narrative-mini-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.narrative-list {
+  list-style: none;
+  margin: 0 0 var(--s2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: var(--fs-14);
+}
+.narrative-scene {
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  padding: 0 var(--s1);
+}
+.narrative-group h4 {
+  margin: var(--s2) 0 var(--s1);
+}
+
+/* the card grid of an entry list: portrait cards */
+.codex-card-portrait .codex-card-head {
+  align-items: flex-start;
+}
+
+/* the portrait with its change / remove buttons beneath */
+.entry-header-portrait {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  max-width: 150px;
+}
+.entry-portrait-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.entry-portrait-error {
+  margin: 0;
+  font-size: var(--fs-13);
+}
+
+/* ---------- Canon & world integration, Timeline & states, the canon chip and the arc stepper ---------- */
+.canon-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.canon-heading {
+  margin: var(--s2) 0 0;
+  font-size: var(--fs-13);
+  color: var(--muted);
+  font-weight: 600;
+}
+.canon-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: var(--fs-13);
+  color: var(--muted);
+  min-width: 0;
+}
+.canon-field input,
+.canon-field select {
+  font: inherit;
+  color: var(--text);
+}
+.canon-level {
+  max-width: 260px;
+}
+.canon-facts,
+.canon-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.canon-fact,
+.canon-state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+.canon-fact > .canon-form,
+.canon-state > .canon-form {
+  flex: 1 1 auto;
+}
+.canon-check {
+  color: var(--accent);
+}
+.canon-fact-body,
+.canon-state-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.canon-fact-actions {
+  display: flex;
+  gap: var(--s1);
+}
+.canon-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.canon-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+.canon-form-row .canon-field {
+  flex: 1 1 140px;
+}
+.canon-form-actions {
+  display: flex;
+  gap: var(--s2);
+}
+.canon-add {
+  align-self: flex-start;
+}
+.canon-timeline {
+  border-left: 2px solid var(--border);
+  margin-left: var(--s2);
+  padding-left: var(--s4);
+}
+.canon-state {
+  position: relative;
+}
+.canon-state-dot {
+  position: absolute;
+  left: calc(-1 * var(--s4) - 6px);
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.canon-state-name {
+  font-weight: 600;
+}
+.canon-state-range {
+  align-self: flex-start;
+}
+.canon-chip[data-canon='primary'] {
+  background: var(--active-bg);
+  border-color: var(--active-border);
+}
+.arc-stepper {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin: var(--s2) 0 0;
+  padding: 0;
+  font-size: var(--fs-12);
+}
+.arc-step {
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  padding: 1px 10px;
+}
+.arc-step + .arc-step::before {
+  content: '→ ';
+  color: var(--muted);
+}

@@ -1,12 +1,17 @@
 // The AI routes (M05-J04, M08-J03). Nothing here opens a connection itself: the outbound calls are @storyforge/ai's sendPackage / streamPackage / testConnection / discoverCapabilities / generateImage.
 // With no active provider profile for a book every AI route answers 409 AI_NOT_CONFIGURED and nothing is sent. The key never appears in a response.
-import { IMAGE_KIND, KeystoreError, cliAvailable, MAX_PROMPT_CHARS, buildContext, createAiSettings, createContextStore, discoverCapabilities, generateImage, hostOf, localityOf, publicProfile, redact, sendPackage, streamPackage, testConnection } from '@storyforge/ai';
+import { IMAGE_KIND, KeystoreError, accountUsage, cliAvailable, MAX_PROMPT_CHARS, buildContext, createAiSettings, createContextStore, discoverCapabilities, estimateCost, generateImage, hostOf, localityOf, messagesText, modelFacts, parseFindings, publicProfile, redact, sendPackage, streamPackage, testConnection } from '@storyforge/ai';
 import { createHash } from 'node:crypto';
 import { promptText, recordProvenance } from '@storyforge/core';
-import { resolvePromptRun } from './prompt-run.mjs';
+import { parseRef } from '@storyforge/format/story-ref';
+import { resolvePromptRun, resolveRole } from './prompt-run.mjs';
 
 const MAX_FILES = 100;
 const MAX_INSTRUCTION_CHARS = 20_000;
+const MAX_REFS = 50;
+const REF_KINDS = ['scene', 'entry', 'thread', 'event', 'note', 'task'];
+const RUNS_DEFAULT_LIMIT = 50;
+const RUNS_MAX_LIMIT = 200;
 
 /** @param {number} status @param {string} code @param {string} message @param {Record<string, unknown>} [extra] */
 const refuse = (status, code, message, extra = {}) => ({ status, body: { error: code, code, message, ...extra } });
@@ -84,11 +89,11 @@ function coverPrompt(book) {
  * @param {URLSearchParams} [params]
  * @returns {Promise<{ status: number, body: unknown, raw?: any }>}
  */
-export async function handleAiRead(repository, state, route, bookId, params = new URLSearchParams()) {
+export async function handleAiRead(repository, state, route, bookId, params = new URLSearchParams(), ctx = {}) {
   const service = serviceOf(state);
   const { settings } = service;
   if (route === 'profiles') {
-    const profiles = (await settings.list()).map((p) => ({ ...p, capabilities: service.discovery.get(p.id) ?? null }));
+    const profiles = (await settings.list()).map((p) => ({ ...p, capabilities: service.discovery.get(p.id) ?? null, facts: modelFacts(p.model) }));
     // `claudeCli`: whether this server offers the Claude CLI as a provider (its operator set STORYFORGE_CLAUDE_CLI); the path itself never leaves the server
     return { status: 200, body: { profiles, configFile: settings.configPath(), keystore: await settings.keystoreStatus(), claudeCli: cliAvailable() } };
   }
@@ -109,6 +114,7 @@ export async function handleAiRead(repository, state, route, bookId, params = ne
   }
   // everything below is part of the ai module: with it off the answer is 403, as for a write
   if (state?.moduleOn && !(await state.moduleOn(repository, 'ai', { bookId }))) return { status: 403, body: { error: 'MODULE_OFF', code: 'MODULE_OFF', module: 'ai', message: 'the ai module is turned off here' } };
+  if (route === 'runs') return listRuns(state, bookId, params, ctx);
   if (route === 'cover') {
     const image = await settings.activeImageProfile(bookId);
     const drafts = await repository.listCoverDrafts(bookId);
@@ -135,6 +141,57 @@ export async function handleAiRead(repository, state, route, bookId, params = ne
   return NOT_FOUND;
 }
 
+/** The run history of a book (V3-P5 section 5). The owner sees every run; anyone else only their own. In personal mode every run is "local". */
+async function listRuns(state, bookId, params, ctx) {
+  const raw = params.get('limit');
+  let limit = RUNS_DEFAULT_LIMIT;
+  if (raw !== null) {
+    if (!/^[0-9]+$/.test(raw) || Number(raw) < 1 || Number(raw) > RUNS_MAX_LIMIT) return badRequest(`limit must be a whole number from 1 to ${RUNS_MAX_LIMIT}`);
+    limit = Number(raw);
+  }
+  const me = state?.runOwner ? state.runOwner(ctx.principal ?? null) : 'local';
+  if (me === null) return { status: 403, body: { error: 'forbidden', code: 'ROLE' } };
+  const store = state?.aiRuns ? await state.aiRuns().catch(() => null) : null;
+  if (!store) return { status: 200, body: { runs: [] } };
+  const r = store.list(bookId, { ...(ctx.principal?.role === 'owner' ? {} : { owner: me }), limit });
+  if (!r.ok) return refuse(503, r.code, r.message);
+  return { status: 200, body: { runs: r.runs } };
+}
+
+/** Record one run; a failure to record is logged and never fails the request. Never text. */
+async function recordRun(state, owner, bookId, ctx, outcome, { tokens, code, findings } = {}) {
+  try {
+    if (!state?.aiRuns || !owner || ctx.runOpen !== true) return;
+    ctx.runOpen = false; // one record per send: a cancel racing a finishing send cannot record twice
+    const t = tokens ?? accountUsage(null, { promptText: messagesText(ctx.messages), completionText: '' });
+    const store = await state.aiRuns();
+    const r = await store.add(bookId, {
+      owner,
+      task: ctx.task,
+      ...(ctx.promptRun ? { prompt: ctx.promptRun } : {}),
+      ...(ctx.role ? { role: ctx.role.slug } : {}),
+      refs: ctx.refs.length,
+      files: ctx.files.length,
+      profileId: ctx.profileId,
+      model: ctx.model,
+      locality: ctx.provider.locality,
+      tokens: { prompt: t.promptTokens, completion: t.completionTokens, estimated: t.estimated },
+      contextSha256: ctx.contextSha256,
+      outcome,
+      ...(code ? { code } : {}),
+      ...(ctx.task === 'review' && findings !== undefined ? { findings } : {}),
+    });
+    if (!r.ok) process.stderr.write(`storyforge: ai run not recorded: ${r.message}\n`);
+    // v3 Phase 9 M5 (ADR 0013): a finished run tells its owner (an id only; never fails the request)
+    else if (outcome === 'completed' && state.notifications) {
+      const n = await state.notifications().then((x) => x.add(owner, { kind: 'ai-run', book: bookId, ref: String(r.run.id) }));
+      if (!n.ok) process.stderr.write(`storyforge: notification not written: ${n.message}\n`);
+    }
+  } catch (e) {
+    process.stderr.write(`storyforge: ai run not recorded: ${e?.message ?? e}\n`);
+  }
+}
+
 // ------------------------------------------------------------------ writes
 
 /**
@@ -143,17 +200,18 @@ export async function handleAiRead(repository, state, route, bookId, params = ne
  * @param {Record<string, any>} body
  * @param {any} state
  */
-export async function handleAiWrite(repository, match, body, state) {
+export async function handleAiWrite(repository, match, body, state, who = {}) {
   const service = serviceOf(state);
   const { settings } = service;
   try {
-    return await writeRoute(repository, match, body, state, service, settings);
+    return await writeRoute(repository, match, body, state, service, settings, who);
   } catch (e) {
     return keystoreRefusal(e);
   }
 }
 
-async function writeRoute(repository, match, body, state, service, settings) {
+async function writeRoute(repository, match, body, state, service, settings, who) {
+  const owner = state?.runOwner ? state.runOwner(who.principal ?? null) : null;
   switch (match.route) {
     case 'ai-profile-create': {
       const r = await settings.create(body);
@@ -236,7 +294,7 @@ async function writeRoute(repository, match, body, state, service, settings) {
     case 'ai-cover-generate':
       return generateCover(repository, service, bookId, body);
     case 'ai-cancel':
-      return cancelStream(service, bookId, body);
+      return cancelStream(service, bookId, body, state, owner);
     default:
       break;
   }
@@ -248,11 +306,11 @@ async function writeRoute(repository, match, body, state, service, settings) {
     case 'ai-context':
       return buildPackage(repository, service, bookId, profile, body);
     case 'ai-send':
-      return sendStored(repository, service, bookId, profile, body, state);
+      return sendStored(repository, service, bookId, profile, body, state, owner);
     case 'ai-apply':
       return applyStored(repository, service, bookId, body);
     case 'ai-discard':
-      return discardStored(repository, service, bookId, body);
+      return discardStored(repository, service, bookId, body, state, owner);
     default:
       return NOT_FOUND;
   }
@@ -266,14 +324,21 @@ async function writeRoute(repository, match, body, state, service, settings) {
 async function buildPackage(repository, { contexts }, bookId, profile, body) {
   let promptInfo = null;
   let sources = null;
+  let role = null;
+  if (body.role !== undefined && (typeof body.role !== 'string' || body.role === '')) return badRequest('role must be the slug of a role');
   if (body.prompt !== undefined) {
-    const run = await resolvePromptRun(repository, bookId, body.prompt);
+    const run = await resolvePromptRun(repository, bookId, body.prompt, body.role ?? null);
     if (!run.ok) return refuse(run.status, run.code, run.message);
     body = { ...body, task: run.task, instruction: run.instruction, files: run.files, selection: run.selection };
     promptInfo = run.prompt;
     sources = run.sources;
+    role = run.role;
+  } else if (body.role !== undefined) {
+    const found = await resolveRole(repository, body.role);
+    if (!found.ok) return refuse(found.status, found.code, found.message);
+    role = found.role;
   }
-  if (body.task !== 'chat' && body.task !== 'rewrite') return badRequest("task must be 'chat' or 'rewrite'");
+  if (body.task !== 'chat' && body.task !== 'rewrite' && body.task !== 'review') return badRequest("task must be 'chat', 'rewrite' or 'review'");
   if (typeof body.instruction !== 'string' || body.instruction.trim() === '' || body.instruction.length > MAX_INSTRUCTION_CHARS) {
     return badRequest(`instruction is required (up to ${MAX_INSTRUCTION_CHARS} characters)`);
   }
@@ -283,6 +348,30 @@ async function buildPackage(repository, { contexts }, bookId, profile, body) {
     const p = safeBookPath(raw);
     if (p === null) return badRequest(`not a file the context may read: ${typeof raw === 'string' ? raw.slice(0, 120) : String(raw)}`, 'BAD_PATH');
     if (!paths.includes(p)) paths.push(p);
+  }
+  // V3-P5 section 3: StoryRefs resolve to book files, appended after the files (duplicates dropped)
+  if (body.refs !== undefined && (!Array.isArray(body.refs) || body.refs.length > MAX_REFS || body.refs.some((x) => typeof x !== 'string'))) {
+    return badRequest(`refs must be a list of up to ${MAX_REFS} StoryRef strings`);
+  }
+  const parsedRefs = [];
+  for (const text of body.refs ?? []) {
+    const ref = parseRef(text, bookId);
+    if (!ref || !REF_KINDS.includes(ref.kind)) return badRequest(`not a ref the context may read: ${text.slice(0, 120)}`, 'BAD_REF');
+    if (!parsedRefs.some((x) => x.kind === ref.kind && x.id === ref.id)) parsedRefs.push(ref);
+  }
+  /** @type {{ ref: string, title: string, path: string }[]} */
+  const objects = [];
+  if (parsedRefs.length > 0) {
+    const found = await repository.refFiles(bookId, parsedRefs);
+    if (!found) return NOT_FOUND;
+    for (const r of found) {
+      if (r.state === 'missing' || typeof r.path !== 'string') return badRequest(`no such object: ${r.ref}`, 'REF_MISSING');
+      const p = safeBookPath(r.path);
+      if (p === null) return badRequest(`not a file the context may read: ${r.path.slice(0, 120)}`, 'BAD_PATH');
+      objects.push({ ref: r.ref, title: r.title ?? r.ref, path: p });
+      if (!paths.includes(p)) paths.push(p);
+    }
+    if (paths.length > MAX_FILES) return badRequest(`files and refs together may name at most ${MAX_FILES} files`);
   }
   /** @type {{ path: string, text: string, sha256: string, bytes: number }[]} */
   const files = [];
@@ -304,7 +393,7 @@ async function buildPackage(repository, { contexts }, bookId, profile, body) {
   }
 
   const locality = localityOf(profile.baseUrl);
-  const built = buildContext({ task: body.task, instruction: body.instruction, ...(selection ? { selectionText: selection.text } : {}), files }, { ...profile, locality });
+  const built = buildContext({ task: body.task, instruction: body.instruction, ...(selection ? { selectionText: selection.text } : {}), ...(role ? { role } : {}), ...(objects.length > 0 ? { objects } : {}), files }, { ...profile, locality });
   if (!built.ok) return badRequest(built.message, built.code);
   const pkg = built.package;
   const contextId = contexts.put({
@@ -315,6 +404,9 @@ async function buildPackage(repository, { contexts }, bookId, profile, body) {
     selection,
     files: pkg.files.filter((f) => f.included !== 'omitted').map((f) => ({ path: f.path, sha256: f.sha256 })),
     messages: pkg.messages,
+    role: role ? { slug: role.slug, name: role.name } : null,
+    refs: objects,
+    promptRun: promptInfo ? (promptInfo.workflow ? { workflow: promptInfo.workflow, step: promptInfo.step } : { slug: promptInfo.slug }) : null,
     model: profile.model,
     settings: pkg.settings,
     provider: pkg.provider,
@@ -324,6 +416,8 @@ async function buildPackage(repository, { contexts }, bookId, profile, body) {
     applied: false,
     record: null,
   });
+  const facts = modelFacts(profile.model);
+  const maxCompletionTokens = profile.maxTokens ?? 1024;
   return {
     status: 200,
     body: {
@@ -333,6 +427,11 @@ async function buildPackage(repository, { contexts }, bookId, profile, body) {
       tokens: pkg.tokens,
       provider: pkg.provider,
       contextSha256: pkg.contextSha256,
+      facts,
+      estimate: { promptTokens: pkg.tokens.estimate, maxCompletionTokens, costUsd: locality === 'local' || !facts ? null : estimateCost(facts, pkg.tokens.estimate, maxCompletionTokens) },
+      overWindow: facts ? pkg.tokens.estimate + maxCompletionTokens > facts.contextWindow : false,
+      role: role ? { slug: role.slug, name: role.name } : null,
+      refs: objects,
       ...(selection ? { selection: { sceneId: selection.sceneId, from: selection.from, to: selection.to, text: selection.text } } : {}),
       ...(promptInfo ? { prompt: promptInfo, sources } : {}),
     },
@@ -347,7 +446,7 @@ function storedContext({ contexts }, bookId, body) {
 }
 
 /** POST /api/books/:b/ai/cancel { contextId }: stop a running streamed send. Whatever had arrived is thrown away; nothing is applied, suggested or recorded. */
-function cancelStream(service, bookId, body) {
+async function cancelStream(service, bookId, body, state, owner) {
   const { ctx, refusal } = storedContext(service, bookId, body);
   if (refusal) return refusal;
   const job = ctx.stream;
@@ -355,6 +454,7 @@ function cancelStream(service, bookId, body) {
   job.state = 'cancelled';
   job.text = '';
   job.abort.abort();
+  await recordRun(state, owner, bookId, ctx, 'cancelled');
   return { status: 200, body: { ok: true, cancelled: true } };
 }
 
@@ -362,7 +462,7 @@ function cancelStream(service, bookId, body) {
  * POST /api/books/:b/ai/send { contextId, confirmCloud?, includeContext?, keepPrompt?, stream? }: sends exactly the stored messages.
  * With `stream: true` the answer is 202 at once and the reply is read from GET /ai/stream; it is only ever used (suggestion, record, apply) when the stream completed.
  */
-async function sendStored(repository, service, bookId, active, body, state) {
+async function sendStored(repository, service, bookId, active, body, state, owner) {
   const { settings } = service;
   const { ctx, refusal } = storedContext(service, bookId, body);
   if (refusal) return refusal;
@@ -384,6 +484,7 @@ async function sendStored(repository, service, bookId, active, body, state) {
   if (k.refusal) return k.refusal;
   const key = k.key;
   const stored = { model: ctx.model, messages: ctx.messages, settings: ctx.settings };
+  ctx.runOpen = true;
 
   if (body.stream === true) {
     const job = { state: 'running', text: '', abort: new AbortController(), result: null, error: null };
@@ -394,10 +495,11 @@ async function sendStored(repository, service, bookId, active, body, state) {
         job.state = 'error';
         job.text = '';
         job.error = { code: r.code, message: r.message };
+        await recordRun(state, owner, bookId, ctx, 'failed', { code: r.code });
         return;
       }
       try {
-        const done = await finishSend(repository, service, bookId, ctx, active, key, r, body, state);
+        const done = await finishSend(repository, service, bookId, ctx, active, key, r, body, state, owner);
         if (job.state !== 'running') return;
         if (done.status === 200) {
           job.result = done.body;
@@ -411,23 +513,35 @@ async function sendStored(repository, service, bookId, active, body, state) {
         job.state = 'error';
         job.text = '';
         job.error = { code: 'INTERNAL', message: 'the reply could not be saved' };
+        await recordRun(state, owner, bookId, ctx, 'failed', { code: 'INTERNAL' });
       }
     });
     return { status: 202, body: { ok: true, streaming: true, contextId: body.contextId } };
   }
 
   const r = await sendPackage(active, key, stored);
-  if (!r.ok) return refuse(502, r.code, r.message, r.status !== undefined ? { providerStatus: r.status } : {});
-  return finishSend(repository, service, bookId, ctx, active, key, r, body, state);
+  if (!r.ok) {
+    await recordRun(state, owner, bookId, ctx, 'failed', { code: r.code });
+    return refuse(502, r.code, r.message, r.status !== undefined ? { providerStatus: r.status } : {});
+  }
+  try {
+    return await finishSend(repository, service, bookId, ctx, active, key, r, body, state, owner);
+  } catch (e) {
+    await recordRun(state, owner, bookId, ctx, 'failed', { code: 'INTERNAL' });
+    throw e;
+  }
 }
 
 /** A completed reply (whole or streamed): its receipt, its suggestion (rewrite), the record and the usage row; then the answer to the author. */
-async function finishSend(repository, service, bookId, ctx, active, key, r, body, state) {
+async function finishSend(repository, service, bookId, ctx, active, key, r, body, state, owner) {
   const { settings } = service;
   const reply = redact(r.reply, [key], Infinity);
   const rewrite = ctx.task === 'rewrite';
   const core = rewrite ? reply.replace(/^\s+|\s+$/g, '') : null;
-  if (rewrite && core === '') return refuse(502, 'BAD_RESPONSE', 'the provider answered without any text');
+  if (rewrite && core === '') {
+    await recordRun(state, owner, bookId, ctx, 'failed', { code: 'BAD_RESPONSE' });
+    return refuse(502, 'BAD_RESPONSE', 'the provider answered without any text');
+  }
   // The selection keeps its own surrounding whitespace (a line-wise selection ends with the paragraph break); only its text is replaced.
   const original = ctx.selection?.text ?? '';
   const replacement = !rewrite ? null : original.trim() === '' ? core : `${/^\s*/.exec(original)[0]}${core}${/\s*$/.exec(original)[0]}`;
@@ -480,12 +594,15 @@ async function finishSend(repository, service, bookId, ctx, active, key, r, body
   }
   // M08-J03: the tokens of this request (the provider's own count, or an estimate marked as such), and the book's daily table when that is on
   const tokens = r.tokens;
+  // V3-P5 section 4: a review's findings; a cited ref is one whose file was in the sent package (full or truncated). Nothing is written to the book.
+  const review = ctx.task === 'review' ? parseFindings(reply, ctx.refs.filter((o) => ctx.files.some((f) => f.path === o.path)).map((o) => o.ref)) : null;
+  await recordRun(state, owner, bookId, ctx, 'completed', { tokens, ...(review ? { findings: review.findings.length } : {}) });
   if (await settings.usageOn(bookId)) {
     await Promise.resolve(repository.recordAiUsage?.(bookId, { profile: active.name, locality: ctx.provider.locality, promptTokens: tokens.promptTokens, completionTokens: tokens.completionTokens, estimated: tokens.estimated })).catch(() => {}); // advisory, like a receipt
   }
   return {
     status: 200,
-    body: { ok: true, contextId: body.contextId, contextSha256: ctx.contextSha256, reply, ...(rewrite ? { replacement, suggestion } : {}), model: r.model ?? ctx.model, usage: r.usage, tokens, record },
+    body: { ok: true, contextId: body.contextId, contextSha256: ctx.contextSha256, reply, ...(rewrite ? { replacement, suggestion } : {}), ...(review ? { findings: review.findings, unparsed: review.unparsed } : {}), model: r.model ?? ctx.model, usage: r.usage, tokens, record },
   };
 }
 
@@ -579,13 +696,14 @@ async function applyStored(repository, service, bookId, body) {
 }
 
 /** POST /api/books/:b/ai/discard { contextId }: nothing is written; the package is dropped. */
-async function discardStored(repository, service, bookId, body) {
+async function discardStored(repository, service, bookId, body, state, owner) {
   const { ctx, refusal } = storedContext(service, bookId, body);
   if (refusal) return refusal;
   if (ctx.stream?.state === 'running') {
     ctx.stream.state = 'cancelled';
     ctx.stream.text = '';
     ctx.stream.abort.abort();
+    await recordRun(state, owner, bookId, ctx, 'cancelled');
   }
   await emit(repository, {
     kind: 'ai.discard',

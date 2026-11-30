@@ -1,0 +1,110 @@
+/* Review queue, editorial studio layout (tokens only). Cards come from theme/cards.css. */
+.review-queue .rq-summary { margin: var(--s2) 0; font-weight: 600; }
+.review-queue .rq-style, .review-queue .rq-empty { margin: var(--s2) 0; }
+
+/* Header card and stat tiles */
+.review-queue .rq-header { display: grid; gap: var(--s4); margin-bottom: var(--s3); }
+.review-queue .rq-header-title { display: flex; align-items: center; gap: var(--s3); }
+.review-queue .rq-header-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--r-card); background: var(--active-bg); color: var(--accent-hover); }
+.review-queue .rq-eyebrow { margin: 0; font-size: var(--fs-12); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.review-queue .rq-header h1 { margin: 0; font-family: var(--font-heading); font-size: var(--fs-h2); }
+.review-queue .rq-subline { margin: 0; }
+.review-queue .rq-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); }
+.review-queue .rq-tile { display: grid; gap: var(--s1); border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-2); padding: var(--s3); }
+.review-queue .rq-tile-label { font-size: var(--fs-13); color: var(--muted); }
+.review-queue .rq-tile-value { font-family: var(--font-heading); font-size: var(--fs-h3); color: var(--text); }
+
+/* Two columns: the selected item (wide), the list (about 380px) */
+.review-queue .rq-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: var(--s4); align-items: start; }
+.review-queue .rq-main, .review-queue .rq-side-col { min-width: 0; }
+
+/* List card */
+.review-queue .rq-tabs { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); }
+.review-queue .rq-tab { border: 1px solid var(--border); border-radius: var(--r-pill); padding: 2px var(--s3); font-size: var(--fs-13); color: var(--text); text-decoration: none; }
+.review-queue .rq-tab:focus-visible, .review-queue .rq-title a:focus-visible, .rq-check input:focus-visible, .review-queue .rq-check-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.review-queue .rq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.review-queue .rq-item { padding: var(--s3); }
+.review-queue .rq-item.rq-selected { border-color: var(--accent); }
+.review-queue .rq-item p { margin: 0 0 var(--s1); }
+.rq-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--fs-13); }
+.rq-id { font-family: var(--font-mono); color: var(--muted); }
+.rq-sev-error { color: var(--danger); }
+.rq-sev-warning { color: var(--warning); }
+.review-queue .rq-title { font-weight: 600; overflow-wrap: anywhere; }
+.review-queue .rq-title a { color: var(--text); }
+.review-queue .rq-detail { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.review-queue .rq-hint { color: var(--accent-hover); font-size: var(--fs-13); }
+.review-queue .rq-badge { color: var(--muted); font-size: var(--fs-13); }
+.review-queue .rq-batch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s3); }
+.review-queue .rq-batch-label { font-weight: 600; font-size: var(--fs-13); }
+.review-queue .rq-batch-result:empty { display: none; }
+.review-queue .rq-batch-result { margin: var(--s2) 0 0; }
+.review-queue .rq-batch-result p { margin: 0 0 var(--s1); font-weight: 600; }
+
+/* Detail card */
+.review-queue .rq-detail-card { display: grid; gap: var(--s3); }
+.review-queue .rq-detail-card > * { margin: 0; }
+.review-queue .rq-where { font-size: var(--fs-13); }
+.review-queue .rq-detail-title { font-family: var(--font-heading); font-size: var(--fs-h3); margin: 0; }
+.review-queue .rq-paper { margin: 0; background: var(--paper-bg); color: var(--paper-text); border-radius: var(--r-card); padding: var(--s4); font-family: var(--font-prose); font-size: var(--fs-prose); }
+.review-queue .rq-paper-where { font-family: var(--font-ui); font-size: var(--fs-12); color: var(--paper-muted); margin-bottom: var(--s2); }
+.review-queue .rq-paper p { margin: 0 0 var(--s2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-queue .rq-paper mark { background: var(--paper-selection); color: var(--paper-text); border-bottom: 2px solid var(--paper-warning); }
+.review-queue .rq-line-n { font-family: var(--font-mono); font-size: var(--fs-12); color: var(--paper-muted); }
+.review-queue .rq-proposal { display: grid; gap: var(--s3); border-top: 1px solid var(--border); padding-top: var(--s3); }
+.review-queue .rq-proposal h3, .rq-inspector h3 { margin: 0; font-size: var(--fs-15); }
+.review-queue .rq-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s3); }
+.review-queue .rq-side { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-sunken); padding: var(--s3); min-width: 0; }
+.review-queue .rq-side h4 { margin: 0 0 var(--s2); font-size: var(--fs-13); color: var(--muted); }
+.review-queue .rq-side-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-prose); }
+.review-queue .rq-compare { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--fs-13); }
+.review-queue .rq-compare th, .review-queue .rq-compare td { border: 1px solid var(--border); padding: var(--s1) var(--s2); text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-queue .rq-compare tr[data-type='change'] td, .review-queue .rq-compare tr[data-type='left-only'] td:first-child, .review-queue .rq-compare tr[data-type='right-only'] td:last-child { background: var(--active-bg); }
+.review-queue .rq-pager { display: flex; align-items: center; gap: var(--s3); font-size: var(--fs-13); }
+.rq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rq-actions a.btn { text-decoration: none; }
+
+/* Editorial inspector */
+.rq-inspector { display: grid; gap: var(--s4); }
+.rq-insp-title { margin: 0; font-family: var(--font-heading); font-size: var(--fs-17); }
+.rq-quote { margin: 0 0 var(--s2); padding-left: var(--s3); border-left: 2px solid var(--active-border); font-family: var(--font-heading); font-style: italic; overflow-wrap: anywhere; }
+.rq-links { margin: 0; padding-left: var(--s4); }
+
+.rq-filters { display: grid; gap: var(--s3); padding: var(--s2); }
+.rq-group { border: 0; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+.rq-group legend { font-weight: 600; padding: 0; margin-bottom: var(--s1); }
+.rq-check { display: block; }
+.rq-note { font-size: var(--fs-13); margin: var(--s1) 0 0; }
+@media (max-width: 900px) {
+  .review-queue .rq-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* the studio page uses the whole centre (the generic .page cap is for reading pages) */
+main.page.review-queue {
+  max-width: none;
+}
+
+/* Editorial passes: explorer section, pass header, objectives, chapters reviewed */
+.rq-passes { display: grid; gap: var(--s2); padding: var(--s2); border-top: 1px solid var(--border); }
+.rq-passes-head { margin: 0; font-size: var(--fs-15); }
+.rq-pass-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+.rq-pass-link { display: flex; justify-content: space-between; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--r-card); color: var(--text); text-decoration: none; }
+.rq-pass-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rq-pass-link.sf-active { border: 1px solid var(--active-border); }
+.rq-pass-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rq-pass-label input { min-width: 0; }
+.review-queue .rq-header-trailing { margin-left: auto; }
+.rq-pass-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rq-pass-status { cursor: pointer; font: inherit; font-size: var(--fs-13); }
+.rq-pass-status:focus-visible, .rq-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rq-menu { position: relative; }
+.rq-menu-list { position: absolute; right: 0; z-index: 5; list-style: none; margin: var(--s1) 0 0; padding: var(--s1); min-width: 140px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-card); }
+.rq-menu-list button { width: 100%; text-align: left; background: none; border: 0; color: var(--text); padding: var(--s1) var(--s2); cursor: pointer; }
+.review-queue .rq-tile .sf-progress { display: block; }
+.review-queue .rq-pass-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s4); margin-bottom: var(--s3); align-items: start; }
+.rq-goals, .rq-chapter-list { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: var(--s2); }
+.rq-goal { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rq-goal-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rq-goal-done { text-decoration: line-through; color: var(--muted); }
+.rq-in-pass { display: block; margin-bottom: var(--s2); }
+.rq-add-pass select { max-width: 200px; }

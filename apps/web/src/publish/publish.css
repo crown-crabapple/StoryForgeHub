@@ -1,0 +1,342 @@
+/* v3 Phase 4: styles for this feature (tokens only). The Preflight page: the checks list, the EPUB validation part and the Book details form. */
+
+.preflight-page > section {
+  margin: 0 0 var(--s5);
+}
+.preflight-intro {
+  margin: 0 0 var(--s4);
+}
+.preflight-summary {
+  margin: 0 0 var(--s3);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+.preflight-summary[data-blocking]:not([data-blocking='0']) {
+  color: var(--danger);
+}
+.preflight-group {
+  margin: 0 0 var(--s3);
+}
+.preflight-group h3 {
+  margin: var(--s3) 0 var(--s2);
+}
+.preflight-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.preflight-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s2);
+  margin: 0 0 var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+}
+.preflight-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s1);
+  min-width: 7.5em;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.preflight-pass .preflight-badge {
+  color: var(--ok);
+}
+.preflight-advisory .preflight-badge {
+  color: var(--warning);
+}
+.preflight-blocking {
+  border-color: var(--danger);
+}
+.preflight-blocking .preflight-badge {
+  color: var(--danger);
+}
+.preflight-pending .preflight-badge {
+  color: var(--muted);
+}
+.preflight-text {
+  flex: 1 1 18em;
+}
+.preflight-detail {
+  flex-basis: 100%;
+  font-size: var(--fs-13);
+}
+.preflight-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s3) 0 var(--s2);
+}
+.preflight-note {
+  margin: 0;
+  font-size: var(--fs-13);
+}
+.preflight-epubcheck .validation-panel {
+  margin-top: var(--s3);
+}
+
+/* Book details & edition */
+.preflight-details .field {
+  margin: 0 0 var(--s3);
+}
+.preflight-details .field input[type='text'] {
+  width: 100%;
+  max-width: 32em;
+}
+.preflight-save {
+  margin: var(--s3) 0 var(--s1);
+}
+.preflight-status {
+  min-height: 1.5em;
+  margin: 0;
+}
+.preflight-readonly {
+  margin: 0;
+}
+.preflight-readonly-row {
+  margin: 0 0 var(--s2);
+}
+.preflight-readonly dt {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.preflight-readonly dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* In the studio the form lives in the inspector, which is narrow. */
+.studio-inspector-page .preflight-details .field input[type='text'] {
+  max-width: none;
+}
+
+/* The Publishing studio layout (tokens only). */
+.studio-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+.studio-page > section {
+  margin: 0;
+}
+.studio-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.studio-title {
+  margin: 0;
+  font-family: var(--font-heading);
+}
+.studio-edition {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+}
+.studio-edition {
+  flex-wrap: wrap;
+}
+.studio-edition-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.edition-chip {
+  cursor: pointer;
+}
+.edition-chip[aria-pressed='true'] {
+  border-color: var(--active-border);
+  font-weight: 600;
+}
+.edition-new,
+.edition-archive {
+  margin-top: var(--s3);
+}
+.edition-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--s3);
+}
+.edition-preset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.edition-history {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+}
+.edition-history th,
+.edition-history td {
+  text-align: left;
+  padding: var(--s1) var(--s2);
+  border-bottom: 1px solid var(--border);
+}
+.edition-history tr[data-outcome='failed'] td:last-child {
+  color: var(--danger);
+}
+.studio-edition-label {
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.studio-columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--s4);
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .studio-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.studio-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  min-width: 0;
+}
+.studio-card:focus-visible {
+  outline: 2px solid var(--active-border);
+  outline-offset: 2px;
+}
+.studio-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--s3);
+  margin: 0;
+}
+.studio-fact dt {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.studio-fact dd {
+  margin: 0;
+}
+.studio-card-link {
+  margin: var(--s3) 0 0;
+}
+.studio-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s3);
+}
+.studio-preview-frame {
+  height: 28rem;
+  background: var(--paper-bg, var(--surface));
+}
+.studio-cover {
+  display: flex;
+  gap: var(--s4);
+  align-items: flex-start;
+}
+.studio-cover-text p {
+  margin: 0 0 var(--s2);
+}
+.studio-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s3);
+}
+.studio-run .preflight-summary {
+  margin: 0;
+}
+.studio-exports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+.preflight-details .field {
+  margin-bottom: var(--s3);
+}
+.studio-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-nav-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.studio-nav-item {
+  flex: 1;
+  padding: var(--s2) var(--s3);
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.studio-nav-item:hover {
+  background: var(--surface-2);
+}
+.studio-nav-done {
+  color: var(--ok);
+  padding: 0 var(--s2);
+}
+.studio-mini {
+  display: flex;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+.studio-mini-text p {
+  margin: 0;
+}
+.studio-mini-title {
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+.studio-insp-section {
+  margin-bottom: var(--s4);
+}
+.studio-insp-section h3 {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-13);
+}
+.studio-insp-section p {
+  margin: 0 0 var(--s1);
+}
+.studio-insp-list {
+  margin: var(--s2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-13);
+}
+.studio-insp-word {
+  font-weight: 600;
+}
+.studio-mark-ok {
+  color: var(--ok);
+}
+.studio-mark-no {
+  color: var(--danger);
+}
+.studio-mark-todo {
+  color: var(--muted);
+}
+
+/* the studio page uses the whole centre (the generic .page cap is for reading pages) */
+main.page.preflight-page.is-studio {
+  max-width: none;
+}

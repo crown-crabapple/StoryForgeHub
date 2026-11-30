@@ -19,13 +19,25 @@ export const MORE_TABS = [
   { key: 'style', label: 'Style checks', path: '/style' },
 ];
 
+/** v3 Phase 4 studio pages: addresses of their own, reached from the modes (not listed in the classic tab bar or More menu). */
+export const STUDIO_TABS = [
+  { key: 'overview', label: 'Overview', path: '/overview' },
+  { key: 'queue', label: 'Review queue', path: '/queue' },
+  { key: 'graph', label: 'Graph', path: '/graph' },
+  { key: 'ideas', label: 'Ideas', path: '/ideas' },
+  { key: 'preflight', label: 'Preflight', path: '/preflight' },
+  { key: 'series', label: 'Series', path: '/series' },
+  { key: 'structure', label: 'Structure', path: '/structure' },
+  { key: 'studio', label: 'Studio', path: '/studio' },
+];
+
 /** The module a project tab belongs to (M07-J04): with the module off the tab disappears. `insights` and `tasks` are J02's pages, gated by id so they follow once they exist. */
-const TAB_MODULES = { plan: 'planner', timeline: 'timeline', continuity: 'continuity', notes: 'research', insights: 'insights', tasks: 'tasks', workspace: 'workspace' };
+const TAB_MODULES = { plan: 'planner', timeline: 'timeline', continuity: 'continuity', notes: 'research', insights: 'insights', tasks: 'tasks', workspace: 'workspace', ideas: 'research', structure: 'planner', studio: 'research' };
 /** @param {string} tab a PROJECT_TABS key @returns {string | null} */
 export const tabModule = (tab) => TAB_MODULES[tab] ?? null;
 
 /** Tabs that stay while any one of several modules is on: the Plan tab is the canvas page, so the planner or the board module keeps it (M10). */
-const TAB_ANY_MODULES = { plan: ['planner', 'board'] };
+const TAB_ANY_MODULES = { plan: ['planner', 'board'], structure: ['planner', 'board', 'threads', 'timeline'] };
 /**
  * Is the tab shown? A tab with no module always is; a tab with several modules when any is on; otherwise when its one module is on.
  * @param {string} tab a PROJECT_TABS key @param {(id: string) => boolean} moduleOn
@@ -42,23 +54,35 @@ const TAB_ALIASES = { canvas: 'plan' };
 
 /**
  * Where an old address should be replaced by: `/books/:id/canvas?canvas=x` -> `/books/:id/plan?canvas=x` (the search is kept as it is). Null when the address is current.
- * @param {string} pathname @param {string} [search] @returns {string | null}
+ * The hash is kept too, when it starts with '#'.
+ * @param {string} pathname @param {string} [search] @param {string} [hash] @returns {string | null}
  */
-export function redirectFor(pathname, search = '') {
+export function redirectFor(pathname, search = '', hash = '') {
   const m = /^\/books\/([^/]+)\/([^/]+)\/?$/.exec(pathname);
   if (!m || !Object.hasOwn(TAB_ALIASES, m[2])) return null;
   const t = PROJECT_TABS.find((x) => x.key === TAB_ALIASES[m[2]]);
-  return `/books/${m[1]}${t ? t.path : ''}${search}`;
+  return `/books/${m[1]}${t ? t.path : ''}${search}${typeof hash === 'string' && hash.startsWith('#') ? hash : ''}`;
+}
+
+/** The v3 mode pages, `/books/:id/<mode>`. 'plan' is deliberately absent: `/books/:id/plan` stays the existing tab route. */
+export const MODE_ROUTE_IDS = Object.freeze(['home', 'develop', 'world', 'write', 'revise', 'publish']);
+
+/** @param {string} bookId @param {string} mode a MODE_ROUTE_IDS id or 'plan' @returns {string | null} */
+export function modeHref(bookId, mode) {
+  if (mode !== 'plan' && !MODE_ROUTE_IDS.includes(mode)) return null;
+  return `/books/${encodeURIComponent(bookId)}/${mode}`;
 }
 
 /** The sections of Settings (the whole app: this profile, the AI providers, the integrations, the members). Each is a tab with its own address. */
 export const SETTINGS_SECTIONS = [
   { key: 'general', label: 'General' },
   { key: 'appearance', label: 'Appearance' },
+  { key: 'workspace', label: 'Workspace' },
   { key: 'ai', label: 'AI' },
   { key: 'integrations', label: 'Integrations' },
   { key: 'export', label: 'Export tools' },
   { key: 'books', label: 'Books' },
+  { key: 'extensions', label: 'Extensions' },
   { key: 'members', label: 'Members' },
 ];
 
@@ -74,18 +98,18 @@ export const settingsHref = (section = 'general') => (section === 'general' ? '/
 /** @param {string} bookId @param {string} [section] a BOOK_SETTINGS_SECTIONS key */
 export const bookSettingsHref = (bookId, section = 'general') => `/books/${encodeURIComponent(bookId)}/settings${section === 'general' ? '' : `/${section}`}`;
 
-const PLACEHOLDER_TABS = [...PROJECT_TABS.filter((t) => t.path !== ''), ...MORE_TABS].map((t) => t.key);
+const PLACEHOLDER_TABS = [...PROJECT_TABS.filter((t) => t.path !== ''), ...MORE_TABS, ...STUDIO_TABS].map((t) => t.key);
 
 /** @param {string} bookId @param {string} tab a PROJECT_TABS key */
 export function tabHref(bookId, tab) {
-  const t = [...PROJECT_TABS, ...MORE_TABS].find((x) => x.key === tab);
+  const t = [...PROJECT_TABS, ...MORE_TABS, ...STUDIO_TABS].find((x) => x.key === tab);
   return `/books/${encodeURIComponent(bookId)}${t ? t.path : ''}`;
 }
 
 /**
  * @param {string} pathname
  * @param {string} [search]
- * @returns {{ name: 'library' } | { name: 'settings', section?: string } | { name: 'bookSettings', bookId: string, section: string } | { name: 'members' } | { name: 'book', bookId: string, sceneId: string | null, file: string | null } | { name: 'tab', bookId: string, tab: string } | { name: 'interior', bookId: string } | { name: 'notfound' }}
+ * @returns {{ name: 'library' } | { name: 'settings', section?: string } | { name: 'bookSettings', bookId: string, section: string } | { name: 'members' } | { name: 'book', bookId: string, sceneId: string | null, file: string | null } | { name: 'tab', bookId: string, tab: string } | { name: 'interior', bookId: string } | { name: 'mode', bookId: string, mode: string } | { name: 'notfound' }}
  */
 export function parseRoute(pathname, search = '') {
   if (pathname === '/' || pathname === '') return { name: 'library' };
@@ -115,6 +139,7 @@ export function parseRoute(pathname, search = '') {
     return { name: 'book', bookId, sceneId: params.get('scene'), file: params.get('file') };
   }
   if (m[2] === 'interior') return { name: 'interior', bookId }; // M13-J05: a full page (Export > Book interior), not a tab
+  if (MODE_ROUTE_IDS.includes(m[2])) return { name: 'mode', bookId, mode: m[2] };
   if (PLACEHOLDER_TABS.includes(m[2])) return { name: 'tab', bookId, tab: m[2] };
   if (Object.hasOwn(TAB_ALIASES, m[2])) return { name: 'tab', bookId, tab: TAB_ALIASES[m[2]] }; // the old address; App replaces the URL (redirectFor)
   return { name: 'notfound' };

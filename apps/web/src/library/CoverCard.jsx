@@ -1,7 +1,12 @@
+import { useState } from 'react';
+import { BookCover } from '../platform/BookCover.jsx';
+import { landingHref } from '../platform/landing.js';
+import { useWorkspace } from '../platform/WorkspaceContext.jsx';
+import { addToCollection, collectionsOf, isPinned, removeFromCollection, togglePin } from '../platform/workspace-state.js';
 import { Link } from '../router.jsx';
 import { highlight } from '../SearchBox.jsx';
-import { coverColors } from './cover-palette.js';
 import { bookLabel } from './filter.js';
+import { kindLine } from './ResumeRow.jsx';
 import { ago } from './recent.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -23,20 +28,9 @@ const COVER_PROBLEMS = {
   },
 };
 
-/** The 2:3 cover: the book's image, or a cover generated from its title and pen name. */
+/** The 2:3 cover; the one implementation is platform/BookCover.jsx. */
 export function Cover({ book }) {
-  const title = book.title ?? book.slug ?? book.id;
-  if (book.cover_state === 'image' && book.cover_url) {
-    return <img className="cover cover-image" src={book.cover_url} alt={`Cover of ${title}`} loading="lazy" />;
-  }
-  const { background, color } = coverColors(book);
-  return (
-    <div className="cover cover-generated" role="img" aria-label={`Generated cover for ${title}`} style={{ backgroundColor: background, color }}>
-      <span className="cover-title">{title}</span>
-      <span className="cover-rule" style={{ backgroundColor: color }} />
-      {book.pen_name_display && <span className="cover-pen">{book.pen_name_display}</span>}
-    </div>
-  );
+  return <BookCover book={book} />;
 }
 
 export function WordProgress({ words, target }) {
@@ -58,7 +52,65 @@ export function WordProgress({ words, target }) {
 }
 
 /**
- * One book. The whole card is a single link (nothing interactive inside it).
+ * The pin button and the "Add to collection…" menu of a book card. They sit next to the card's link, never inside it. Pins and collections are the author's own (the workspace document).
+ * @param {{ book: any, title: string }} props
+ */
+function CardActions({ book, title }) {
+  const { workspace, update } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const pinned = isPinned(workspace, book.id);
+  const collections = collectionsOf(workspace);
+  return (
+    <div
+      className="card-actions"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          setOpen(false);
+          e.currentTarget.querySelector('.card-more')?.focus();
+        }
+      }}
+    >
+      <button type="button" className="card-action card-pin" aria-pressed={pinned} aria-label={`Pin ${title}`} onClick={() => update((s) => togglePin(s, book.id))}>
+        <span aria-hidden="true">{pinned ? '★' : '☆'}</span>
+      </button>
+      <div className="lp-menu">
+        <button type="button" className="card-action card-more" aria-haspopup="menu" aria-expanded={open} aria-label={`More actions for ${title}`} onClick={() => setOpen((o) => !o)}>
+          <span aria-hidden="true">⋯</span>
+        </button>
+        {open && (
+          <ul className="lp-menu-list" role="menu" aria-label={`Add ${title} to a collection`}>
+            <li role="presentation" className="lp-menu-head">
+              Add to collection…
+            </li>
+            {collections.length === 0 && (
+              <li role="presentation" className="lp-menu-empty secondary">
+                No collections yet. Use + under Collections in the left column.
+              </li>
+            )}
+            {collections.map((c) => {
+              const has = c.books.includes(book.id);
+              return (
+                <li role="none" key={c.id}>
+                  <button type="button" role="menuitemcheckbox" aria-checked={has} onClick={() => update((s) => (has ? removeFromCollection(s, c.id, book.id) : addToCollection(s, c.id, book.id)))}>
+                    <span aria-hidden="true">{has ? '✓ ' : ''}</span>
+                    {c.name}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One book. The card's link holds no controls: the pin button and the collection menu are its siblings.
  * @param {{ book: any, match?: { count: number, snippet: string | null, indexing: boolean } | null, query?: string }} props
  *   `match` is the book's content-search result while a search is active. `recent` (recent.js): when it was last opened or edited in this browser.
  */
@@ -66,17 +118,20 @@ export function CoverCard({ book, match = null, query = '', recent = null }) {
   const title = book.title ?? book.slug ?? book.id;
   const problem = COVER_PROBLEMS[book.cover_state];
   const attention = book.index_state === 'invalid' || book.error_count > 0;
+  const seriesName = book.series ? (book.series_title ?? book.series) : null;
   const label = book.series ? bookLabel(book) : null;
   const titleId = `card-title-${book.id}`;
+  const { workspace } = useWorkspace();
   return (
     <li className="card-item">
-      <Link to={`/books/${encodeURIComponent(book.id)}`} className="cover-card" aria-labelledby={titleId}>
+      <Link to={landingHref(workspace, book.id)} className="cover-card" aria-labelledby={titleId}>
         <Cover book={book} />
         <span className="card-body">
-          {label && <span className="card-label">{label}</span>}
           <span id={titleId} className="card-title">
             {title}
           </span>
+          <span className="card-kind secondary">{kindLine(book)}</span>
+          {seriesName && <span className="card-label">{label ? `${seriesName} · ${label}` : seriesName}</span>}
           {book.subtitle && <span className="card-subtitle">{book.subtitle}</span>}
           {book.pen_name_display && <span className="card-pen secondary">{book.pen_name_display}</span>}
           <span className="card-badges">
@@ -112,6 +167,7 @@ export function CoverCard({ book, match = null, query = '', recent = null }) {
           )}
         </span>
       </Link>
+      <CardActions book={book} title={title} />
     </li>
   );
 }

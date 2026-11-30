@@ -1,0 +1,917 @@
+/* StudioShell (v3): mode bar, tool rail, explorer, document tabs. Tokens only (new ones carry a fallback); loaded before responsive.css.
+   Layout: >= 1200 every region; 900-1199 the explorer is collapsed visually (its toggle still opens it); < 760 the tool rail is hidden and the mode bar scrolls inside itself. */
+
+.studio {
+  --studio-rail: var(--tool-rail, 66px);
+  --studio-modebar: var(--modebar, 48px);
+  --studio-explorer: var(--explorer, 240px);
+}
+.studio-body {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+.studio-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- mode bar ---------- */
+
+.modebar {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--studio-modebar);
+  padding: 0 var(--s4);
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+.modebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 36px;
+  min-height: 36px;
+  color: var(--text-3);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  cursor: pointer;
+}
+.modebar-toggle:hover,
+.modebar-toggle[aria-expanded='true'] {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.modes {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  overflow-x: auto;
+}
+.modes ul {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mode-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0 var(--s1);
+  padding: 8px 16px;
+  color: var(--text-2);
+  font-size: var(--fs-15);
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.mode-link:hover {
+  color: var(--text);
+  background: var(--surface-2);
+  text-decoration: none;
+}
+/* the current mode: filled and outlined, with the text at full strength */
+.mode-link[aria-current='page'] {
+  color: var(--text);
+  background: var(--active-bg, #5A3A1D);
+  border-color: var(--active-border, #A8682F);
+}
+.modebar-end {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--s2);
+}
+.layout-label {
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.layout-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  overflow: hidden;
+}
+.layout-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 34px;
+  padding: 0 var(--s3);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-13);
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--border);
+  cursor: pointer;
+}
+.layout-switch button:last-child {
+  border-right: 0;
+}
+.layout-switch button:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+/* pressed: filled with the active colour and bold, so it does not rely on colour alone */
+.layout-switch button[aria-pressed='true'] {
+  color: var(--text);
+  font-weight: 700;
+  background: var(--active-bg, #5A3A1D);
+  box-shadow: inset 0 0 0 1px var(--active-border, #A8682F);
+}
+
+/* ---------- top bar additions (the studio's top bar; TopBar.jsx) ---------- */
+
+.topbar .logo-word {
+  font-family: var(--font-heading);
+}
+.topbar .search {
+  flex: 0 1 460px;
+}
+.topbar .search input {
+  padding: 0 64px 0 36px;
+  border-radius: 999px;
+}
+.topbar .search-icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.topbar .search-hint {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  padding: 0 var(--s2);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-12);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.topbar .search-hint:hover {
+  color: var(--text);
+}
+.topbar .search-hint:focus-visible {
+  outline: var(--focus);
+  outline-offset: var(--focus-offset, 2px);
+}
+.topbar-book {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.topbar .book-settings-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  color: var(--text-3);
+  border-radius: var(--r-control);
+}
+.topbar .book-settings-link:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+.topbar .book-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.topbar .book-actions-menu {
+  padding: 0;
+}
+.topbar .book-actions .btn,
+.topbar .book-actions-menu .row-menu-button {
+  min-height: 36px;
+  padding: 0 10px;
+  border-color: transparent;
+  color: var(--text-3);
+  font-size: var(--fs-13);
+}
+.topbar .book-actions .btn:hover {
+  color: var(--text);
+  border-color: var(--border);
+}
+
+/* ---------- tool rail ---------- */
+
+.toolrail {
+  flex: none;
+  width: var(--studio-rail);
+  background: var(--surface);
+  border-right: 1px solid var(--divider);
+}
+.toolrail ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  height: 100%;
+  margin: 0;
+  padding: var(--s2) var(--s1);
+  list-style: none;
+}
+.tool-end {
+  margin-top: auto;
+}
+.tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 56px;
+  padding: var(--s1);
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-12);
+  line-height: 1.2;
+  text-align: center;
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: var(--r-control);
+  cursor: pointer;
+}
+.tool:hover {
+  color: var(--text);
+  background: var(--surface-2);
+  text-decoration: none;
+}
+.tool-accent,
+.tool-accent:hover {
+  color: var(--accent);
+}
+.tool[aria-current='page'] {
+  color: var(--text);
+  font-weight: 700;
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+}
+/* Advanced: the icon and label sit side by side in a wider rail */
+.studio-advanced .toolrail {
+  width: calc(var(--studio-rail) + 54px);
+}
+.studio-advanced .tool {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: var(--s2);
+  padding: var(--s1) var(--s3);
+  font-size: var(--fs-13);
+  text-align: left;
+}
+
+/* ---------- explorer ---------- */
+
+.explorer {
+  flex: none;
+  width: var(--studio-explorer);
+  min-width: 0;
+  padding: var(--s3);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border-right: 1px solid var(--divider);
+}
+.explorer-book {
+  margin: 0 0 var(--s2);
+  font-family: var(--font-heading);
+  font-size: var(--fs-15);
+  font-weight: 600;
+  color: var(--text);
+}
+.explorer-label {
+  margin: var(--s4) 0 var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.explorer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.explorer-link {
+  display: block;
+  min-height: var(--row-h, 36px);
+  padding: var(--s1) var(--s2);
+  color: var(--text-3);
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  border-left: 3px solid transparent;
+  border-radius: var(--r-sm);
+}
+.explorer-link:hover {
+  color: var(--text);
+  background: var(--surface-2);
+  text-decoration: none;
+}
+.explorer-link[aria-current='page'] {
+  color: var(--text);
+  font-weight: 700;
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+}
+.explorer-panel {
+  margin-top: var(--s4);
+}
+.contribution-unavailable {
+  padding: var(--s2) var(--s3);
+  color: var(--text-3);
+  font-size: var(--fs-13);
+  border: 1px dashed var(--border);
+  border-radius: var(--r-control);
+}
+
+/* ---------- explorer slot (pages portal their explorer content here, see regions.jsx) ---------- */
+
+.explorer-slot:not(:empty) {
+  margin-top: var(--s4);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--divider);
+}
+.studio-explorer-page {
+  min-width: 0;
+}
+/* the Manuscript outline in the explorer: the classic rail's sticky column and padding do not apply here */
+.studio-explorer-page .rail {
+  position: static;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border-right: 0;
+}
+
+/* ---------- inspector region (the right panel; the page's portal brings the <aside>) ---------- */
+
+.studio-inspector {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: var(--studio-inspector, 340px);
+  min-width: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border-left: 1px solid var(--divider);
+}
+.studio-inspector[hidden] {
+  display: none;
+}
+.studio-inspector-slot {
+  min-width: 0;
+}
+.studio-inspector-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  min-width: 0;
+  padding: var(--s5) var(--s4);
+}
+.studio-details-toggle {
+  flex: none;
+  min-height: 32px;
+  margin: 0 var(--s2);
+  padding: 0 var(--s3);
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-13);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  cursor: pointer;
+}
+.studio-details-toggle:hover,
+.studio-details-toggle[aria-expanded='true'] {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.studio .drawer-close-bar {
+  padding: var(--s3) var(--s4) 0;
+}
+.studio .workspace-main {
+  flex: 1 1 auto;
+}
+
+/* ---------- resize handles (ResizeHandle.jsx) ---------- */
+
+.resize-handle {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  width: 8px;
+  margin: 0 -4px;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+.resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+}
+.resize-handle:hover::after,
+.resize-handle:focus-visible::after {
+  background: var(--accent);
+}
+
+/* ---------- document tabs ---------- */
+
+.studio-tabrow {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+.studio-tabrow .doctabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 0;
+}
+.doctabs {
+  flex: none;
+  overflow-x: auto;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+.doctabs ul {
+  display: flex;
+  margin: 0;
+  padding: 0 var(--s2);
+  list-style: none;
+}
+.doctab {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  max-width: 220px;
+  border-bottom: 3px solid transparent;
+}
+.doctab-link {
+  min-width: 0;
+  padding: var(--s2) var(--s1) var(--s2) var(--s3);
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.doctab-link:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+.doctab-active {
+  border-bottom-color: var(--accent);
+  background: var(--accent-soft);
+}
+.doctab-link[aria-current='page'] {
+  color: var(--text);
+  font-weight: 700;
+}
+.doctab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.doctab-close:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+/* the "+" that keeps the current page in a new tab */
+.doctab-new {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.doctab-add {
+  min-width: 28px;
+  min-height: 28px;
+  margin-left: var(--s1);
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-15);
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.doctab-add:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.doctab-add:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* ---------- focus rings ---------- */
+
+.modebar-toggle:focus-visible,
+.mode-link:focus-visible,
+.layout-switch button:focus-visible,
+.topbar .book-settings-link:focus-visible,
+.tool:focus-visible,
+.explorer-link:focus-visible,
+.doctab-link:focus-visible,
+.doctab-close:focus-visible,
+.doctab-add:focus-visible,
+.resize-handle:focus-visible,
+.studio-details-toggle:focus-visible,
+.studio-inspector:focus-visible {
+  outline: var(--focus);
+  outline-offset: calc(-1 * var(--focus-offset, 2px));
+}
+
+/* ---------- focus mode ---------- */
+
+.studio.app-focus .studio-body {
+  display: block;
+}
+
+/* ---------- narrower windows ---------- */
+
+@media (max-width: 1199px) {
+  /* the explorer starts collapsed (StudioShell leaves it out); when the toggle opens it, it is a panel over the page */
+  .studio-body {
+    position: relative;
+  }
+  .studio .explorer {
+    position: absolute;
+    z-index: 30;
+    top: 0;
+    bottom: 0;
+    left: var(--studio-rail);
+    width: min(var(--studio-explorer), 85vw);
+    box-shadow: var(--shadow-2);
+  }
+  /* the inspector is a drawer over the page, opened by the Details button (the scrim is the shared .drawer-scrim) */
+  .studio .studio-inspector {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: min(var(--studio-inspector, 340px), 92vw);
+    box-shadow: var(--shadow-2);
+  }
+  .studio .studio-inspector[hidden] {
+    display: none;
+  }
+  .studio-advanced .toolrail {
+    width: var(--studio-rail);
+  }
+  .studio-advanced .tool {
+    flex-direction: column;
+    justify-content: center;
+    padding: var(--s1);
+    font-size: var(--fs-12);
+    text-align: center;
+  }
+}
+@media (max-width: 899px) {
+  .layout-switch button {
+    padding: 0 var(--s2);
+  }
+}
+@media (max-width: 759px) {
+  .toolrail {
+    display: none;
+  }
+  .studio .explorer {
+    left: 0;
+  }
+  .modebar {
+    gap: var(--s2);
+    padding: 0 var(--s2);
+  }
+  .modebar-end {
+    overflow-x: auto;
+    max-width: 55%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio *,
+  .studio *::before,
+  .studio *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- command palette (CommandPalette.jsx) ---------- */
+.dialog.cmdk-dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cmdk {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.cmdk-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.cmdk-input {
+  margin: var(--s3, 12px);
+  padding: var(--s2, 8px) var(--s3, 12px);
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--r-input, 10px);
+}
+.cmdk-input:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+.cmdk-list {
+  overflow-y: auto;
+  padding: 0 var(--s2, 8px) var(--s2, 8px);
+  border-top: 1px solid var(--divider);
+}
+.cmdk-group-title {
+  padding: var(--s3, 12px) var(--s2, 8px) var(--s1, 4px);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cmdk-option {
+  display: flex;
+  align-items: center;
+  gap: var(--s3, 12px);
+  width: 100%;
+  padding: var(--s2, 8px) var(--s3, 12px);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: var(--r-control, 8px);
+  cursor: pointer;
+}
+.cmdk-option:hover {
+  background: var(--surface-2);
+}
+.cmdk-option.cmdk-active {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+.cmdk-option-label {
+  flex: 1;
+  min-width: 0;
+}
+.cmdk-option.cmdk-disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+.cmdk-reason {
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.cmdk-kbd {
+  padding: 2px 6px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-12);
+  color: var(--text-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.cmdk-empty {
+  padding: var(--s4, 16px);
+  color: var(--text-3);
+}
+
+/* ---------- connections, previews, pins and basket (Connections.jsx, RefPreview.jsx, Collections.jsx) ---------- */
+
+.conn-list {
+  margin-bottom: var(--s1);
+}
+.conn-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+.conn-row .ref-link {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.conn-text {
+  padding: var(--s1) var(--s2);
+  color: var(--text-3);
+  font-size: var(--fs-13);
+}
+.conn-note {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.conn-empty {
+  margin: 0 0 var(--s2);
+  padding: 0 var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.conn-fix,
+.conn-pin,
+.conn-more,
+.conn-disclosure {
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.conn-pin,
+.conn-fix {
+  flex: none;
+  min-height: var(--row-h, 36px);
+  padding: 0 var(--s2);
+}
+.conn-more {
+  margin-left: var(--s2);
+  min-height: var(--row-h, 36px);
+}
+.conn-disclosure {
+  padding: var(--s1) var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+.conn-pin:hover,
+.conn-fix:hover,
+.conn-more:hover,
+.conn-disclosure:hover {
+  color: var(--text);
+}
+.conn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s2) 0;
+}
+.conn-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--fs-13);
+  color: var(--text-3);
+}
+.explorer-progress {
+  margin: var(--s4) 0 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--divider);
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+/* the preview card: fixed so the explorer's own scrolling never clips it; RefPreview.jsx puts it beside the trigger, inside the viewport */
+.ref-link {
+  min-width: 0;
+}
+.ref-link-plain {
+  display: block;
+  padding: var(--s1) var(--s2);
+  color: var(--text-3);
+  font-size: var(--fs-13);
+}
+.ref-card {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 16px));
+  max-height: min(60vh, 360px);
+  padding: var(--s3);
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-13);
+  line-height: 1.45;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.ref-card[hidden] {
+  display: none;
+}
+.ref-card > span {
+  display: block;
+}
+.ref-card-kind {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ref-card-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ref-card-note,
+.ref-card-state {
+  color: var(--text-3);
+}
+.ref-card-facts {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s2) 0 0;
+}
+.ref-card-facts div {
+  display: flex;
+  gap: var(--s2);
+}
+.ref-card-facts dt {
+  flex: none;
+  color: var(--muted);
+}
+.ref-card-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ref-card-summary {
+  margin-top: var(--s2);
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ref-card:not([hidden]) {
+    animation: ref-card-in 120ms ease-out;
+  }
+}
+@keyframes ref-card-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.conn-pin:focus-visible,
+.conn-fix:focus-visible,
+.conn-more:focus-visible,
+.conn-disclosure:focus-visible,
+.ref-link-anchor:focus-visible {
+  outline: var(--focus);
+  outline-offset: calc(-1 * var(--focus-offset, 2px));
+}

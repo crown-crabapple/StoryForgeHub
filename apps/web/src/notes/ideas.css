@@ -1,0 +1,106 @@
+/* v3 Phase 4: styles for this feature (tokens only). */
+.ideas-page {
+  max-width: 880px;
+}
+.ideas-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+.ideas-capture {
+  display: grid;
+  gap: var(--s2);
+  margin-bottom: var(--s5);
+  padding: var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+.ideas-capture h2 {
+  margin: 0;
+  font-size: var(--fs-h3);
+}
+.ideas-capture input,
+.ideas-capture textarea {
+  width: 100%;
+}
+.ideas-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ideas-card {
+  /* a sticky note: the tint is set inline from develop/model.js TINTS (a status token mixed into --surface) */
+  display: flex;
+  flex-direction: column;
+  padding: var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+.ideas-card[data-parked='true'] {
+  border-style: dashed;
+}
+.ideas-card-title {
+  margin: 0 0 var(--s1);
+  font-size: var(--fs-15);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ideas-card-meta,
+.ideas-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0 0 var(--s2);
+}
+.ideas-card-excerpt {
+  margin: 0 0 var(--s2);
+}
+.ideas-card-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding-top: var(--s3);
+}
+.ideas-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.ideas-card-triage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  padding-top: var(--s2);
+}
+.ideas-triage-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--fs-13);
+}
+.ideas-stage-track {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0 0 var(--s2);
+}
+.ideas-stage {
+  padding: var(--s1) var(--s3);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-13);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  cursor: pointer;
+}
+.ideas-stage:disabled {
+  cursor: default;
+}

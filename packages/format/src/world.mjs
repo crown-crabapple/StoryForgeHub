@@ -8,6 +8,7 @@ import { checkPlacement } from './placement.mjs';
 import { checkCodex } from './codex.mjs';
 import { parseText } from './frontmatter.mjs';
 import { checkFields, isIsoDate } from './schema.mjs';
+import { makeNamespace } from './links.mjs';
 
 /** @typedef {import('./load.mjs').Doc} Doc */
 
@@ -62,7 +63,7 @@ export function labelNames(doc) {
  */
 export function checkLabelRefs(docs, defined, add) {
   for (const d of docs) {
-    if (d.kind === 'book' || d.kind === 'series' || !Array.isArray(d.fm.labels)) continue;
+    if (d.kind === 'book' || d.kind === 'series' || d.kind === 'universe' || !Array.isArray(d.fm.labels)) continue;
     d.fm.labels.forEach((l, i) => {
       if (typeof l === 'string' && !defined.has(fold(l))) add('W311', d.file, `labels[${i}]`, `label ${l} is not defined by the book or its series`);
     });
@@ -71,15 +72,22 @@ export function checkLabelRefs(docs, defined, add) {
 
 /**
  * W309: a book-local entry, thread or event has the same slug as a shared entry of the series (the local one wins).
+ * With `universe` (shared docs and the universe's title) it also reports a local one that shadows a universe entry;
+ * a slug the series already carries is reported once, against the series (the nearer entry).
  * @param {Doc[]} localDocs @param {Doc[]} sharedDocs
  * @param {(code:string,file:string,loc:string,msg:string)=>void} add
+ * @param {{ shared: Doc[], title: string|null, slug: string|null }|null} [universe]
  */
-export function checkShadows(localDocs, sharedDocs, add) {
-  const shared = new Set(sharedDocs.filter((d) => d.kind === 'entry' && !d.archived && typeof d.fm.slug === 'string').map((d) => d.fm.slug));
-  if (shared.size === 0) return;
+export function checkShadows(localDocs, sharedDocs, add, universe = null) {
+  const live = (docs) => new Set(docs.filter((d) => d.kind === 'entry' && !d.archived && typeof d.fm.slug === 'string').map((d) => d.fm.slug));
+  const shared = live(sharedDocs);
+  const up = universe ? live(universe.shared) : new Set();
+  if (shared.size === 0 && up.size === 0) return;
   for (const d of localDocs) {
     if (d.archived || !['entry', 'thread', 'event'].includes(d.kind)) continue;
-    if (typeof d.fm.slug === 'string' && shared.has(d.fm.slug)) add('W309', d.file, 'slug', `this entry shadows the series entry ${d.fm.slug}; links in this book reach this one`);
+    if (typeof d.fm.slug !== 'string') continue;
+    if (shared.has(d.fm.slug)) add('W309', d.file, 'slug', `this entry shadows the series entry ${d.fm.slug}; links in this book reach this one`);
+    else if (up.has(d.fm.slug)) add('W309', d.file, 'slug', `this entry shadows the entry ${d.fm.slug} of the universe ${universe.title ?? universe.slug}; links in this book reach this one`);
   }
 }
 
@@ -153,6 +161,95 @@ export function checkTypedValues(entryDocs, ownDocs, seriesDocs, add) {
     for (const [label, value] of Object.entries(f)) {
       const def = defs.get(label);
       if (def && !fieldFits(def.kind, value, def.choices)) add('W312', d.file, `fields.${label}`, `${label} should be a ${def.kind} value`);
+    }
+  }
+}
+
+/**
+ * One universe (ADR 0014): its universe.md and its shared world.
+ * @typedef {{ name:string, path:string, file:string, slug:string|null, id:string|null, title:string|null, series:string[], rawSeries:string[], labels:Set<string>, doc:Doc,
+ *   shared:Doc[], ns:import('./links.mjs').Namespace, links:any[] }} UniverseCtx
+ */
+
+/**
+ * Load every `_universes/<name>/universe.md` of a library (E102 for a bad shape or a slug that is not the folder name) and the
+ * universe-wide entries under `_universes/<name>/codex/` and `archive/`. A folder without a usable universe.md is skipped.
+ * @param {string} libraryRoot absolute
+ * @param {(code:string,file:string,loc:string,msg:string)=>void} add
+ * @returns {Promise<{ universes: UniverseCtx[], docs: Doc[] }>} `docs` are every typed document read (universe.md files and their entries), for E201
+ */
+export async function loadUniverses(libraryRoot, add) {
+  const dir = path.join(libraryRoot, '_universes');
+  /** @type {UniverseCtx[]} */
+  const universes = [];
+  /** @type {Doc[]} */
+  const docs = [];
+  if (!(await isDirectory(dir))) return { universes, docs };
+  for (const name of await listDirs(dir)) {
+    const rel = `_universes/${name}`;
+    const file = `${rel}/universe.md`;
+    const abs = path.join(dir, name, 'universe.md');
+    if (!(await isFile(abs))) {
+      add('E102', file, '', 'a universe folder needs a universe.md');
+      continue;
+    }
+    const { doc } = await loadDoc(abs, 'universe.md', file, add);
+    if (!doc) continue;
+    if (doc.kind !== 'universe') {
+      add('E102', file, 'schema', 'schema must be storyforge.universe/v1');
+      continue;
+    }
+    checkFields(doc, {}, add);
+    if (typeof doc.fm.slug === 'string' && doc.fm.slug !== name) add('E102', file, 'slug', 'slug must equal the universe folder name');
+    const shared = await loadShared(libraryRoot, rel, add);
+    docs.push(doc, ...shared);
+    universes.push({
+      name, path: rel, file, doc,
+      slug: typeof doc.fm.slug === 'string' ? doc.fm.slug : null,
+      id: typeof doc.fm.id === 'string' ? doc.fm.id : null,
+      title: typeof doc.fm.title === 'string' ? doc.fm.title : null,
+      series: Array.isArray(doc.fm.series) ? [...new Set(doc.fm.series.filter((s) => typeof s === 'string'))] : [],
+      rawSeries: Array.isArray(doc.fm.series) ? doc.fm.series : [],
+      labels: labelNames(doc),
+      shared, ns: makeNamespace(shared, { entriesOnly: true }), links: [],
+    });
+  }
+  return { universes, docs };
+}
+
+/**
+ * Library-level universe checks: E213 (a series listed by two universes), W321 (a listed slug that is no series) and
+ * W322 (a series entry with the same slug as an entry of its universe; the series one wins).
+ * @param {UniverseCtx[]} universes
+ * @param {{ slug:string|null, shared:Doc[], universe?: UniverseCtx|null }[]} seriesCtxs
+ * @param {(code:string,file:string,loc:string,msg:string)=>void} add
+ */
+export function checkUniverses(universes, seriesCtxs, add) {
+  const known = new Set(seriesCtxs.map((s) => s.slug).filter(Boolean));
+  /** @type {Map<string, UniverseCtx[]>} */
+  const owners = new Map();
+  for (const u of universes) {
+    for (const s of u.series) {
+      if (!owners.has(s)) owners.set(s, []);
+      owners.get(s).push(u);
+    }
+  }
+  for (const u of universes) {
+    for (const s of u.series) {
+      const loc = `series[${u.rawSeries.indexOf(s)}]`;
+      if (owners.get(s).length > 1) add('E213', u.file, loc, `series ${s} is listed by more than one universe`);
+      if (!known.has(s)) add('W321', u.file, loc, `${s} is not a series in this library`);
+    }
+  }
+  for (const sc of seriesCtxs) {
+    const u = sc.universe;
+    if (!u) continue;
+    const up = new Set(u.shared.filter((d) => d.kind === 'entry' && !d.archived && typeof d.fm.slug === 'string').map((d) => d.fm.slug));
+    if (up.size === 0) continue;
+    for (const d of sc.shared) {
+      if (d.kind === 'entry' && !d.archived && typeof d.fm.slug === 'string' && up.has(d.fm.slug)) {
+        add('W322', d.file, 'slug', `this entry shadows the entry ${d.fm.slug} of the universe ${u.title ?? u.slug}; links in this series reach this one`);
+      }
     }
   }
 }

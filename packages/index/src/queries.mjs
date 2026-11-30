@@ -16,6 +16,17 @@ function parseList(v) {
   }
 }
 
+/** A JSON object from a meta value (null when absent or unreadable). @param {string | undefined} v */
+function parseMap(v) {
+  if (v === undefined) return null;
+  try {
+    const x = JSON.parse(v);
+    return x !== null && typeof x === 'object' && !Array.isArray(x) ? x : null;
+  } catch {
+    return null;
+  }
+}
+
 /** @param {import('node:sqlite').DatabaseSync} db */
 export function readCounts(db) {
   const one = (sql, ...params) => /** @type {any} */ (db.prepare(sql).get(...params)).n;
@@ -59,7 +70,7 @@ export function makeQueries(db) {
 
     bookSummary() {
       const m = meta();
-      const agg = /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(word_count), 0) AS w FROM scenes').get());
+      const agg = /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(word_count), 0) AS w, COUNT(DISTINCT act || \':\' || chapter) AS c FROM scenes').get());
       const sev = (s) => /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM diagnostics WHERE severity = ?').get(s)).n;
       return {
         id: m.get('book_id') ?? null,
@@ -70,6 +81,7 @@ export function makeQueries(db) {
         status: m.get('book_status') ?? null,
         path: m.get('book_path') ?? '',
         scene_count: agg.n,
+        chapter_count: agg.c, // v3 Phase 9 M1: chapters that hold scenes
         word_count: agg.w,
         error_count: sev('error'),
         warning_count: sev('warning'),
@@ -86,6 +98,11 @@ export function makeQueries(db) {
         cover_color: m.get('cover_color') ?? null,
         cover: m.get('cover') ?? null,
         blurb: m.get('blurb') ?? '',
+        // v3 Phase 9 M1: absent in an index built before them, which is right (no book had them)
+        draft_version: m.get('draft_version') ?? null,
+        planned_chapters: m.has('planned_chapters') ? Number(m.get('planned_chapters')) : null,
+        planned_scenes: m.has('planned_scenes') ? Number(m.get('planned_scenes')) : null,
+        milestones: parseMap(m.get('milestones')),
       };
     },
 
@@ -102,18 +119,20 @@ export function makeQueries(db) {
     chapters() {
       const out = [];
       const seen = new Set();
-      const titleStmt = db.prepare('SELECT title FROM objects WHERE path = ?');
+      const titleStmt = db.prepare('SELECT id, title FROM objects WHERE path = ?');
       for (const s of all('SELECT act, act_label, chapter, chapter_label, path FROM scenes ORDER BY position')) {
         const key = `${s.act}/${s.chapter}`;
         if (seen.has(key)) continue;
         seen.add(key);
         const dir = path.posix.dirname(s.path);
         let title = null;
+        let id = null;
         if (path.posix.basename(dir).startsWith('ch-')) {
           const row = /** @type {any} */ (titleStmt.get(`${dir}/chapter.md`));
           title = row ? row.title : null;
+          id = row && typeof row.id === 'string' ? row.id : null; // v3 Phase 9 M2: the chapter's own id when it has a chapter.md
         }
-        out.push({ act: s.act, act_label: s.act_label, chapter: s.chapter, label: s.chapter_label, title });
+        out.push({ act: s.act, act_label: s.act_label, chapter: s.chapter, label: s.chapter_label, title, ...(id ? { id } : {}) });
       }
       return out;
     },
@@ -138,6 +157,18 @@ export function makeQueries(db) {
                 l.resolution AS resolution
          FROM links l LEFT JOIN objects o ON o.id = l.src_id
          WHERE l.target_id = ? ORDER BY l.rowid`,
+        id,
+      );
+    },
+
+    /** Link rows that start at `id` (backlinks' shape), plus the target's title when the index has the target as an object. */
+    outlinks(id) {
+      return all(
+        `SELECT l.src_id AS src_id, l.src_path AS src_path, o.kind AS src_kind, o.title AS src_title,
+                l.location AS location, l.raw AS raw, l.target_id AS target_id, COALESCE(l.target_kind, t.kind) AS target_kind,
+                t.title AS target_title, l.resolution AS resolution
+         FROM links l LEFT JOIN objects o ON o.id = l.src_id LEFT JOIN objects t ON t.id = l.target_id
+         WHERE l.src_id = ? ORDER BY l.rowid`,
         id,
       );
     },

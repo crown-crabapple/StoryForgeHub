@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { PanelSeparator } from '../prefs/PanelSeparator.jsx';
 import { usePrefs } from '../prefs/PrefsContext.jsx';
+import { ShellExplorer, ShellInspector, useInStudio } from '../platform/regions.jsx';
 import { useFocus } from '../writing/FocusContext.jsx';
 import { DRAWER_QUERY, drawerAnnouncement } from './drawer.js';
 import { useDrawer, useMedia } from './useDrawer.js';
@@ -16,8 +17,30 @@ import { useDrawer, useMedia } from './useDrawer.js';
  * has `aria-expanded` on its button, keeps Tab inside, closes on Escape, a tap outside or its own Close button (the only way out on a phone, where it fills the screen),
  * and gives focus back to its button. Picking a scene in the Chapters drawer closes it too. Opening and closing is announced politely.
  * `openPanel` (tests): the drawer that starts open. Below 900 px the two buttons are the tab switch between the text and its panels (the split editor and the pinned panel of M07-J04 are one panel at a time there).
+ * In the v3 studio (inside StudioShell) the manuscript rail and the inspector are portalled into the shell's explorer and inspector regions and only the main column
+ * is drawn here; the shell owns the panel toggles, drawers and resizing, so this component's own bar, drawers and separators are not drawn.
  */
-export function Workspace({ rail, inspector, openPanel = null, children }) {
+export function Workspace(props) {
+  return useInStudio() ? <StudioWorkspace {...props} /> : <ClassicWorkspace {...props} />;
+}
+
+function StudioWorkspace({ rail, inspector, children }) {
+  return (
+    <>
+      <ShellExplorer label="Manuscript">
+        <nav aria-label="Manuscript" className="rail">
+          {rail}
+        </nav>
+      </ShellExplorer>
+      <main id="main" tabIndex={-1} className="workspace-main">
+        {children}
+      </main>
+      <ShellInspector label="Inspector">{inspector}</ShellInspector>
+    </>
+  );
+}
+
+function ClassicWorkspace({ rail, inspector, openPanel = null, children }) {
   const [open, setOpen] = useState(/** @type {null | 'rail' | 'inspector'} */ (openPanel)); // one drawer at a time
   const [announce, setAnnounce] = useState('');
   const railId = useId();

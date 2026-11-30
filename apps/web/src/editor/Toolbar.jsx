@@ -1,6 +1,8 @@
 // The formatting toolbar above the text. Real buttons with names; the toggle exposes aria-pressed.
 // Buttons keep focus out of the way: mousedown is prevented so the editor's selection is not lost.
 import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
+import { RowMenu } from '../structure/RowMenu.jsx';
+import '../writing/reference/reference.css';
 
 const icon = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', focusable: 'false' };
 
@@ -33,10 +35,15 @@ function ToolButton({ name, label, shortcut, onRun, disabled }) {
 /**
  * @param {{ onBold: () => void, onItalic: () => void, onLink: () => void, onNote: () => void, onSceneBreak: () => void,
  *   showMarks: boolean, onToggleMarks: () => void, onFocus?: () => void, onCheck?: () => void, onRewrite?: () => void, onWorkshop?: () => void, onPrompts?: () => void, disabled?: boolean }} props  `onFocus` shows the "Focus" button;
- *   `onCheck` shows "Check scene" (a local, read-only report, M05-J06); `onRewrite` / `onWorkshop` show "Rewrite with AI..." and "AI workshop" (only when the book has an active AI provider).
+ *   `onCheck` shows "Check scene" (a local, read-only report, M05-J06); `onRewrite` / `onWorkshop` / `onPrompts` are the items of one "AI actions" menu button, "Rewrite with AI...", "AI workshop" and "Run a prompt..." (only when the book has an active AI provider).
  */
 export function EditorToolbar({ onBold, onItalic, onLink, onNote, onSceneBreak, showMarks, onToggleMarks, onFocus, onCheck, onRewrite, onWorkshop, onPrompts, disabled = false }) {
   const keys = useShortcuts(); // the live bindings from the shortcut registry (M07-J04): a rebound command shows its new chord
+  const aiItems = [
+    onRewrite && { label: 'Rewrite with AI…', run: onRewrite, disabled },
+    onWorkshop && { label: 'AI workshop', run: onWorkshop },
+    onPrompts && { label: 'Run a prompt…', run: onPrompts },
+  ].filter(Boolean);
   return (
     <div role="toolbar" aria-label="Formatting" className="editor-toolbar">
       <ToolButton name="bold" label="Bold" shortcut={keys.display('editor.bold')} onRun={onBold} disabled={disabled} />
@@ -53,20 +60,10 @@ export function EditorToolbar({ onBold, onItalic, onLink, onNote, onSceneBreak, 
           Check scene
         </button>
       )}
-      {onRewrite && (
-        <button type="button" className="editor-tool editor-tool-text" disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onRewrite}>
-          Rewrite with AI…
-        </button>
-      )}
-      {onWorkshop && (
-        <button type="button" className="editor-tool editor-tool-text" onMouseDown={(e) => e.preventDefault()} onClick={onWorkshop}>
-          AI workshop
-        </button>
-      )}
-      {onPrompts && (
-        <button type="button" className="editor-tool editor-tool-text" onMouseDown={(e) => e.preventDefault()} onClick={onPrompts}>
-          Run a prompt…
-        </button>
+      {aiItems.length > 0 && (
+        <span className="ai-actions-menu">
+          <RowMenu name="AI actions" label="AI actions" items={aiItems} />
+        </span>
       )}
       {onFocus && (
         <button type="button" className="editor-tool editor-tool-text" title={`Focus mode (${keys.display('focus.toggle')})`} aria-keyshortcuts={keys.aria('focus.toggle')} onMouseDown={(e) => e.preventDefault()} onClick={onFocus}>

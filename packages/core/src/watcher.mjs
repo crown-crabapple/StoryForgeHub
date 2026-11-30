@@ -1,6 +1,7 @@
 // Watcher (contract M01-J04 section 1): notices changes made outside the app and has the index reconciled.
 // One recursive watch per book, plus non-recursive watches on the library root and series folders for
-// library.md / series.md. Falls back to polling index.status() when watching is off or fails.
+// library.md / series.md, and (v3 Phase 9 M6, ADR 0014) one recursive watch on `_universes/`: a universe file changed outside the app has every
+// book's index reconciled, as a series.md change does for the books of its series. Falls back to polling index.status() when watching is off or fails.
 // No filesystem access here: the OS watch lives in @storyforge/store (store.watch).
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -68,6 +69,12 @@ export function createWatcher({ root, manager, options = {}, onExternalChange, o
   let sigs = new Map();
   /** @type {string[]} */
   let books = [];
+  /** True while `_universes/` has a watch open. */
+  let universesWatched = false;
+  /** Hash of every Markdown file under `_universes/` ('' when there is none), for the poll check. */
+  let universesSig = '';
+  /** @type {Set<string>} files under `_universes/` named by events since the last run */
+  const touchedUniverses = new Set();
   /** @type {Promise<void>} */
   let ready = Promise.resolve();
 
@@ -163,6 +170,56 @@ export function createWatcher({ root, manager, options = {}, onExternalChange, o
     }
   }
 
+  /** A universe file changed outside the app: every book may see it (it is a shared world above the series), so every book is reconciled. */
+  function onUniverseEvent(e) {
+    raw(e);
+    if (closed || e.own || isIgnored(e.rel, e.eventType)) return;
+    lastEventAt = new Date().toISOString();
+    if (e.rel !== null) touchedUniverses.add(e.rel);
+    debounce('universes', async () => {
+      const rels = [...touchedUniverses];
+      touchedUniverses.clear();
+      if (rels.length > 0) await onOutsideChange?.('_universes', rels).catch(noop);
+      await reconcileBooks(books.filter((b) => b !== ''), 'series');
+      universesSig = await universesSignature();
+    });
+  }
+
+  async function hasUniverses() {
+    try {
+      return await (await openStore(root, { recover: false })).exists('_universes');
+    } catch {
+      return false;
+    }
+  }
+
+  /** sha256 over the path and bytes of every Markdown file under `_universes/`, '' when the folder is missing or empty. */
+  async function universesSignature() {
+    try {
+      const store = await openStore(root, { recover: false });
+      const hash = createHash('sha256');
+      let any = false;
+      const walk = async (dir) => {
+        for (const ent of (await store.list(dir)).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+          if (ent.name.startsWith('.')) continue;
+          const rel = `${dir}/${ent.name}`;
+          if (ent.isDirectory) await walk(rel);
+          else if (/\.md$/i.test(ent.name)) {
+            const r = await store.read(rel);
+            if (r) {
+              any = true;
+              hash.update(`${rel}\0${r.sha256}\n`);
+            }
+          }
+        }
+      };
+      await walk('_universes');
+      return any ? hash.digest('hex') : '';
+    } catch {
+      return '';
+    }
+  }
+
   async function bookList() {
     try {
       return await manager.bookPaths();
@@ -212,12 +269,18 @@ export function createWatcher({ root, manager, options = {}, onExternalChange, o
       const store = await openStore(dirOf(dir), { recover: false });
       handles.push(store.watch((e) => onTopEvent(dir, e), { recursive: false, onError: (err) => degrade(`fs.watch error: ${err.message}`) }));
     }
+    universesWatched = false;
+    if (!(bookPaths.length === 1 && bookPaths[0] === '') && (await hasUniverses())) {
+      const store = await openStore(path.join(root, '_universes'), { recover: false });
+      handles.push(store.watch((e) => onUniverseEvent(e), { recursive: true, onError: (err) => degrade(`fs.watch error: ${err.message}`) }));
+      universesWatched = true;
+    }
   }
 
   async function resync() {
     const next = await bookList();
     if (next === null || closed || mode !== 'watch') return;
-    if (next.join('\n') === books.join('\n')) return;
+    if (next.join('\n') === books.join('\n') && (await hasUniverses()) === universesWatched) return;
     setLive(false);
     for (const h of handles) h.close();
     handles = [];
@@ -229,6 +292,7 @@ export function createWatcher({ root, manager, options = {}, onExternalChange, o
       degrade(`fs.watch failed: ${e?.message ?? e}`);
     }
     sigs = await signatures(books);
+    universesSig = await universesSignature();
   }
 
   /** Stat-based check: reconcile every book whose index is stale, and the books a changed library.md / series.md affects. */
@@ -248,6 +312,12 @@ export function createWatcher({ root, manager, options = {}, onExternalChange, o
       sigs = next;
       const affected = new Set();
       for (const d of changedDirs) for (const b of list) if (under(d, b)) affected.add(b);
+      // a universe file changed (v3 Phase 9 M6): every book of a library may see it
+      const uSig = await universesSignature();
+      if (uSig !== universesSig) {
+        universesSig = uSig;
+        for (const b of list) if (b !== '') affected.add(b);
+      }
       for (const b of list) {
         if (closed) return;
         if (affected.has(b)) {
@@ -279,6 +349,7 @@ export function createWatcher({ root, manager, options = {}, onExternalChange, o
     if (closed) return;
     books = list ?? [];
     sigs = await signatures(books);
+    universesSig = await universesSignature();
     if (watchOpt === false) {
       mode = 'poll';
       reason = 'watching is turned off';

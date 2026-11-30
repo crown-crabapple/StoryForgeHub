@@ -44,12 +44,13 @@ export const INCLUDE_OPTIONS = [
 /** Shown before an evidence package is downloaded. */
 export const EVIDENCE_WARNING = 'This contains your full text history and any prompts you chose to keep.';
 
-/** @param {string} bookId @param {{ format: string, sceneTitles?: boolean, excludeStatuses?: string[], page?: string, include?: string }} o */
-export function exportUrl(bookId, { format, sceneTitles = false, excludeStatuses = [], page = 'letter', include = 'manuscript' }) {
+/** @param {string} bookId @param {{ format: string, sceneTitles?: boolean, excludeStatuses?: string[], page?: string, include?: string, edition?: string | null }} o `edition` is an edition slug; without one the primary edition is exported. */
+export function exportUrl(bookId, { format, sceneTitles = false, excludeStatuses = [], page = 'letter', include = 'manuscript', edition = null }) {
   const q = [`format=${enc(format)}`, `sceneTitles=${sceneTitles ? 1 : 0}`];
   if (excludeStatuses.length > 0) q.push(`excludeStatuses=${excludeStatuses.map(enc).join(',')}`);
   if (format === 'pdf') q.push(`page=${enc(page)}`);
   if (include !== 'manuscript') q.push(`include=${enc(include)}`);
+  if (typeof edition === 'string' && edition !== '') q.push(`edition=${enc(edition)}`);
   return `/api/books/${enc(bookId)}/export?${q.join('&')}`;
 }
 

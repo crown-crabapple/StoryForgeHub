@@ -1,0 +1,10 @@
+/* Studio publish pages: styles for the publish-mode pages inside the StudioShell regions (explorer slot, inspector, main). Tokens only; loaded right after platform.css.
+   Empty on purpose: the page migration for these views adds its rules here. */
+
+/* Book interior in the studio: the settings live in the inspector, so the preview takes the whole content width. */
+.interior-page.is-studio .interior-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.interior-page.is-studio .interior-narrow-note {
+  display: none;
+}

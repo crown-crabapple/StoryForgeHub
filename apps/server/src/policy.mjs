@@ -7,6 +7,8 @@
 //   write    editor and up              ai       editor and up, and only when the owner allows AI for members
 //   admin    owner only                 auth     anyone (the login, logout, setup and invite-accept routes; they check what they need themselves)
 //   public   anyone (only /api/health, the liveness probe; a signed-out caller gets { ok: true } and nothing else)
+//   self     any signed-in member, about their own account only (v3 ADR 0007: their workspace state); never a share link. The route
+//            itself takes the account from the session, never from the request, so a member can only ever reach their own record.
 
 const RANK = { viewer: 1, reviewer: 2, editor: 3, owner: 4 };
 const NEEDS = { read: 1, export: 1, comment: 2, suggest: 2, write: 3, ai: 3, admin: 4 };
@@ -14,14 +16,14 @@ const NEEDS = { read: 1, export: 1, comment: 2, suggest: 2, write: 3, ai: 3, adm
 /** Write routes (matchWriteRoute names) and their class. Anything not listed is refused in shared mode. */
 export const WRITE_CLASSES = Object.freeze({
   // manuscript, structure and planning edits
-  'act-create': 'write', 'act-fields': 'write', 'activity-session': 'write', archive: 'write', 'attachment-upload': 'write', body: 'write',
+  'act-create': 'write', 'act-fields': 'write', 'activity-session': 'write', archive: 'write', 'attachment-upload': 'write', 'asset-upload': 'write', body: 'write',
   'chapter-archive': 'write', 'chapter-create': 'write', 'chapter-fields': 'write', 'chapter-move': 'write', 'chapters-renumber': 'write', 'check-scene': 'write',
   'codex-type-create': 'write', 'continuity-exception-archive': 'write', 'continuity-exception-create': 'write', 'continuity-settings-save': 'write', create: 'write',
   'entry-archive': 'write', 'entry-body': 'write', 'entry-create': 'write', 'entry-fields': 'write', 'entry-restore': 'write', 'entry-slug': 'write',
   'event-archive': 'write', 'event-body': 'write', 'event-create': 'write', 'event-fields': 'write', 'event-restore': 'write', goal: 'write',
   'index-rebuild': 'write', 'note-archive': 'write', 'note-body': 'write', 'note-create': 'write', 'note-fields': 'write', 'note-restore': 'write',
   'op-restore': 'write', 'receipts-flush': 'write', restore: 'write', 'revision-restore': 'write', 'revision-save': 'write', 'scene-fields': 'write',
-  'scene-merge': 'write', 'scenes-archive': 'write', 'scenes-restore': 'write', 'scene-move': 'write', 'scene-raw': 'write', 'scene-split': 'write', 'suggestion-decide': 'write',
+  'scene-merge': 'write', 'scenes-archive': 'write', 'scenes-restore': 'write', 'scene-move': 'write', 'scene-raw': 'write', 'scene-split': 'write', 'suggestion-decide': 'write', 'suggestion-batch': 'write',
   'suggestion-hunk-decide': 'write', 'thread-body': 'write', 'thread-create': 'write', 'thread-fields': 'write',
   // M07-J03b: comments and a reviewer's suggestion are open to reviewers; the presence heartbeat is advisory and read-only (it records nothing in the library)
   'comment-create': 'comment', 'comment-reply': 'comment', 'comment-resolve': 'comment', 'suggestion-create': 'suggest', presence: 'read',
@@ -49,11 +51,15 @@ export const WRITE_CLASSES = Object.freeze({
   'planner-clue-create': 'write', 'planner-clue-update': 'write', 'planner-clue-knowers': 'write', 'planner-clue-archive': 'write', 'planner-clue-restore': 'write',
   'planner-synopsis-create': 'write', 'planner-synopsis-update': 'write', 'planner-synopsis-archive': 'write', 'planner-synopsis-restore': 'write',
   // M07-J02 goals and revision tasks (book files; never prose)
-  'goal-set': 'write', 'goal-remove': 'write', 'task-create': 'write', 'task-status': 'write',
+  'goal-set': 'write', 'goal-remove': 'write', 'task-create': 'write', 'task-status': 'write', 'task-priority': 'write', 'decision-create': 'write', 'decision-update': 'write', 'decision-archive': 'write', 'edition-create': 'write', 'edition-init': 'write', 'edition-update': 'write', 'edition-primary': 'write', 'edition-archive': 'write', 'inspiration-note': 'write', 'inspiration-archive': 'write', 'pass-create': 'write', 'pass-update': 'write', 'pass-archive': 'write', 'review-defer': 'write', 'review-reopen': 'write',
   // M12 W3: a scene's chapter cast (its `cast` key only), knowledge and state items on a chapter's state event, the AI words of the writing log (never prose)
   'scene-cast': 'write', 'ledger-knowledge-record': 'write', 'ledger-state-record': 'write', 'activity-ai-log': 'write',
   // M12 W6: the body of a scene the AI made and the author has not accepted (origin: ai, status drafting); anything else is refused by the route itself
   'scene-ai-draft': 'write',
+  // v3 ADR 0007: a member's own workspace state (mode, tabs, recent places). Per account, so every member saves their own
+  'me-workspace-save': 'self',
+  // v3 Phase 9 M5 (ADR 0013): a member marks their own notifications read
+  'me-notifications-read': 'self',
   // M07-J04 profiles: per-machine appearance settings of the server process, so in shared mode only the owner changes them
   'profile-save': 'admin', 'profile-switch': 'admin', 'profile-delete': 'admin',
   // shared-mode administration (shared-routes.mjs)
@@ -61,6 +67,8 @@ export const WRITE_CLASSES = Object.freeze({
   'shared-share-create': 'admin', 'shared-share-revoke': 'admin', 'shared-settings': 'admin',
   // M08-J02 plugin access tokens and webhook subscriptions: a token or a webhook reaches the author's book, so in shared mode only the owner grants them
   'plugin-grant': 'admin', 'plugin-revoke': 'admin', 'webhook-create': 'admin', 'webhook-revoke': 'admin',
+  // V3-P7: approving an extension lets its contributions (modes, themes, layouts) show for everyone, so in shared mode only the owner approves or revokes
+  'extension-approve': 'admin', 'extension-revoke': 'admin',
   // OAuth for MCP (oauth-routes.mjs): approving a client makes an AI connection, so it is the owner's, like plugin-grant
   'oauth-approve': 'admin', 'oauth-deny': 'admin',
   // M12: how much AI a book allows (it caps every token), so in shared mode only the owner sets it
@@ -75,8 +83,14 @@ export const WRITE_CLASSES = Object.freeze({
   'book-checks-epub': 'write', 'validation-start': 'write', 'validation-cancel': 'write', 'tools-save': 'admin',
   // M13-J05: the interior layout is an ordinary edit of book.md (write); a snapshot only renders the book in memory (read: a viewer may preview)
   'interior-layout': 'write', 'interior-snapshot': 'read',
+  // v3 Phase 4: the book details (subtitle, pen name, genre, language, edition, ISBN) are an ordinary edit of book.md: an editor may set them, no layout changes
+  'book-metadata': 'write',
   // renaming a book, creating a series and moving a book into one change the library's layout: owner only in shared mode
-  'book-title': 'admin', 'series-create': 'admin', 'book-move-to-series': 'admin',
+  'book-title': 'admin', 'series-create': 'admin', 'book-move-to-series': 'admin', 'book-detach-from-series': 'admin',
+  // V3-P6: a canon snapshot is a record of the series' shared codex kept in the series folder: taking or trashing one is the owner's
+  'canon-create': 'admin', 'canon-delete': 'admin',
+  // v3 Phase 9 M6 (ADR 0014): a universe is a library-level record above series (its codex reaches every book of its series): creating, renaming and moving series in and out is the owner's
+  'universe-create': 'admin', 'universe-update': 'admin', 'universe-series': 'admin',
 });
 
 /**
@@ -92,12 +106,16 @@ export function classifyRead(pathname) {
   if (a === 'health' && parts.length === 2) return { cls: 'public' };
   if (a === 'status' && parts.length === 2) return { cls: 'read' };
   if (a === 'auth') return { cls: 'auth' };
+  if (a === 'me' && b === 'workspace' && parts.length === 3) return { cls: 'self' }; // v3 ADR 0007: the caller's own workspace state
+  if (a === 'me' && b === 'notifications' && parts.length === 3) return { cls: 'self' }; // v3 Phase 9 M5 (ADR 0013): the caller's own notifications
   if (a === 'shared') return { cls: 'admin' }; // members, invites, shares, audit
   if (a === 'tools' && (parts.length === 2 || (b === 'status' && parts.length === 3))) return { cls: 'admin' }; // M13-J04: where Java and EPUBCheck are, and whether they work
   if (a === 'oauth' && b === 'request' && parts.length === 3) return { cls: 'admin' }; // the OAuth consent page: only the owner connects an AI app
   if ((a === 'plugins' || a === 'webhooks') && parts.length === 2) return { cls: 'admin' }; // M08-J02: the manifests, grants and subscriptions (never a token or a secret)
   if (a === 'recover' || (a === 'ai' && b === 'profiles') || (a === 'library' && b === 'recent')) return { cls: 'admin' };
   if (a === 'library' && parts.length === 2) return { cls: 'read' };
+  if (a === 'universes' && parts.length === 2) return { cls: 'read' }; // v3 Phase 9 M6 (ADR 0014): the universes (names, series slugs, labels; no book content)
+  if (a === 'extensions' && (parts.length === 2 || (b === 'active' && parts.length === 3))) return { cls: 'read' }; // V3-P7: the extensions and what the approved ones contribute (no book content)
   if ((a === 'search' || a === 'templates') && parts.length === 2) return { cls: 'read' };
   // M07-J04: the effective preferences (layers, modules) and the library's prompt components
   if ((a === 'preferences' || a === 'prompts') && parts.length === 2) return { cls: 'read' };
@@ -112,7 +130,7 @@ export function classifyRead(pathname) {
     // M13-J05: the Book interior preview (fingerprint, preview document) belongs to the members working on the book: never a share link
     if (c === 'interior') return { cls: 'read', book: b, shareable: false };
     if (c === 'export') return { cls: 'export', book: b };
-    if (c === 'ai' && d === 'stream') return { cls: 'ai', book: b }; // M08-J03: a reply in progress is AI use (editor, and only when the owner allows AI for members)
+    if (c === 'ai' && (d === 'stream' || d === 'runs')) return { cls: 'ai', book: b }; // M08-J03: a reply in progress is AI use (editor, and only when the owner allows AI for members)
     // what a share link may read of its book: the book, a scene's text, the cover. Notes, receipts, suggestions, comments, revisions, raw
     // files, activity and AI state are private project data (DECISIONS 12) and stay member-only.
     const shareable = c === undefined || c === 'cover' || (c === 'scenes' && d !== undefined && parts.length === 5);
@@ -159,6 +177,8 @@ export function allowed(principal, cls, ctx = {}) {
     if (cls === 'export') return principal.scope.includes('export');
     return false;
   }
+  // a member's own account data: every signed-in member, limited or not (the route reads the account from the session)
+  if (cls === 'self') return principal.kind === 'user';
   // per-book access: a member with a book list has a role only on those books. A route about a book uses that book's role (none = refused); a route about
   // no book is open to such a member only as a read (and server.mjs narrows those reads to the member's books via book-scope.mjs). Fail closed: the book in
   // the path must equal a listed id exactly (an encoded or slug form simply finds no role).

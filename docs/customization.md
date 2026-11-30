@@ -249,7 +249,8 @@ Rewrite the selected dialogue so each line does one job. Keep {{pov-entry.name}}
 
 - `slug` is the file name without `.md`; `id` is a `note_` id.
 - `inputs` is what the prompt reads: `selection`, `scene`, `chapter`, `entries`, `threads`, `pov-entry`, `notes`.
-- `task` is `chat` (a reply to read) or `rewrite` (a proposed replacement for the selection, which needs the `selection` input).
+- `task` is `chat` (a reply to read), `rewrite` (a proposed replacement for the selection, which needs the `selection` input) or `review` (findings that cite story objects; it writes nothing to the book). Only `rewrite` needs `selection`.
+- `role` is optional: the slug of an AI role (see below). It must be a valid slug, otherwise `E102` at `role`.
 - Placeholders: `{{selection}}`, `{{scene}}`, `{{chapter}}`, `{{previous}}`, and `{{<input>.<field>}}` such as `{{pov-entry.name}}` (fields: entries `name slug type role status body`, threads `title slug kind status body`, notes `title tags body`). `{{scene}}`, `{{chapter}}` and every `body` stand for "the file, included below": the text is sent once, as a file.
 - An unknown placeholder is an error (`E102` at `body`, with the line number). Settings > Custom prompts lists any prompt with problems.
 
@@ -266,6 +267,30 @@ steps: [tighten-dialogue, summarise]
 ```
 
 Each step's reply becomes `{{previous}}` for the next step.
+
+### An AI role: `_prompts/roles/line-editor.md`
+
+```yaml
+---
+schema: storyforge.ai-role/v1
+id: note_01JQ8ZP1XPA7Z3DJ8FSSZ5AWSK
+slug: line-editor
+name: Line editor
+constraints:
+  - Never change dialogue attribution.
+review_criteria:
+  - Sentence rhythm
+---
+You are a line editor. Work on the prose one sentence at a time.
+```
+
+- `slug` is the file name without `.md`; `id` is a `note_` id; `name` is required.
+- `constraints` and `review_criteria` are optional lists of up to 20 non-empty, one-line strings.
+- The text after the front matter is the role's instructions. It is required and at most 8000 characters.
+- A mistake is `E102` at its location, and a repeated `slug` or `id` among roles is `E102` too.
+- A prompt names a role with `role: <slug>`. A run can also give a role of its own (`role` in `ai/context`, a slug), which overrides the prompt's role.
+- The role text is added to the system message after the task prompt: `Role: <name>`, the body, then `Constraints:` and `Review criteria:` lists. The preview shows it word for word.
+- An unknown role is refused with `ROLE_NOT_FOUND`; a role with problems is refused with `ROLE_INVALID`.
 
 ### Running one
 
