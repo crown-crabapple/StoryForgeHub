@@ -1,5 +1,5 @@
 // Typography, layouts and the CSS variables a profile produces (M07-J04 contract sections 2 and 3). Pure: no DOM, no React, no network.
-import { DARK, DARK_EXTRA, resolveTheme } from './themes.js';
+import { DARK, DARK_EXTRA, darkPaper, resolveTheme } from './themes.js';
 
 /** System font stacks only: nothing is downloaded. `serif` is the reference stack (the self-hosted Literata of theme/tokens.css); `accessible` is used if it is installed. */
 export const FONT_STACKS = {
@@ -20,7 +20,10 @@ export const TYPOGRAPHY_RANGES = {
 };
 
 /** The built-in typography: the reference look (serif 18 px, line height 1.7, 72ch). Equal to @storyforge/format BUILTIN.typography (a test compares them). */
-export const DEFAULT_TYPOGRAPHY = Object.freeze({ family: 'serif', size: 18, lineHeight: 1.7, paragraphSpacing: 0, letterSpacing: 0, measure: 72 });
+export const DEFAULT_TYPOGRAPHY = Object.freeze({ family: 'serif', size: 18, lineHeight: 1.7, paragraphSpacing: 0, letterSpacing: 0, measure: 72, paper: 'cream' });
+
+/** The paper choices: the sheet behind the manuscript (the same as @storyforge/format PAPER_COLORS). */
+export const PAPER_LABELS = { cream: 'Cream (the reference)', dark: 'Dark' };
 
 /** @param {number} n @param {{ min: number, max: number }} r */
 const clamp = (n, r) => Math.min(r.max, Math.max(r.min, n));
@@ -133,7 +136,8 @@ export function sectionPlace(pinned, id) {
 // ---------------------------------------------------------------- the CSS a profile produces
 
 /**
- * Every CSS variable the resolved preferences set: the theme's colours (none for the reference dark theme, which tokens.css already is), typography and layout.
+ * Every CSS variable the resolved preferences set: the theme's colours (none for the reference dark theme, which tokens.css already is), typography (with the dark paper's
+ * colours when `typography.paper` is 'dark') and layout.
  * @param {{ theme?: string, typography?: object, layout?: object }} effective the resolved preferences
  * @param {{ customThemes?: Record<string, Record<string, string>>, layouts?: Record<string, any>, layoutOverride?: ReturnType<typeof effectiveLayout> | null }} [extra]
  * @returns {Record<string, string>}
@@ -146,6 +150,8 @@ export function cssVariables(effective, extra = {}) {
   if (theme.name !== 'dark') for (const [k, v] of Object.entries(theme.tokens)) if (DARK[k] !== v || own) vars[k] = v;
   if (theme.name !== 'dark' && !own) for (const [k, v] of Object.entries(theme.extra)) if (DARK_EXTRA[k] !== v) vars[k] = v;
   Object.assign(vars, typographyVars(effective?.typography));
+  // a dark sheet replaces every paper colour, marks included, so prose, comments and underlines all read on it (whatever the theme)
+  if (effective?.typography?.paper === 'dark') Object.assign(vars, darkPaper(theme.name));
   Object.assign(vars, layoutVars(extra.layoutOverride ?? effectiveLayout(effective?.layout, extra.layouts)));
   return vars;
 }

@@ -26,6 +26,8 @@ export const INSPECTOR_SECTIONS = ['goal', 'scene', 'plan', 'linked', 'notes', '
 
 export const BUILTIN_THEMES = ['dark', 'light', 'high-contrast'];
 export const FONT_FAMILIES = ['serif', 'sans', 'mono', 'accessible'];
+/** The sheet behind the manuscript: the cream paper (the reference) or a dark one. */
+export const PAPER_COLORS = ['cream', 'dark'];
 /** Inclusive ranges of the typography settings. `measure` may also be the word "full". */
 export const TYPOGRAPHY_RANGES = {
   size: [14, 24],
@@ -157,7 +159,7 @@ export const BUILTIN = Object.freeze({
   // M13-J05: book interior layout (preview).
   interior: INTERIOR_DEFAULTS,
   theme: 'dark',
-  typography: Object.freeze({ family: 'serif', size: 18, lineHeight: 1.7, paragraphSpacing: 0, letterSpacing: 0, measure: 72 }),
+  typography: Object.freeze({ family: 'serif', size: 18, lineHeight: 1.7, paragraphSpacing: 0, letterSpacing: 0, measure: 72, paper: 'cream' }),
   layout: Object.freeze({ name: 'Writing' }),
   shortcuts: Object.freeze({}),
 });
@@ -287,6 +289,8 @@ export function preferenceProblems(key, value) {
       for (const [k, v] of Object.entries(value)) {
         if (k === 'family') {
           if (!FONT_FAMILIES.includes(v)) bad(`${key}.${k}`, `family must be one of ${FONT_FAMILIES.join(', ')}`);
+        } else if (k === 'paper') {
+          if (!PAPER_COLORS.includes(v)) bad(`${key}.${k}`, `paper must be one of ${PAPER_COLORS.join(', ')}`);
         } else if (k === 'measure') {
           if (v !== 'full' && !inRange(v, TYPOGRAPHY_RANGES.measure)) bad(`${key}.${k}`, 'measure must be 50 to 100 (characters) or "full"');
         } else if (Object.hasOwn(TYPOGRAPHY_RANGES, k)) {
