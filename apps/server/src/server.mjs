@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { createKeystore } from '@storyforge/ai';
 import { createLibraryHost, runAs } from '@storyforge/core';
-import { isAccessToken, openAiRuns, openExportLog, openExtensionApprovals, openWorkspaces } from '@storyforge/shared';
+import { isAccessToken, openAiRuns, openExportLog, openExtensionApprovals, openNotifications, openWorkspaces } from '@storyforge/shared';
 import { userConfigDir } from '@storyforge/store';
 import { handlePluginRequest } from './api-v1.mjs';
 import { createAiService } from './ai-routes.mjs';
@@ -12,6 +12,7 @@ import { createOAuthLimiter, handleOAuthDecision, handleOAuthPublic, handleOAuth
 import { guardSeriesWrite, scopeRead } from './book-scope.mjs';
 import { createPluginService } from './plugin-service.mjs';
 import { createPresence } from './presence.mjs';
+import { roleOnBook } from './policy.mjs';
 import { checkModule, moduleOn, receiptsGate } from './preferences.mjs';
 import { RESTORE_FOLDER_RE, handleApi, handleRestore, handleUpload, handleWrite, isApiPath, matchWriteRoute } from './router.mjs';
 import { handleSharedRead, handleSharedWrite, matchSharedRoute } from './shared-routes.mjs';
@@ -203,6 +204,37 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
     exportLogP = null;
     throw e;
   }));
+  // v3 Phase 9 M5 (ADR 0013): in-app notifications (notifications.json), kept beside the workspaces and opened on first use the same way. Ids only, never text.
+  /** @type {ReturnType<typeof openNotifications> | null} */
+  let notificationsP = null;
+  const notifications = () => (notificationsP ??= openNotifications(shared?.dir ?? userConfigDir()).catch((e) => {
+    notificationsP = null;
+    throw e;
+  }));
+  const logNotification = (/** @type {any} */ e) => process.stderr.write(`storyforge: notification not written: ${e?.message ?? e}\n`);
+  /** Fire-and-forget: tell members about a new comment or suggestion (owners and editors of the book, not the one who made it). */
+  const notifyWrite = async (/** @type {any} */ match, /** @type {number} */ status, /** @type {any} */ body, /** @type {any} */ who) => {
+    if (!gate || !shared?.data || who?.kind !== 'user' || status < 200 || status > 299) return;
+    const kind = match.route === 'suggestion-create' ? 'suggestion' : match.route === 'comment-create' || match.route === 'comment-reply' ? 'comment' : null;
+    if (kind === null || typeof match.bookId !== 'string') return;
+    const ref = body?.id ?? body?.comment?.id ?? match.commentId;
+    if (typeof ref !== 'string' || ref === '') return;
+    const owners = shared.data.listMembers()
+      .filter((/** @type {any} */ m) => !m.disabled && m.user !== who.id && ['owner', 'editor'].includes(String(roleOnBook({ kind: 'user', ...m, id: m.user }, match.bookId))))
+      .map((/** @type {any} */ m) => m.user);
+    if (owners.length === 0) return;
+    const r = await (await notifications()).addMany(owners, { kind, book: match.bookId, ref });
+    if (!r.ok) logNotification(r);
+  };
+  /** Fire-and-forget: a share link was opened; every owner is told. */
+  const notifyShareOpened = async (/** @type {any} */ token) => {
+    const share = shared?.data?.resolveShare(token);
+    if (!share) return;
+    const owners = shared.data.listMembers().filter((/** @type {any} */ m) => !m.disabled && m.role === 'owner').map((/** @type {any} */ m) => m.user);
+    if (owners.length === 0) return;
+    const r = await (await notifications()).addMany(owners, { kind: 'share-opened', book: share.book, ref: share.id });
+    if (!r.ok) logNotification(r);
+  };
   // V3-P7: the owner's approvals of declarative extensions (extensions.json), kept beside the workspaces and opened on first use the same way
   /** @type {ReturnType<typeof openExtensionApprovals> | null} */
   let extensionsP = null;
@@ -217,6 +249,7 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
     ai: createAiService({ settings: { keystore } }), // optional AI workshop (M05-J04): profiles, session keys and stored previews live in this process only
     aiRuns,
     exportLog,
+    notifications,
     extensions,
     safeMode: safeMode === true,
     runOwner: workspaceOwner,
@@ -380,6 +413,7 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
             }
           }
           const r = await gate.handleAuth(req, req.method ?? 'GET', pathname, authBody, new URLSearchParams(queryString));
+          if (r && r.status === 200 && pathname === '/api/auth/share') void notifyShareOpened(authBody?.token).catch(logNotification);
           if (r) return sendJson(res, r.status, r.body, r.setCookie);
         }
         // a liveness probe (container HEALTHCHECK, uptime monitors) needs no login; signed-out callers learn only that the server is up
@@ -431,6 +465,7 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
           if (sharedMatch.route === 'shared-member-remove' && status === 200 && typeof sharedMatch.id === 'string') {
             await aiRuns().then((r) => r.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: ai run cleanup failed: ${e?.message ?? e}\n`));
             await exportLog().then((r) => r.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: export log cleanup failed: ${e?.message ?? e}\n`));
+            await notifications().then((n) => n.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: notification cleanup failed: ${e?.message ?? e}\n`));
             await workspaces().then((w) => w.remove(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: workspace cleanup failed: ${e?.message ?? e}
 `));
           }
@@ -457,6 +492,31 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
           const r = await (await workspaces()).set(owner, parsed);
           if (r.ok) return sendJson(res, 200, { ok: true });
           return sendJson(res, r.code === 'BAD_ARGS' ? 400 : r.code === 'FULL' ? 507 : 503, { error: r.code === 'BAD_ARGS' ? 'bad_request' : 'unavailable', code: r.code, message: r.message });
+        }
+        // v3 Phase 9 M5 (ADR 0013): the caller marks their own notifications read; the account comes from the session
+        if (match.route === 'me-notifications-read') {
+          if (!hasWriteHeaders(req)) return sendJson(res, 403, { error: 'forbidden' });
+          const owner = workspaceOwner(principal);
+          if (!owner) {
+            req.resume();
+            return sendJson(res, 403, { error: 'forbidden', code: 'ROLE' });
+          }
+          const read = await readBody(req);
+          if (read.tooLarge) return sendJson(res, 413, { error: 'too_large' });
+          let parsed;
+          try {
+            parsed = JSON.parse(read.buffer.toString('utf8'));
+          } catch {
+            return sendJson(res, 400, { error: 'bad_request', message: 'body is not valid JSON' });
+          }
+          const ids = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed.ids : undefined;
+          const valid = parsed?.all === true || (Array.isArray(ids) && ids.length <= 200 && ids.every((/** @type {any} */ x) => typeof x === 'string'));
+          if (!valid) return sendJson(res, 400, { error: 'bad_request', message: 'expected { ids: string[] } (at most 200) or { all: true }' });
+          const store = await notifications().catch((e) => e);
+          if (store instanceof Error) return sendJson(res, 503, { error: 'unavailable', code: 'NOTIFICATIONS_DAMAGED', message: store.message });
+          const r = await store.markRead(owner, parsed.all === true ? 'all' : ids);
+          if (r.ok) return sendJson(res, 200, { ok: true, changed: r.changed });
+          return sendJson(res, r.code === 'BAD_ARGS' ? 400 : 503, { error: r.code === 'BAD_ARGS' ? 'bad_request' : 'unavailable', code: r.code, message: r.message });
         }
         // the OAuth consent page's answer (owner only in shared mode; the gate decided that above). It needs the issuer, which only this file knows.
         if (match.route === 'oauth-approve' || match.route === 'oauth-deny') {
@@ -521,6 +581,7 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
         const by = principal?.kind === 'user' ? { id: principal.id, name: principal.display_name } : null;
         const { status, body } = await runAs(by, () => handleWrite(current(), match, parsed, state, principal ? { principal } : {}));
         await record(status);
+        void notifyWrite(match, status, body, principal).catch(logNotification);
         void hookEvents.afterWrite(current(), match, status, body, parsed, principal?.kind === 'user' ? { name: String(principal.display_name ?? principal.id) } : null).catch(() => {});
         return sendJson(res, status, body);
       }
@@ -530,6 +591,31 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
         const r = (await workspaces()).get(owner);
         if (r.ok) return sendJson(res, 200, { workspace: r.workspace });
         return sendJson(res, r.code === 'BAD_ARGS' ? 400 : 503, { error: 'unavailable', code: r.code, message: r.message });
+      }
+      if (pathname === '/api/me/notifications') {
+        const owner = workspaceOwner(principal);
+        if (!owner) return sendJson(res, 403, { error: 'forbidden', code: 'ROLE' });
+        const q = new URLSearchParams(queryString);
+        const limitParam = q.get('limit');
+        const unreadParam = q.get('unread');
+        if (limitParam !== null && (!/^[0-9]+$/.test(limitParam) || Number(limitParam) < 1 || Number(limitParam) > 200)) return sendJson(res, 400, { error: 'bad_request', message: 'limit must be an integer from 1 to 200' });
+        if (unreadParam !== null && unreadParam !== '0' && unreadParam !== '1') return sendJson(res, 400, { error: 'bad_request', message: 'unread must be 0 or 1' });
+        const store = await notifications().catch((e) => e);
+        if (store instanceof Error) return sendJson(res, 503, { error: 'unavailable', code: 'NOTIFICATIONS_DAMAGED', message: store.message });
+        const r = store.list(owner, { ...(limitParam !== null ? { limit: Number(limitParam) } : {}), unreadOnly: unreadParam === '1' });
+        if (!r.ok) return sendJson(res, 503, { error: 'unavailable', code: r.code, message: r.message });
+        const titles = new Map();
+        const items = [];
+        for (const item of r.items) {
+          if (gate && roleOnBook(principal, item.book) === null) continue; // a book the member can no longer reach
+          if (!titles.has(item.book)) titles.set(item.book, (await current().getBook(item.book).catch(() => null))?.title ?? null);
+          items.push({ ...item, book_title: titles.get(item.book) });
+        }
+        // the unread count covers only what the caller can still reach, so the badge never counts items the list hides
+        const reachable = (/** @type {any} */ i) => !gate || roleOnBook(principal, i.book) !== null;
+        const all = gate ? store.list(owner, {}) : r;
+        const unread = all.ok ? all.items.filter((i) => !i.read && reachable(i)).length : r.unread;
+        return sendJson(res, 200, { items, unread });
       }
       if (pathname === '/api/oauth/request') {
         const { status, body } = await handleOAuthRequestInfo(new URLSearchParams(queryString), { repository: current(), service: state.integrations, issuer: issuerOf(req) });

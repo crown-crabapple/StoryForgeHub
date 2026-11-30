@@ -1468,6 +1468,8 @@ export function createFsRepository(libraryRoot, options = {}) {
   );
   // v3 Phase 3: compact summaries for StoryRefs (GET /api/books/:b/refs). Reads only.
   Object.assign(repository, createRefMethods({ readValidate, readFileAt: readFileInRoot }));
+  // v3 Phase 9 M5 (ADR 0013): the per-book activity feed, computed from receipts (titles from resolveRefs).
+  repository.listActivityFeed = (bookId, opts) => receipts.listActivityFeed(bookId, opts, repository.resolveRefs);
   // M12 W2: workspace docs (planning/workspace, planning/state, planning/development). Read from the validated documents and the files on every call.
   Object.assign(
     repository,

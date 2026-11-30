@@ -267,6 +267,7 @@
  *   getBacklinks(bookId: string, id: string): Promise<any[] | null>,
  *   getOutlinks(bookId: string, id: string): Promise<any[] | null>,  (the link rows that start at `id`: getBacklinks rows plus `target_title`)
  *   resolveRefs(bookId: string, refs: { kind: string, id: string }[]): Promise<{ ref: string, state: 'ok' | 'archived' | 'missing', kind: string, id: string, title: string | null, summary: string, facts?: Record<string, any> }[] | null>,  (v3 StoryRef summaries, request order)
+ *   listActivityFeed(bookId: string, opts?: { limit?: number }): Promise<{ id: string, at: string, last_at: string, count: number, who: { id: string | null, name: string | null }, actor: string, action: string, workflow: string, target: { kind: string, id: string, label: string, path: string } }[] | null>,  (v3 Phase 9 M5: receipts folded into rows, newest first, no text; limit 1..200 after folding; null for an unknown book)
  *   refFiles(bookId: string, refs: { kind: string, id: string }[]): Promise<{ ref: string, state: 'ok' | 'archived' | 'missing', title: string | null, path: string | null }[] | null>,  (v3 Phase 5: book-relative file paths for scene, entry, thread, event, note, task refs; other kinds answer missing)
  *   getMentions(bookId: string, opts?: { entryId?: string, sceneId?: string }): Promise<{ entry_id: string, scene_id: string, count: number }[] | null>,
  *   getObjects(bookId: string, kinds?: string[]): Promise<{ id: string, kind: string, slug: string | null, title: string | null, type: string | null }[] | null>,

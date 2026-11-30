@@ -192,9 +192,9 @@ describe('ProjectHome page', () => {
     assert.equal(all.filter((n) => n.tag === 'h1').length, 1);
     assert.ok(markup.includes('The Salt Orchard'));
     const sections = all.filter((n) => n.tag === 'section');
-    assert.equal(sections.length, 11); // 7 cards (incl. Milestone progress) + 4 inspector sections
+    assert.equal(sections.length, 12); // 8 cards (incl. Milestone progress and Activity) + 4 inspector sections
     for (const s of sections) assert.ok(s.attrs['aria-labelledby'], 'section has a label');
-    for (const t of ['Resume Workspace', 'Manuscript Progress', 'Milestone progress', 'Today', 'Priorities / Next actions', 'Open Questions', 'Goals', 'Project Inspector']) assert.ok(markup.includes(`>${t}</h2>`), t);
+    for (const t of ['Resume Workspace', 'Manuscript Progress', 'Milestone progress', 'Today', 'Priorities / Next actions', 'Open Questions', 'Goals', 'Activity', 'Project Inspector']) assert.ok(markup.includes(`>${t}</h2>`), t);
     for (const t of ['Needs attention', 'Project health', 'Key links']) assert.ok(markup.includes(`>${t}</h3>`), t);
     assert.ok(markup.includes('Attention summary'));
     assert.deepEqual(audit(markup, { landmarks: ['main'] }), []);

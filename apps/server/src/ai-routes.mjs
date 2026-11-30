@@ -182,6 +182,11 @@ async function recordRun(state, owner, bookId, ctx, outcome, { tokens, code, fin
       ...(ctx.task === 'review' && findings !== undefined ? { findings } : {}),
     });
     if (!r.ok) process.stderr.write(`storyforge: ai run not recorded: ${r.message}\n`);
+    // v3 Phase 9 M5 (ADR 0013): a finished run tells its owner (an id only; never fails the request)
+    else if (outcome === 'completed' && state.notifications) {
+      const n = await state.notifications().then((x) => x.add(owner, { kind: 'ai-run', book: bookId, ref: String(r.run.id) }));
+      if (!n.ok) process.stderr.write(`storyforge: notification not written: ${n.message}\n`);
+    }
   } catch (e) {
     process.stderr.write(`storyforge: ai run not recorded: ${e?.message ?? e}\n`);
   }

@@ -264,6 +264,7 @@ const SAMPLES = {
   'webhook-revoke': ['DELETE', '/api/webhooks/whk_X'],
   // v3 ADR 0007: a member's own workspace state (class `self`: every signed-in member, never a share)
   'me-workspace-save': ['PUT', '/api/me/workspace'],
+  'me-notifications-read': ['POST', '/api/me/notifications/read'],
 };
 const matchOf = (method, url) => {
   const p = url.split('?')[0];

@@ -7,6 +7,7 @@ import { saveDetails } from '../publish/details.js';
 import { useSession } from '../shared/session.jsx';
 import { useWorkspace } from '../platform/WorkspaceContext.jsx';
 import { priorityPill, tasksPageHref } from '../tasks/model.js';
+import { ActivityCard } from '../activity/ActivityCard.jsx';
 import { Link } from '../router.jsx';
 import { threadHref, workspaceHref } from '../workspace/model.js';
 import { HomeHero } from './HomeHero.jsx';
@@ -205,7 +206,7 @@ function GoalsCard({ rows, state }) {
 
 /**
  * @param {{ bookId: string, search?: string, data?: Record<string, { data?: any, error?: string | null, loading?: boolean }> }} props
- *   `data` (tests only) replaces the reads, by name: book, insights, activity, doing, open, continuity, suggestions, ledger.
+ *   `data` (tests only) replaces the reads, by name: book, insights, activity, doing, open, continuity, suggestions, ledger, feed.
  */
 export function ProjectHome({ bookId, data }) {
   const prefs = usePrefs();
@@ -229,6 +230,7 @@ export function ProjectHome({ bookId, data }) {
   const continuity = useTile(continuityOn ? urls.continuity : null, inj.continuity);
   const suggestions = useTile(suggestionsOn ? urls.suggestions : null, inj.suggestions);
   const ledger = useTile(workspaceOn ? urls.ledger : null, inj.ledger);
+  const feed = useTile(urls.feed, inj.feed);
 
   /** Save the whole milestones map with the sha256 of the book.md that was read; after a refusal for a stale base the latest is read again. */
   async function saveMilestones(map) {
@@ -266,6 +268,7 @@ export function ProjectHome({ bookId, data }) {
         {tasksOn && <PrioritiesCard bookId={bookId} model={priorities} state={tasksState} />}
         {insightsOn && <TodayCard model={activity.data ? todayModel(activity.data) : null} state={activity} />}
         {workspaceOn && <QuestionsCard bookId={bookId} model={questions} state={ledger} />}
+        <ActivityCard state={feed} />
         {insightsOn && <GoalsCard rows={insights.data ? goalsModel(insights.data) : null} state={insights} />}
       </div>
       <HomeInspector attention={attention} health={health} pins={pinsModel(workspace, bookId)} bookId={bookId} />

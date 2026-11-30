@@ -1,6 +1,6 @@
 # ADR 0013 — Activity feed from receipts; notifications as per-user shared data
 
-**Status:** proposed 2026-11-29 (owner decisions 2026-11-29: server-side activity feed; in-app notifications, no email). Plan: [Phase 9 engineering plan](../plans/v3/phase9-engineering-plan.md).
+**Status:** accepted 2026-11-30 (owner decisions 2026-11-29: server-side activity feed; in-app notifications, no email; accepted when M5 started). Plan: [Phase 9 engineering plan](../plans/v3/phase9-engineering-plan.md).
 
 ## Context
 

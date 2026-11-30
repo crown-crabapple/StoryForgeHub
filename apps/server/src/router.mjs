@@ -10,7 +10,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { handleAiRead, handleAiWrite } from './ai-routes.mjs';
 import { handleIntegrationsRead, handleIntegrationsWrite } from './plugin-admin.mjs';
 import { handleExtensionsRead, handleExtensionsWrite } from './extension-admin.mjs';
-import { checkModule, handlePreferencesRead, handleProfileWrite, styleChecksOf } from './preferences.mjs';
+import { checkModule, handlePreferencesRead, handleProfileWrite, moduleOn, styleChecksOf } from './preferences.mjs';
 import { handleEpubChecksWrite, handleToolsRead, handleToolsWrite, handleValidationCancel, handleValidationRead, handleValidationStart } from './epub-routes.mjs';
 import { handleInteriorFingerprint, handleInteriorLayout, handleInteriorPreview, handleInteriorSnapshot } from './interior-routes.mjs';
 import { styleScans } from './style-scans.mjs';
@@ -234,6 +234,14 @@ export async function handleApi(repository, pathname, state, params = new URLSea
     if (c === 'scenes' && d !== undefined && e === 'revisions') {
       const r = await repository.getRevision(b, d, f);
       return r.ok ? { status: 200, body: r.revision } : NOT_FOUND;
+    }
+    // v3 Phase 9 M5 (ADR 0013): the activity feed, computed from receipts (no text). Off with the receipts module: an empty list the page explains.
+    if (c === 'activity' && d === 'feed' && e === undefined) {
+      const limitParam = params.get('limit');
+      if (limitParam !== null && (!/^[0-9]+$/.test(limitParam) || Number(limitParam) < 1 || Number(limitParam) > 200)) return badRequest('limit must be an integer from 1 to 200');
+      if (!(await moduleOn(repository, state, 'receipts', { bookId: b }))) return (await repository.getBook(b)) ? { status: 200, body: { enabled: false, rows: [] } } : NOT_FOUND;
+      const rows = await repository.listActivityFeed(b, limitParam !== null ? { limit: Number(limitParam) } : {});
+      return rows ? { status: 200, body: { enabled: true, rows } } : NOT_FOUND;
     }
     if (c === 'activity' && d === undefined) {
       const daysParam = params.get('days');
@@ -860,6 +868,7 @@ export function matchWriteRoute(method, pathname) {
   }
   // v3 ADR 0007: the caller's own workspace state (server.mjs answers it itself: it needs the signed-in account)
   if (a === 'me' && b === 'workspace' && c === undefined && method === 'PUT') return { route: 'me-workspace-save' };
+  if (a === 'me' && b === 'notifications' && c === 'read' && d === undefined && method === 'POST') return { route: 'me-notifications-read' };
   // M07-J04 profiles: per-machine appearance settings (a file in the user config folder, never a library file)
   if (a === 'profile' && b === undefined && method === 'PUT') return { route: 'profile-save' };
   if (a === 'profile' && b === 'switch' && c === undefined && method === 'POST') return { route: 'profile-switch' };

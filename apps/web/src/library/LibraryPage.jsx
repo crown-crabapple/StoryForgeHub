@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { landingHref } from '../platform/landing.js';
 import { useWorkspace } from '../platform/WorkspaceContext.jsx';
 import { collectionsOf, createCollection, deleteCollection, pinnedBooks, renameCollection } from '../platform/workspace-state.js';
+import { LibraryActivity } from '../activity/LibraryActivity.jsx';
 import { useStatus } from '../status.jsx';
 import { CoverCard, SkeletonCard } from './CoverCard.jsx';
 import { LaunchpadNav } from './LaunchpadNav.jsx';
@@ -129,6 +130,8 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
         <Hero cover={heroCover} title={viewTitle} />
 
         {launchpad && query === '' && <ResumeRow picks={picks.slice(0, RESUME_LIMIT)} workspace={workspace} />}
+
+        {launchpad && query === '' && picks.length > 0 && <LibraryActivity picks={picks} />}
 
         {error && (
           <div role="alert" className="library-error">

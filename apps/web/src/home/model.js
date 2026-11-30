@@ -25,6 +25,7 @@ export const homeUrls = (bookId) => {
     continuity: `${b}/continuity`,
     suggestions: `${b}/suggestions?state=open`,
     ledger: `${b}/ledger`,
+    feed: `${b}/activity/feed?limit=15`,
   };
 };
 
