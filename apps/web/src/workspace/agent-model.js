@@ -2,7 +2,7 @@
 //   GET  /api/books/:b/agent                          -> { available, code, reason, models, default_model, running: { run_id, session_id } | null, sessions: [{ id, title, updated_at }] }
 //   POST /api/books/:b/agent/sessions                 { title? } -> 201 { id, title }
 //   GET  /api/books/:b/agent/sessions/:id             -> { id, title, created_at, updated_at, running_run, messages: [{ id, role, text, at, model?, thinking?, tools?, cost?, error? }] }
-//   POST /api/books/:b/agent/sessions/:id/messages    { text, model? } -> 202 { run_id } | 409 { code: 'BUSY' | 'AI_OFF' } | 503 { code, reason }
+//   POST /api/books/:b/agent/sessions/:id/messages    { text, model?, limits?: { minutes, budget_usd | null } } -> 202 { run_id } | 409 { code: 'BUSY' | 'AI_OFF' } | 503 { code, reason }
 //   GET  /api/books/:b/agent/runs/:run/events?from=N  -> { events, next, done }
 //   POST /api/books/:b/agent/runs/:run/cancel         {} -> { ok }
 // Writes go through sendRequest (continuity/requests.js), which adds the x-storyforge header.
@@ -110,8 +110,12 @@ export const sessionUrl = (/** @type {string} */ bookId, /** @type {string} */ i
 export const eventsUrl = (/** @type {string} */ bookId, /** @type {string} */ runId, /** @type {number} */ from = 0) => `${api(bookId)}/runs/${enc(runId)}/events?from=${from}`;
 /** @param {string} bookId @param {string} [title] */
 export const newSessionRequest = (bookId, title) => ({ method: /** @type {const} */ ('POST'), url: `${api(bookId)}/sessions`, body: title ? { title } : {} });
-/** @param {string} bookId @param {string} sessionId @param {{ text: string, model?: string | null }} m */
-export const messageRequest = (bookId, sessionId, { text, model }) => ({ method: /** @type {const} */ ('POST'), url: `${sessionUrl(bookId, sessionId)}/messages`, body: { text, ...(model ? { model } : {}) } });
+/** @param {string} bookId @param {string} sessionId @param {{ text: string, model?: string | null, limits?: { minutes: number, budget_usd: number | null } | null }} m */
+export const messageRequest = (bookId, sessionId, { text, model, limits }) => ({
+  method: /** @type {const} */ ('POST'),
+  url: `${sessionUrl(bookId, sessionId)}/messages`,
+  body: { text, ...(model ? { model } : {}), ...(limits ? { limits: { minutes: limits.minutes, budget_usd: limits.budget_usd } } : {}) },
+});
 /** @param {string} bookId @param {string} runId */
 export const cancelRequest = (bookId, runId) => ({ method: /** @type {const} */ ('POST'), url: `${api(bookId)}/runs/${enc(runId)}/cancel`, body: {} });
 

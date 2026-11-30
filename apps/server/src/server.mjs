@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { createKeystore } from '@storyforge/ai';
 import { createLibraryHost, runAs } from '@storyforge/core';
-import { isAccessToken, openAiRuns, openExportLog, openExtensionApprovals, openNotifications, openWorkspaces } from '@storyforge/shared';
+import { isAccessToken, openAgentRuns, openAiRuns, openExportLog, openExtensionApprovals, openNotifications, openWorkspaces } from '@storyforge/shared';
 import { userConfigDir } from '@storyforge/store';
 import { handlePluginRequest } from './api-v1.mjs';
 import { createAgentService } from './agent-routes.mjs';
@@ -212,6 +212,13 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
     notificationsP = null;
     throw e;
   }));
+  // the in-app agent's run record (agent-runs.json, ADR 0015 amendment): opened on first use the same way; the agent runs in personal mode only
+  /** @type {ReturnType<typeof openAgentRuns> | null} */
+  let agentRunsP = null;
+  const agentRuns = () => (agentRunsP ??= openAgentRuns(shared?.dir ?? userConfigDir()).catch((e) => {
+    agentRunsP = null;
+    throw e;
+  }));
   const logNotification = (/** @type {any} */ e) => process.stderr.write(`storyforge: notification not written: ${e?.message ?? e}\n`);
   /** Fire-and-forget: tell members about a new comment or suggestion (owners and editors of the book, not the one who made it). */
   const notifyWrite = async (/** @type {any} */ match, /** @type {number} */ status, /** @type {any} */ body, /** @type {any} */ who) => {
@@ -262,7 +269,7 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
     integrations: createPluginService({ shared, keystore, enabled: (/** @type {string} */ bookId) => moduleOn(current(), state, 'integrations', { bookId }), dispatcher: integrations }),
   };
   // the in-app agent (agent-routes.mjs): never in shared mode; it reaches the book only through this server's own /mcp, at the port it listens on
-  state.agent = createAgentService({ shared: shared !== null, integrations: state.integrations, port: () => { const a = server.address(); return a && typeof a === 'object' ? a.port : 0; } });
+  state.agent = createAgentService({ shared: shared !== null, integrations: state.integrations, runLog: agentRuns, port: () => { const a = server.address(); return a && typeof a === 'object' ? a.port : 0; } });
   const hookEvents = createWebhookEvents({ service: state.integrations });
   // OAuth for the MCP service (oauth-routes.mjs): this server is its own authorization server. Its issuer is the public address in shared mode, else the address
   // the client reached (personal mode: this computer only).

@@ -1,4 +1,4 @@
-# ADR 0006 — An in-app agent that runs the Story Engine (local only)
+# ADR 0015 — An in-app agent that runs the Story Engine (local only)
 
 **Status:** accepted 2026-11-28 (owner, in the AI Workspace redesign session). **Amends:** the AI workshop's "no tools" rule ([M05-J04](../contracts/M05-J04-ai-workshop.md), `packages/ai/src/claude-cli.mjs`) for one new, separate surface; the workshop itself is unchanged. **Plan:** [Story Engine integration](../plans/story-engine-integration.md), phase 5.
 
@@ -26,3 +26,11 @@
 - Questions the engine would ask with a tool are asked in the reply instead; the author answers in the next message or with the gate buttons.
 - Global skills the engine uses (`novel-beta-reader`, `agentic-humanizer`) may be missing under `--setting-sources project`; the engine says so when a step needs one.
 - Nothing changes in shared mode or for the tool-less AI workshop.
+
+## Amendment 2026-11-30: run record, limits and preview
+
+- **Run record.** Every run leaves one row in `agent-runs.json` (user config folder, `packages/shared/src/agent-runs.mjs`, 100 rows per book, newest first): id, book, chat, model, start and end, status, the engine stage at the start, turns, duration, cost, token counts, the limits it ran under and a short error. A closed key list keeps the prompt, the reply and any book text out; a damaged file is refused and left alone (`AGENT_RUNS_DAMAGED`). Status is `running` until the run ends, then `completed`, `stopped` (the author's Stop), `timed_out`, `over_budget`, `failed`, or `interrupted`. The agent's reply in the chat carries the same `outcome`.
+- **Limits per run.** The message may carry `limits: { minutes, budget_usd }`. Time is 1 to 60 minutes (default 60, the old fixed hour, now also the ceiling); the budget is 0.5 to 100 US dollars or none (default 5) and is passed to the CLI as `--max-budget-usd`. A run that stops because the CLI reports the budget is `over_budget`. The CLI's `--max-turns` is not used: turns are recorded, not limited.
+- **Restart.** When the server starts (personal mode), every row still `running` belongs to a process that is gone: it becomes `interrupted`, and the chat gets an agent message saying the server stopped during the run, if the author's message is the last in that chat.
+- **Preview.** `GET /api/books/:b/agent/preview` shows before a run what it will get: the book's AI level, the grant's permissions after that level caps them, the tools, the engine folder, the Story Engine stage and the limits. `GET /api/books/:b/agent/runs` lists the record. Both are personal-mode reads (`503 HOSTED` in shared mode).
+- **Unchanged.** The tool allow list, the grant's scope and the personal-only rule.

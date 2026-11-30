@@ -62,7 +62,7 @@ const EVENTS = [{ event: 'chapter-2-state', event_id: 'ev1', chapter: 2, subject
 describe('tab and routes', () => {
   test('AI Workspace is a tab of the workspace module: parsed, linked, shown with the module on and gone with it off', () => {
     const { parseRoute, tabHref, tabModule, tabVisible, MORE_TABS } = m['/src/routes.js'];
-    assert.deepEqual(MORE_TABS.find((t) => t.key === 'workspace'), { key: 'workspace', label: 'AI Workspace', path: '/workspace' });
+    assert.deepEqual(MORE_TABS.find((t) => t.key === 'workspace'), { key: 'workspace', label: 'AI Studio', path: '/workspace' });
     assert.deepEqual(parseRoute(`/books/${BOOK}/workspace`, '?section=docs'), { name: 'tab', bookId: BOOK, tab: 'workspace' });
     assert.equal(tabHref(BOOK, 'workspace'), `/books/${BOOK}/workspace`);
     assert.equal(tabModule('workspace'), 'workspace');
@@ -74,7 +74,7 @@ describe('tab and routes', () => {
   test('the second nav links to it while the module is on (the default)', () => {
     const markup = renderToStaticMarkup(h(m['/src/shell/MoreNav.jsx'].MoreNav, { bookId: BOOK, active: 'workspace' }));
     assert.deepEqual(hrefs(markup), [`/books/${BOOK}/insights`, `/books/${BOOK}/tasks`, `/books/${BOOK}/workspace`, `/books/${BOOK}/style`]);
-    assert.match(markup, /aria-current="page"[^>]*>AI Workspace</);
+    assert.match(markup, /aria-current="page"[^>]*>AI Studio</);
   });
 
   test('the section address round-trips and an unknown section is the overview', () => {

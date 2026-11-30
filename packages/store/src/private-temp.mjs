@@ -1,4 +1,4 @@
-// Private temporary files (ADR 0006): a file that must exist on disk only for the length of one job, readable by this user alone, then removed. Used for
+// Private temporary files (ADR 0015): a file that must exist on disk only for the length of one job, readable by this user alone, then removed. Used for
 // the in-app agent's MCP config, which holds the run's short-lived token. Also a read-only existence check for callers outside the store.
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

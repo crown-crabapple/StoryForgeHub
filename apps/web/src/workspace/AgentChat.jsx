@@ -6,13 +6,14 @@ import { Link } from '../router.jsx';
 import { AgentDot } from './AgentPipeline.jsx';
 import { PATH_TOOLS, formatCost, thinkingTokens, toolLabel, toolTree } from './agent-model.js';
 import { workspaceHref } from './model.js';
+import { limitsText, outcomeText } from './studio-model.js';
 
 /**
  * The header: the stage's title, its agent, the files it works from (chips), the Continue button, and (below 1200 px) the Reader toggle.
  * @param {{ bookId: string, title: string, agent: string, chips?: { key: string, label: string, path: string }[], canContinue?: boolean, running?: boolean, onContinue?: () => void,
- *   readerOpen?: boolean, onReader?: () => void }} props
+ *   readerOpen?: boolean, onReader?: () => void, limits?: { minutes: number, budget_usd: number | null } | null }} props `limits`: the time and spend limits chosen for this conversation, shown under the agent's name
  */
-export function AgentHeader({ bookId, title, agent, chips = [], canContinue = true, running = false, onContinue = () => {}, readerOpen = false, onReader = () => {} }) {
+export function AgentHeader({ bookId, title, agent, chips = [], canContinue = true, running = false, onContinue = () => {}, readerOpen = false, onReader = () => {}, limits = null }) {
   return (
     <header className="aw-head">
       <div className="aw-head-id">
@@ -21,6 +22,7 @@ export function AgentHeader({ bookId, title, agent, chips = [], canContinue = tr
           <AgentDot name={agent} />
           {agent}
         </p>
+        {limits && <p className="aw-head-limits">Limits: {limitsText(limits)}</p>}
       </div>
       {chips.length > 0 && (
         <ul className="aw-chips" aria-label="Files the agent works from">
@@ -71,7 +73,8 @@ function ToolCard({ tool }) {
 /** @param {{ message: any, agent: string, entryHref?: (id: string) => string }} props */
 export function AgentMessage({ message, agent }) {
   const tree = toolTree(message.tools ?? []);
-  const empty = !message.text && !message.thinking && tree.length === 0 && !message.error;
+  const outcome = outcomeText(message.outcome);
+  const empty = !message.text && !message.thinking && tree.length === 0 && !message.error && !outcome;
   return (
     <article className="aw-msg aw-msg-agent" aria-label={`${agent} message`} aria-busy={message.live && !message.done ? 'true' : undefined} data-live={message.live ? 'true' : undefined}>
       <p className="aw-who">
@@ -95,6 +98,11 @@ export function AgentMessage({ message, agent }) {
       )}
       {message.text && <MarkdownView source={message.text} className="aw-md" />}
       {empty && message.live && <p className="aw-working muted">Working&hellip;</p>}
+      {outcome && (
+        <p className="aw-msg-outcome" data-outcome={message.outcome}>
+          {outcome}
+        </p>
+      )}
       {message.error && (
         <p className="error aw-msg-error" role="alert">
           {message.error}

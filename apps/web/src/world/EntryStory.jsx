@@ -63,7 +63,7 @@ export function EntryStoryView({ bookId, entry, chapters, at, onAt, knowledge, e
       )}
       {workspaceLink && (
         <p>
-          <Link to={workspaceHref(bookId, { section: 'ledgers' })}>Record knowledge in the AI Workspace ledger</Link>
+          <Link to={workspaceHref(bookId, { section: 'ledgers' })}>Record knowledge in the AI Studio ledger</Link>
         </p>
       )}
     </section>

@@ -8,7 +8,7 @@ export const POLL_MS = 400;
 /** Polls that may fail one after the other before the chat stops waiting for the run. */
 const MAX_FAILED_POLLS = 5;
 
-/** @typedef {{ agent: any | null, loading: boolean, sessionId: string | null, session: any | null, live: ReturnType<typeof emptyLive> | null, pendingUser: any | null, runId: string | null, running: boolean, error: string | null, finished: number }} AgentState */
+/** @typedef {{ agent: any | null, loading: boolean, sessionId: string | null, session: any | null, live: ReturnType<typeof emptyLive> | null, pendingUser: any | null, runId: string | null, running: boolean, error: string | null, finished: number, limits: { minutes: number, budget_usd: number | null } | null }} AgentState */
 
 /** GET a JSON answer; null on any failure or a 404. @param {string} url */
 async function getJson(url) {
@@ -26,7 +26,9 @@ async function getJson(url) {
  */
 export function createAgentController({ bookId, pollMs = POLL_MS, delay = (ms) => new Promise((r) => setTimeout(r, ms)), onChange = () => {}, onRunFinished = () => {} }) {
   /** @type {AgentState} */
-  let state = { agent: null, loading: true, sessionId: null, session: null, live: null, pendingUser: null, runId: null, running: false, error: null, finished: 0 };
+  let state = { agent: null, loading: true, sessionId: null, session: null, live: null, pendingUser: null, runId: null, running: false, error: null, finished: 0, limits: null };
+  /** The limits chosen for each conversation (kept here for the page's lifetime); later messages of a conversation reuse them. @type {Map<string, { minutes: number, budget_usd: number | null }>} */
+  const limitsOf = new Map();
   let disposed = false;
   let pollId = 0;
   const set = (/** @type {Partial<AgentState>} */ patch) => {
@@ -37,7 +39,7 @@ export function createAgentController({ bookId, pollMs = POLL_MS, delay = (ms) =
   async function loadSession(/** @type {string} */ id) {
     const session = await getJson(sessionUrl(bookId, id));
     if (disposed) return null;
-    set({ sessionId: id, session });
+    set({ sessionId: id, session, limits: limitsOf.get(id) ?? null });
     return session;
   }
 
@@ -116,16 +118,17 @@ export function createAgentController({ bookId, pollMs = POLL_MS, delay = (ms) =
         set({ error: explainAgentFailure(status, json) });
         return false;
       }
-      set({ error: null, sessionId: json.id, session: { id: json.id, title: json.title ?? '', messages: [] } });
+      set({ error: null, sessionId: json.id, session: { id: json.id, title: json.title ?? '', messages: [] }, limits: null });
       await refreshAgent();
       return true;
     },
 
     /**
      * Send a message (a conversation is made first when none is open), then follow the run. Resolves when the message was accepted, not when the run ends.
-     * @param {string} text @param {string | null} [model] @returns {Promise<boolean>}
+     * `limits` ({ minutes, budget_usd }) are the ones the author confirmed; they are kept for this conversation and sent again with its later messages.
+     * @param {string} text @param {string | null} [model] @param {{ minutes: number, budget_usd: number | null } | null} [limits] @returns {Promise<boolean>}
      */
-    async send(text, model = null) {
+    async send(text, model = null, limits = null) {
       const body = text.trim();
       if (body === '' || state.running) return false;
       set({ error: null });
@@ -139,12 +142,14 @@ export function createAgentController({ bookId, pollMs = POLL_MS, delay = (ms) =
         id = /** @type {string} */ (made.json.id);
         set({ sessionId: id, session: { id, title: made.json.title ?? '', messages: [] } });
       }
-      const { status, json } = await sendRequest(messageRequest(bookId, id, { text: body, model }));
+      const chosen = limits ?? limitsOf.get(id) ?? null;
+      const { status, json } = await sendRequest(messageRequest(bookId, id, { text: body, model, limits: chosen }));
       if (status !== 202 || !json?.run_id) {
         set({ error: explainAgentFailure(status, json) });
         return false;
       }
-      set({ pendingUser: { id: 'pending', role: 'user', text: body, at: new Date().toISOString() }, live: emptyLive(), running: true, runId: json.run_id });
+      if (chosen) limitsOf.set(id, chosen);
+      set({ pendingUser: { id: 'pending', role: 'user', text: body, at: new Date().toISOString() }, live: emptyLive(), running: true, runId: json.run_id, limits: chosen });
       follow(json.run_id);
       return true;
     },

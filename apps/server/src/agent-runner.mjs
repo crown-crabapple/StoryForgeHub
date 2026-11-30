@@ -1,5 +1,5 @@
 // The in-app agent (AI Workspace chat): one run of the local Claude CLI as the Story Engine orchestrator, working in the engine/ folder and on the book only
-// through this server's own MCP endpoint. Decided 2026-11-28 (docs/decisions/0006-in-app-agent.md):
+// through this server's own MCP endpoint. Decided 2026-11-28 (docs/decisions/0015-in-app-agent.md):
 //   - local only: never in shared (hosted) mode, and only when the operator set STORYFORGE_CLAUDE_CLI to an absolute path;
 //   - the book is reached only through a short-lived grant for that one book (issued per run, revoked when the run ends), so every change goes through
 //     /api/v1 policy, the book's AI level, the op journal and Undo, exactly as for any AI connection;
@@ -38,6 +38,8 @@ export const AGENT_MODELS = Object.freeze(['opus', 'sonnet', 'haiku']);
 
 /** Tools the agent has at all (everything else in Claude Code is absent). */
 const TOOLS = 'Read,Write,Edit,Glob,Grep,Task,Bash,Skill,TodoWrite';
+/** The tool names the agent has (for the preview). */
+export const AGENT_TOOLS = Object.freeze(TOOLS.split(','));
 /** What runs without asking; with --permission-mode dontAsk anything else is refused. Paths are relative to engine/. */
 const ALLOWED = [
   'mcp__storyforge',
@@ -59,11 +61,12 @@ export function systemNote(book) {
 
 /**
  * The CLI arguments of one run.
- * @param {{ model: string, mcpConfig: string, resume?: string | null, book: { slug: string, title: string } }} p
+ * @param {{ model: string, mcpConfig: string, resume?: string | null, book: { slug: string, title: string }, budgetUsd?: number | null }} p `budgetUsd` becomes --max-budget-usd
  */
-export function agentArgs({ model, mcpConfig, resume = null, book }) {
+export function agentArgs({ model, mcpConfig, resume = null, book, budgetUsd = null }) {
   if (!AGENT_MODELS.includes(model)) throw new Error(`unknown model ${model}`);
   if (resume !== null && !/^[0-9a-f-]{36}$/i.test(resume)) throw new Error('bad session id');
+  if (budgetUsd !== null && !(typeof budgetUsd === 'number' && Number.isFinite(budgetUsd) && budgetUsd > 0)) throw new Error('bad budget');
   return [
     '-p',
     '--output-format', 'stream-json',
@@ -77,6 +80,7 @@ export function agentArgs({ model, mcpConfig, resume = null, book }) {
     '--strict-mcp-config',
     '--mcp-config', mcpConfig,
     '--disable-slash-commands',
+    ...(budgetUsd !== null ? ['--max-budget-usd', String(budgetUsd)] : []),
     '--append-system-prompt', systemNote(book),
     ...(resume ? ['--resume', resume] : []),
   ];
@@ -103,7 +107,7 @@ export function toolSummary(name, input) {
 /**
  * Turn the CLI's stream-json lines into the events the chat shows.
  * Events: { kind: 'session', id } | { kind: 'text', delta, parent } | { kind: 'thinking', delta, parent } | { kind: 'tool', id, name, summary, parent }
- *   | { kind: 'tool_result', id, ok, summary } | { kind: 'done', ok, cost, usage, error }
+ *   | { kind: 'tool_result', id, ok, summary } | { kind: 'done', ok, cost, usage, error, outcome, turns, duration_ms }
  * @param {(e: Record<string, any>) => void} emit
  */
 export function createEventReader(emit) {
@@ -144,15 +148,32 @@ export function createEventReader(emit) {
 
 const MAX_RUN_MS = 60 * 60 * 1000;
 
+/** How a run ended: completed, stopped (the author's Stop), timed_out (the time limit), over_budget (the spend limit) or failed (anything else). */
+export const AGENT_OUTCOMES = Object.freeze(['completed', 'stopped', 'timed_out', 'over_budget', 'failed']);
+
+/**
+ * Classify the end of a run. `cliOutcome` is what runClaudeAgent resolved with (null for a clean exit, 'stopped' for an abort, the timeout text for the time
+ * limit, else a failure text); `result` is the CLI's final stream-json result, if it printed one (its subtype is e.g. error_max_budget_usd).
+ * @param {{ cliOutcome: string | null, aborted: boolean, result: any, error: string | null }} p
+ * @returns {'completed' | 'stopped' | 'timed_out' | 'over_budget' | 'failed'}
+ */
+export function classifyOutcome({ cliOutcome, aborted, result, error }) {
+  if (cliOutcome === 'stopped' || (aborted && cliOutcome !== null)) return 'stopped';
+  if (cliOutcome !== null && /took too long/i.test(cliOutcome)) return 'timed_out';
+  const subtype = typeof result?.subtype === 'string' ? result.subtype : '';
+  if (/budget/i.test(subtype) || (result?.is_error === true && /budget/i.test(String(result?.result ?? '')))) return 'over_budget';
+  return error === null ? 'completed' : 'failed';
+}
+
 /**
  * One turn of the agent. Resolves when the CLI exits; never throws for a CLI failure (the 'done' event and the result say what happened).
  * The caller issues the grant and must revoke it after this resolves.
  * @param {{ cli: string, engine: string, prompt: string, model: string, resume?: string | null, book: { slug: string, title: string },
- *   mcpUrl: string, token: string, onEvent: (e: Record<string, any>) => void, signal?: AbortSignal, timeoutMs?: number, env?: NodeJS.ProcessEnv,
+ *   mcpUrl: string, token: string, onEvent: (e: Record<string, any>) => void, signal?: AbortSignal, timeoutMs?: number, budgetUsd?: number | null, env?: NodeJS.ProcessEnv,
  *   spawnFn?: Parameters<typeof runClaudeAgent>[0]['spawnFn'] }} p
- * @returns {Promise<{ ok: boolean, sessionId: string | null, cost: number | null, usage: any, error: string | null }>}
+ * @returns {Promise<{ ok: boolean, sessionId: string | null, cost: number | null, usage: any, error: string | null, outcome: 'completed' | 'stopped' | 'timed_out' | 'over_budget' | 'failed', turns: number | null, durationMs: number | null }>}
  */
-export async function startAgentRun({ cli, engine, prompt, model, resume = null, book, mcpUrl, token, onEvent, signal, timeoutMs = MAX_RUN_MS, env = process.env, spawnFn }) {
+export async function startAgentRun({ cli, engine, prompt, model, resume = null, book, mcpUrl, token, onEvent, signal, timeoutMs = MAX_RUN_MS, budgetUsd = null, env = process.env, spawnFn }) {
   const childEnv = agentEnv(env);
   const secrets = [token, childEnv.CLAUDE_CODE_OAUTH_TOKEN ?? '', childEnv.ANTHROPIC_API_KEY ?? ''].filter((s) => s.length >= 8);
   const redact = (/** @type {string} */ s) => secrets.reduce((acc, x) => acc.split(x).join('[redacted]'), s);
@@ -160,12 +181,17 @@ export async function startAgentRun({ cli, engine, prompt, model, resume = null,
   // the MCP config holds the run's token: it exists only in a private temp folder for the length of the run
   const config = JSON.stringify({ mcpServers: { storyforge: { type: 'http', url: mcpUrl, headers: { Authorization: `Bearer ${token}` } } } });
   const outcome = await withPrivateTempFile('mcp.json', config, (mcpConfig) => runClaudeAgent({
-    cli, args: agentArgs({ model, mcpConfig, resume, book }), cwd: engine, env: childEnv, prompt, onLine: reader.onLine, signal, timeoutMs, ...(spawnFn ? { spawnFn } : {}),
+    cli, args: agentArgs({ model, mcpConfig, resume, book, budgetUsd }), cwd: engine, env: childEnv, prompt, onLine: reader.onLine, signal, timeoutMs, ...(spawnFn ? { spawnFn } : {}),
   }));
   const r = reader.state.result;
   const reported = r?.is_error ? String(r.result ?? r.subtype ?? 'an error') : null;
   const error = outcome !== null ? redact(reported ? reported.slice(0, 300) : outcome) : reported ? redact(reported.slice(0, 300)) : null;
-  const done = { ok: error === null, sessionId: reader.state.sessionId, cost: typeof r?.total_cost_usd === 'number' ? r.total_cost_usd : null, usage: r?.usage ?? null, error };
-  onEvent({ kind: 'done', ok: done.ok, cost: done.cost, usage: done.usage, error: done.error });
+  const done = {
+    ok: error === null, sessionId: reader.state.sessionId, cost: typeof r?.total_cost_usd === 'number' ? r.total_cost_usd : null, usage: r?.usage ?? null, error,
+    outcome: classifyOutcome({ cliOutcome: outcome, aborted: signal?.aborted === true, result: r, error }),
+    turns: Number.isInteger(r?.num_turns) && r.num_turns >= 0 ? r.num_turns : null,
+    durationMs: Number.isInteger(r?.duration_ms) && r.duration_ms >= 0 ? r.duration_ms : null,
+  };
+  onEvent({ kind: 'done', ok: done.ok, cost: done.cost, usage: done.usage, error: done.error, outcome: done.outcome, turns: done.turns, duration_ms: done.durationMs });
   return done;
 }

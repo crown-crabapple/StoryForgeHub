@@ -1,4 +1,4 @@
-// The in-app agent's process (ADR 0006): starts the configured `claude` program with arguments the server built, feeds the prompt on stdin, hands each
+// The in-app agent's process (ADR 0015): starts the configured `claude` program with arguments the server built, feeds the prompt on stdin, hands each
 // stdout line to the caller, and stops the whole process tree on cancel or timeout. No filesystem or network access of its own: the server decides the
 // arguments, the working folder and the environment (apps/server/src/agent-runner.mjs).
 import { spawn } from 'node:child_process';

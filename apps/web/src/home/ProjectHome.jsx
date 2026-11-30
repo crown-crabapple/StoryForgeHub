@@ -171,7 +171,7 @@ function QuestionsCard({ bookId, model, state }) {
       {model && (
         <p>
           <Link to={`${workspaceHref(bookId, { section: 'ledgers' })}`}>
-            AI Workspace ledgers{model.total > model.rows.length ? ` (${model.total} open questions)` : ''}
+            AI Studio ledgers{model.total > model.rows.length ? ` (${model.total} open questions)` : ''}
           </Link>
         </p>
       )}

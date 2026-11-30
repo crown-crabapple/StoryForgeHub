@@ -165,7 +165,7 @@ describe('entry story', () => {
     assert.ok(markup.includes('In the story') && markup.includes('Knows by chapter') && markup.includes('State changes'));
     assert.ok(markup.includes('The vault is empty') && markup.includes('chapter 2'));
     assert.ok(markup.includes('Chapter 1: location') && markup.includes('Chapter 3: lost'));
-    assert.ok(markup.includes('Record knowledge in the AI Workspace ledger'));
+    assert.ok(markup.includes('Record knowledge in the AI Studio ledger'));
     assert.ok(!markup.includes('Chapter 2: died'));
     assert.deepEqual(audit(`<main id="main">${markup}</main>`, { landmarks: ['main'] }), []);
   });

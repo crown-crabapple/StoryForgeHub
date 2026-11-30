@@ -158,7 +158,7 @@ export function QuestionsCard({ bookId, ledger }) {
         ))}
       </ul>
       <p className="dv-more">
-        <Link to={workspaceHref(bookId, { section: 'ledgers' })}>Open in AI Workspace →</Link>
+        <Link to={workspaceHref(bookId, { section: 'ledgers' })}>Open in AI Studio →</Link>
       </p>
     </section>
   );

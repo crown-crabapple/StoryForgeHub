@@ -60,11 +60,11 @@ describe('routes and navigation', () => {
     assert.equal(tabHref(BOOK, 'insights'), `/books/${BOOK}/insights`);
     assert.equal(tabHref(BOOK, 'tasks'), `/books/${BOOK}/tasks`);
     assert.deepEqual(PROJECT_TABS.map((t) => t.key), ['manuscript', 'plan', 'codex', 'timeline', 'continuity', 'places', 'notes']);
-    assert.deepEqual(MORE_TABS.map((t) => t.label), ['Insights', 'Tasks', 'AI Workspace', 'Style checks']);
+    assert.deepEqual(MORE_TABS.map((t) => t.label), ['Insights', 'Tasks', 'AI Studio', 'Style checks']);
     assert.equal(parseRoute(`/books/${BOOK}/nope`).name, 'notfound');
   });
 
-  test('the shell has the project nav (seven links) and a second, named nav with Insights, Tasks and AI Workspace; aria-current marks the active one', () => {
+  test('the shell has the project nav (seven links) and a second, named nav with Insights, Tasks and AI Studio; aria-current marks the active one', () => {
     const shell = (tab) => html(h(mod('/src/shell/AppShell.jsx').AppShell, { books: d.books, bookId: BOOK, tab }, h('main', { id: 'main' }, h('h1', null, 'x'))));
     const markup = shell('insights');
     assert.equal([...markup.matchAll(/<nav\b[^>]*aria-label="Project"/g)].length, 1);

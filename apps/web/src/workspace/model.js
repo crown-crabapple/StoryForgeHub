@@ -26,24 +26,26 @@ export const STATE_DOCS = ['situation', 'characters', 'knowledge', 'inventory'];
 /** The label development docs carry wherever they are shown. */
 export const DEVELOPMENT_LABEL = 'AI proposals — never canon';
 
-/** The section that shows the agent chat: the page's default, so its address has no ?section=. */
+/** The section that shows the agent chat (?section=chat). */
 export const CHAT_SECTION = 'chat';
+/** The page's landing section, so its address has no ?section=. */
+export const TODAY_SECTION = 'today';
 
 /** @param {string} bookId @param {{ section?: string, doc?: string | null, chapter?: number | string | null }} [q] */
-export function workspaceHref(bookId, { section = CHAT_SECTION, doc = null, chapter = null } = {}) {
+export function workspaceHref(bookId, { section = TODAY_SECTION, doc = null, chapter = null } = {}) {
   const p = new URLSearchParams();
-  if (section !== CHAT_SECTION) p.set('section', section);
+  if (section !== TODAY_SECTION) p.set('section', section);
   if (doc) p.set('doc', doc);
   if (chapter !== null && chapter !== '') p.set('chapter', String(chapter));
   const qs = p.toString();
   return `/books/${enc(bookId)}/workspace${qs ? `?${qs}` : ''}`;
 }
-/** @param {string} search the query string @returns {{ section: string, doc: string | null, chapter: number | null }} no section (or `chat`) is the agent chat; an unknown one is the overview */
+/** @param {string} search the query string @returns {{ section: string, doc: string | null, chapter: number | null }} no section (or `today`) is Today, `chat` the agent chat; an unknown one is the overview */
 export function parseWorkspaceSearch(search = '') {
   const p = new URLSearchParams(search);
   const section = p.get('section');
   const ch = p.get('chapter');
-  const known = section === null || section === CHAT_SECTION ? CHAT_SECTION : SECTIONS.some((s) => s.key === section) ? /** @type {string} */ (section) : 'overview';
+  const known = section === null || section === TODAY_SECTION ? TODAY_SECTION : section === CHAT_SECTION ? CHAT_SECTION : SECTIONS.some((s) => s.key === section) ? /** @type {string} */ (section) : 'overview';
   return { section: known, doc: p.get('doc') || null, chapter: ch !== null && /^\d{1,6}$/.test(ch) ? Number(ch) : null };
 }
 

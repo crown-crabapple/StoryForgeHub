@@ -15,7 +15,7 @@ export const PROJECT_TABS = [
 export const MORE_TABS = [
   { key: 'insights', label: 'Insights', path: '/insights' },
   { key: 'tasks', label: 'Tasks', path: '/tasks' },
-  { key: 'workspace', label: 'AI Workspace', path: '/workspace' },
+  { key: 'workspace', label: 'AI Studio', path: '/workspace' },
   { key: 'style', label: 'Style checks', path: '/style' },
 ];
 

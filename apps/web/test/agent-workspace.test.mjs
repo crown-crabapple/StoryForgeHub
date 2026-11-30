@@ -80,12 +80,14 @@ describe('stages', () => {
     assert.deepEqual(am().contextChips({ set_up: false }), []);
   });
 
-  test('the address: no section is the chat; an unknown one is the overview', () => {
+  test('the address: no section is Today, section=chat the chat; an unknown one is the overview', () => {
     const { workspaceHref, parseWorkspaceSearch } = m['model.js'];
-    assert.equal(parseWorkspaceSearch('').section, 'chat');
+    assert.equal(parseWorkspaceSearch('').section, 'today');
+    assert.equal(parseWorkspaceSearch('?section=today').section, 'today');
     assert.equal(parseWorkspaceSearch('?section=chat').section, 'chat');
     assert.equal(parseWorkspaceSearch('?section=nope').section, 'overview');
     assert.equal(workspaceHref(BOOK), `/books/${BOOK}/workspace`);
+    assert.equal(workspaceHref(BOOK, { section: 'chat' }), `/books/${BOOK}/workspace?section=chat`);
     assert.equal(workspaceHref(BOOK, { section: 'overview' }), `/books/${BOOK}/workspace?section=overview`);
     assert.equal(parseWorkspaceSearch('?section=overview').section, 'overview');
   });
@@ -495,7 +497,7 @@ describe('render: the pipeline column', () => {
 
   test('the workspace group links the sections, the open one marked', () => {
     const markup = pipe({ section: 'docs' });
-    assert.deepEqual(hrefs(markup), [`/books/${BOOK}/workspace`, `/books/${BOOK}/workspace?section=docs`, `/books/${BOOK}/workspace?section=state`, `/books/${BOOK}/workspace?section=ledgers`, `/books/${BOOK}/workspace?section=tasks`, `/books/${BOOK}/workspace?section=suggestions`, `/books/${BOOK}/workspace?section=activity`]);
+    assert.deepEqual(hrefs(markup), [`/books/${BOOK}/workspace?section=chat`, `/books/${BOOK}/workspace?section=docs`, `/books/${BOOK}/workspace?section=state`, `/books/${BOOK}/workspace?section=ledgers`, `/books/${BOOK}/workspace?section=tasks`, `/books/${BOOK}/workspace?section=suggestions`, `/books/${BOOK}/workspace?section=activity`]);
     assert.match(markup, /aria-current="page"[^>]*data-state="[^"]*"><span>Workspace docs<\/span>|aria-current="page"[^>]*><span>Workspace docs<\/span>/);
     assert.equal([...markup.matchAll(/aria-current="page"/g)].length, 1);
   });

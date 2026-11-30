@@ -81,12 +81,12 @@ const PAGES = [
   { name: 'Continuity', label: 'Continuity filters', tab: 'continuity', wrapper: 'nt cf', sidebarClass: 'codex-sidebar', page: () => h(m.ContinuityPage, { bookId: BOOK_ID, result: d.continuity }) },
   { name: 'Tasks', label: 'Task filters', tab: 'tasks', wrapper: 'nt cf', sidebarClass: 'codex-sidebar', page: () => h(m.TasksPage, { bookId: BOOK_ID, data: d.tasks }) },
   {
-    name: 'AI Workspace',
+    name: 'AI Studio',
     label: 'AI pipeline',
     tab: 'workspace',
     wrapper: null,
     sidebarClass: 'ws-pipeline',
-    page: () => h('main', { id: 'main', tabIndex: -1, className: 'workspace-page ws-shell' }, rail(), h('h1', null, 'AI Workspace')),
+    page: () => h('main', { id: 'main', tabIndex: -1, className: 'workspace-page ws-shell' }, rail(), h('h1', null, 'AI Studio')),
   },
 ];
 

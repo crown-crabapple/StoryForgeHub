@@ -142,7 +142,7 @@ export function AgentPipeline({ bookId, title, levelLabel = null, words = null, 
             ))}
           </>
         )}
-        <nav aria-label="AI Workspace sections" className="aw-links">
+        <nav aria-label="AI Studio sections" className="aw-links">
           <p className="aw-group-label" aria-hidden="true">
             Workspace
           </p>

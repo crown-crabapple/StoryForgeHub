@@ -1,10 +1,12 @@
 // The in-app agent's routes (AI Workspace chat): the session store, the run manager and the handlers around agent-runner.mjs. Decided 2026-11-28
-// (docs/decisions/0006-in-app-agent.md): local only (every route answers 503 HOSTED in shared mode and nothing is ever spawned there); the agent reaches the book
+// (docs/decisions/0015-in-app-agent.md): local only (every route answers 503 HOSTED in shared mode and nothing is ever spawned there); the agent reaches the book
 // only through this server's own POST /mcp with a short-lived grant for that one book, issued for one run and revoked when it ends, whatever the outcome.
 // Sessions are JSON per book in the user config folder (never in a library). The CLI's own session id (`claude_session_id`) stays inside the store.
 import { randomUUID } from 'node:crypto';
+import { aiLevelReaches } from '@storyforge/format';
+import { ENGINE_STAGES, ENGINE_STAGE_LABELS, parseEngineState } from '@storyforge/manuscript';
 import { readUserConfig, writeUserConfig } from '@storyforge/store';
-import { AGENT_MODELS, agentAvailability, startAgentRun } from './agent-runner.mjs';
+import { AGENT_MODELS, AGENT_TOOLS, agentAvailability, engineDir, startAgentRun } from './agent-runner.mjs';
 import { aiLevelOf } from './preferences.mjs';
 
 const MAX_TEXT = 20_000;
@@ -16,10 +18,20 @@ const KEEP_MS = 10 * 60 * 1000;
 const GRANT_MS = 65 * 60 * 1000;
 const PERMISSIONS = ['read', 'propose', 'workspace', 'plan', 'draft'];
 const DEFAULT_MODEL = 'opus';
+/** The lowest book AI level each grant permission works at (plugin-policy.mjs): the book's level caps the grant. */
+const PERMISSION_LEVELS = { read: 'off', propose: 'advisor', workspace: 'planner', plan: 'planner', draft: 'cowriter' };
+/** Per-run limits: what a message gets without `limits`, and the most it may ask for. */
+const LIMITS = Object.freeze({ default_minutes: 60, max_minutes: 60, default_budget_usd: 5, min_budget_usd: 0.5, max_budget_usd: 100 });
+const ENGINE_STATE_PATH = 'workspace/pipeline-state';
+const RUN_ERROR_MAX = 200;
+// eslint-disable-next-line no-control-regex
+const CONTROL_RE = new RegExp('[\u0000-\u001f\u007f-\u009f\u2028\u2029]', 'g');
 
 const NOT_FOUND = { status: 404, body: { error: 'not_found' } };
 /** @param {string} message @param {string} [code] */
 const badRequest = (message, code = 'BAD_ARGS') => ({ status: 400, body: { error: 'bad_request', code, message } });
+/** @param {string} field @param {string} message */
+const badField = (field, message) => ({ status: 400, body: { error: 'bad_request', code: 'BAD_ARGS', field, message } });
 /** @param {number} status @param {string} code @param {string} message */
 const refuse = (status, code, message) => ({ status, body: { error: code, code, message } });
 /** @param {string} code @param {string} reason */
@@ -27,7 +39,7 @@ const unavailable = (code, reason) => ({ status: 503, body: { error: 'unavailabl
 
 // ------------------------------------------------------------------ session store
 
-/** @typedef {{ id: string, role: 'user' | 'agent', text: string, at: string, model?: string, thinking?: string, tools?: { id: string, name: string, summary: string, ok: boolean | null, parent: string | null }[], cost?: number | null, error?: string | null }} AgentMessage */
+/** @typedef {{ id: string, role: 'user' | 'agent', text: string, at: string, model?: string, thinking?: string, tools?: { id: string, name: string, summary: string, ok: boolean | null, parent: string | null }[], cost?: number | null, error?: string | null, outcome?: string }} AgentMessage */
 /** @typedef {{ id: string, title: string, auto_title: boolean, created_at: string, updated_at: string, claude_session_id: string | null, messages: AgentMessage[] }} StoredSession */
 
 const BOOK_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
@@ -115,6 +127,19 @@ export function createSessionStore() {
         return { save: true, value: null };
       });
     },
+    /**
+     * After a restart: the agent's note that its run did not finish, added only when the chat's last message is still the author's.
+     * @param {string} bookId @param {string} id @param {string} at
+     */
+    async addInterruptedMessage(bookId, id, at) {
+      await change(bookId, (d) => {
+        const s = d.sessions.find((x) => x.id === id);
+        if (!s || s.messages.at(-1)?.role !== 'user') return { save: false, value: null };
+        s.messages.push({ id: randomUUID(), role: 'agent', text: '', error: 'The server stopped during this run, so it did not finish.', outcome: 'interrupted', at });
+        s.updated_at = at;
+        return { save: true, value: null };
+      });
+    },
   };
 }
 
@@ -122,15 +147,31 @@ export function createSessionStore() {
 
 /**
  * The agent state of one server process.
- * @param {{ shared: boolean, integrations: ReturnType<typeof import('./plugin-service.mjs').createPluginService> | null, port: () => number, env?: NodeJS.ProcessEnv, startRun?: typeof startAgentRun, keepMs?: number }} p
- *   `port` is the port this server listens on (for the MCP address the CLI is given); `startRun` and `keepMs` are test seams.
+ * @param {{ shared: boolean, integrations: ReturnType<typeof import('./plugin-service.mjs').createPluginService> | null, port: () => number, env?: NodeJS.ProcessEnv, startRun?: typeof startAgentRun, keepMs?: number,
+ *   runLog?: () => Promise<Awaited<ReturnType<typeof import('@storyforge/shared').openAgentRuns>>> }} p
+ *   `port` is the port this server listens on (for the MCP address the CLI is given); `startRun` and `keepMs` are test seams. `runLog` opens the run record
+ *   (agent-runs.json); in personal mode, creating the service marks every run the last process left `running` as interrupted and says so in its chat (`ready`).
  */
-export function createAgentService({ shared, integrations, port, env = process.env, startRun = startAgentRun, keepMs = KEEP_MS }) {
+export function createAgentService({ shared, integrations, port, env = process.env, startRun = startAgentRun, keepMs = KEEP_MS, runLog }) {
   /** @type {Map<string, any>} run id -> run */
   const runs = new Map();
   /** @type {Map<string, string>} book id -> its running run id */
   const byBook = new Map();
-  return { shared, integrations, port, env, startRun, keepMs, runs, byBook, store: createSessionStore() };
+  const store = createSessionStore();
+  /** Resolves once the restart sweep is done; never rejects. */
+  const ready = !shared && runLog ? markInterruptedRuns(runLog, store) : Promise.resolve();
+  return { shared, integrations, port, env, startRun, keepMs, runs, byBook, store, runLog: runLog ?? null, ready };
+}
+
+/** The restart sweep (ADR 0015 amendment): runs still `running` in the record belong to a process that is gone. @param {NonNullable<Parameters<typeof createAgentService>[0]['runLog']>} runLog @param {ReturnType<typeof createSessionStore>} store */
+async function markInterruptedRuns(runLog, store) {
+  try {
+    const swept = await (await runLog()).markInterrupted();
+    if (!swept.ok) return;
+    for (const row of swept.rows) await store.addInterruptedMessage(row.book, row.session_id, row.ended_at).catch(() => {});
+  } catch {
+    // the record could not be read or written; the agent works without it
+  }
 }
 
 /** @typedef {ReturnType<typeof createAgentService>} AgentService */
@@ -145,6 +186,18 @@ async function availabilityFor(agent, repository, state, bookId) {
   return a;
 }
 
+/** The pipeline state of a book: whether the Story Engine is set up and the stage it is at. Never throws. @param {any} repository @param {string} bookId @returns {Promise<{ set_up: boolean, stage: string | null }>} */
+async function engineStageOf(repository, bookId) {
+  try {
+    const doc = await repository.getWorkspaceDoc(bookId, ENGINE_STATE_PATH);
+    if (!doc) return { set_up: false, stage: null };
+    const { state } = parseEngineState(doc.body);
+    return { set_up: true, stage: state ? state.stage : null };
+  } catch {
+    return { set_up: false, stage: null };
+  }
+}
+
 const runningRunOf = (agent, bookId) => {
   const id = agent.byBook.get(bookId);
   return id !== undefined ? agent.runs.get(id) ?? null : null;
@@ -153,7 +206,7 @@ const runningRunOf = (agent, bookId) => {
 // ------------------------------------------------------------------ reads
 
 /**
- * GET /api/books/:b/agent, .../agent/sessions/:id, .../agent/runs/:run/events?from=N
+ * GET /api/books/:b/agent, .../agent/sessions/:id, .../agent/runs?limit=N, .../agent/preview, .../agent/runs/:run/events?from=N
  * @param {any} repository @param {any} state @param {string} bookId @param {string | undefined} d @param {string | undefined} e @param {string | undefined} f @param {URLSearchParams} params
  */
 export async function handleAgentRead(repository, state, bookId, d, e, f, params) {
@@ -162,6 +215,7 @@ export async function handleAgentRead(repository, state, bookId, d, e, f, params
   if (!agent) return unavailable('AGENT_UNAVAILABLE', 'The agent is not set up in this server.');
   if (agent.shared) return unavailable('HOSTED', (await agentAvailability({ env: agent.env, shared: true })).reason ?? '');
   if (!(await repository.getBook(bookId))) return NOT_FOUND;
+  await agent.ready;
 
   if (d === undefined) {
     const a = await availabilityFor(agent, repository, state, bookId);
@@ -185,6 +239,46 @@ export async function handleAgentRead(repository, state, bookId, d, e, f, params
     if (!s) return NOT_FOUND;
     const run = runningRunOf(agent, bookId);
     return { status: 200, body: { id: s.id, title: s.title, created_at: s.created_at, updated_at: s.updated_at, running_run: run && run.sessionId === s.id ? run.id : null, messages: s.messages } };
+  }
+  if (d === 'runs' && e === undefined) {
+    const raw = params.get('limit');
+    const limit = raw === null ? 20 : /^\d{1,4}$/.test(raw) ? Number(raw) : 0;
+    if (limit < 1 || limit > 100) return badField('limit', 'limit must be a whole number from 1 to 100');
+    if (!agent.runLog) return unavailable('AGENT_UNAVAILABLE', 'The agent is not set up in this server.');
+    const listed = (await agent.runLog()).list(bookId, { limit });
+    if (!listed.ok) return unavailable(listed.code, listed.message);
+    return { status: 200, body: { runs: listed.rows } };
+  }
+  if (d === 'preview' && e === undefined) {
+    const a = await availabilityFor(agent, repository, state, bookId);
+    const level = await aiLevelOf(repository, state, { bookId });
+    const engine = await engineStageOf(repository, bookId);
+    const at = engine.stage === null ? -1 : ENGINE_STAGES.indexOf(engine.stage);
+    const next = at >= 0 && at + 1 < ENGINE_STAGES.length ? ENGINE_STAGES[at + 1] : null;
+    const run = runningRunOf(agent, bookId);
+    return {
+      status: 200,
+      body: {
+        available: a.ok,
+        code: a.ok ? null : a.code,
+        reason: a.ok ? null : a.reason,
+        models: [...AGENT_MODELS],
+        default_model: DEFAULT_MODEL,
+        ai_level: level,
+        permissions: PERMISSIONS.filter((p) => aiLevelReaches(level, /** @type {Record<string, string>} */ (PERMISSION_LEVELS)[p])),
+        tools: [...AGENT_TOOLS],
+        engine_dir: a.ok ? a.engine : engineDir(agent.env),
+        set_up: engine.set_up,
+        stage: engine.stage === null ? null : {
+          current: engine.stage,
+          label: /** @type {Record<string, string>} */ (ENGINE_STAGE_LABELS)[engine.stage] ?? null,
+          next,
+          next_label: next === null ? null : /** @type {Record<string, string>} */ (ENGINE_STAGE_LABELS)[next] ?? null,
+        },
+        limits: { default_minutes: LIMITS.default_minutes, max_minutes: LIMITS.max_minutes, default_budget_usd: LIMITS.default_budget_usd, max_budget_usd: LIMITS.max_budget_usd },
+        running: run ? { run_id: run.id } : null,
+      },
+    };
   }
   if (d === 'runs' && e !== undefined && f === 'events') {
     const run = agent.runs.get(e);
@@ -233,6 +327,9 @@ async function sendMessage(agent, repository, state, book, bookId, sessionId, bo
   if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_TEXT) return badRequest(`text is required (1 to ${MAX_TEXT} characters)`);
   const model = body.model ?? DEFAULT_MODEL;
   if (typeof model !== 'string' || !AGENT_MODELS.includes(model)) return badRequest(`model must be one of: ${AGENT_MODELS.join(', ')}`);
+  await agent.ready; // the restart sweep must be done before a new run is recorded
+  const limits = parseLimits(body.limits);
+  if (!limits.ok) return limits.refusal;
   const session = await agent.store.get(bookId, sessionId);
   if (!session) return NOT_FOUND;
   if ((await aiLevelOf(repository, state, { bookId })) === 'off') return refuse(409, 'AI_OFF', 'AI is turned off for this book (its AI level is "off"). Raise the AI level in the book\'s settings to use the agent.');
@@ -263,7 +360,9 @@ async function sendMessage(agent, repository, state, book, bookId, sessionId, bo
       ? agent.integrations.issueEphemeral({ plugin: 'story-engine', permissions: PERMISSIONS, book: slug, ttlMs: GRANT_MS })
       : null;
     if (!grant) throw new Error('no plugin service');
-    void runTurn(agent, run, { cli: a.cli, engine: a.engine, text, model, resume: stored.claude_session_id, book: { slug, title: String(book.title ?? slug) }, grant, release });
+    const startedAt = new Date();
+    const recorded = await recordStart(agent, repository, run, { bookId, sessionId, model, startedAt, limits: limits.limits });
+    void runTurn(agent, run, { cli: a.cli, engine: a.engine, text, model, resume: stored.claude_session_id, book: { slug, title: String(book.title ?? slug) }, grant, release, limits: limits.limits, recorded, startedMs: startedAt.getTime() });
   } catch (err) {
     grant?.revoke();
     release();
@@ -273,11 +372,68 @@ async function sendMessage(agent, repository, state, book, bookId, sessionId, bo
 }
 
 /**
+ * The optional `limits` of a message: { minutes: whole 1..60, budget_usd: 0.5..100 | null }, each defaulting to LIMITS' defaults.
+ * @param {unknown} v
+ * @returns {{ ok: true, limits: { minutes: number, budget_usd: number | null } } | { ok: false, refusal: ReturnType<typeof badField> }}
+ */
+function parseLimits(v) {
+  const limits = { minutes: LIMITS.default_minutes, budget_usd: /** @type {number | null} */ (LIMITS.default_budget_usd) };
+  if (v === undefined) return { ok: true, limits };
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return { ok: false, refusal: badField('limits', 'limits must be an object: { minutes, budget_usd }') };
+  const o = /** @type {Record<string, unknown>} */ (v);
+  for (const k of Object.keys(o)) if (k !== 'minutes' && k !== 'budget_usd') return { ok: false, refusal: badField(`limits.${k}`, 'limits may only hold minutes and budget_usd') };
+  if (o.minutes !== undefined) {
+    if (typeof o.minutes !== 'number' || !Number.isInteger(o.minutes) || o.minutes < 1 || o.minutes > LIMITS.max_minutes) {
+      return { ok: false, refusal: badField('limits.minutes', `limits.minutes must be a whole number from 1 to ${LIMITS.max_minutes}`) };
+    }
+    limits.minutes = o.minutes;
+  }
+  if (o.budget_usd !== undefined) {
+    if (o.budget_usd !== null && (typeof o.budget_usd !== 'number' || !Number.isFinite(o.budget_usd) || o.budget_usd < LIMITS.min_budget_usd || o.budget_usd > LIMITS.max_budget_usd)) {
+      return { ok: false, refusal: badField('limits.budget_usd', `limits.budget_usd must be a number from ${LIMITS.min_budget_usd} to ${LIMITS.max_budget_usd}, or null for no spending limit`) };
+    }
+    limits.budget_usd = o.budget_usd;
+  }
+  return { ok: true, limits };
+}
+
+/**
+ * Write the `running` row of a run. Best effort: a record that cannot be written never stops the run (false says there is no row to finish).
+ * @param {AgentService} agent @param {any} repository @param {{ id: string }} run
+ * @param {{ bookId: string, sessionId: string, model: string, startedAt: Date, limits: { minutes: number, budget_usd: number | null } }} p
+ */
+async function recordStart(agent, repository, run, { bookId, sessionId, model, startedAt, limits }) {
+  if (!agent.runLog) return false;
+  try {
+    const { stage } = await engineStageOf(repository, bookId);
+    const r = await (await agent.runLog()).start({
+      id: run.id, book: bookId, session_id: sessionId, model, started_at: startedAt.toISOString(), ended_at: null, status: 'running', stage: stage !== null && /^[A-Za-z0-9]{1,10}$/.test(stage) ? stage : null,
+      turns: null, duration_ms: null, cost_usd: null, input_tokens: null, output_tokens: null, limits, error: null,
+    });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** @param {AgentService} agent @param {string} bookId @param {string} id @param {Record<string, any>} patch */
+async function recordFinish(agent, bookId, id, patch) {
+  try {
+    const log = await /** @type {NonNullable<AgentService['runLog']>} */ (agent.runLog)();
+    const r = await log.finish(bookId, id, patch);
+    if (!r.ok && patch.error !== null) await log.finish(bookId, id, { ...patch, error: null }); // an odd error text must not leave the row `running`
+  } catch {
+    // the record could not be written; the chat still has the reply
+  }
+}
+
+/**
  * The background half of a turn: run the CLI, build the agent's message from its events, save it. Never throws; always revokes the grant and ends the run.
  * @param {AgentService} agent @param {any} run
- * @param {{ cli: string, engine: string, text: string, model: string, resume: string | null, book: { slug: string, title: string }, grant: { token: string, revoke: () => void }, release: () => void }} t
+ * @param {{ cli: string, engine: string, text: string, model: string, resume: string | null, book: { slug: string, title: string }, grant: { token: string, revoke: () => void }, release: () => void,
+ *   limits: { minutes: number, budget_usd: number | null }, recorded: boolean, startedMs: number }} t
  */
-async function runTurn(agent, run, { cli, engine, text, model, resume, book, grant, release }) {
+async function runTurn(agent, run, { cli, engine, text, model, resume, book, grant, release, limits, recorded, startedMs }) {
   /** @type {{ text: string, thinking: string, tools: { id: string, name: string, summary: string, ok: boolean | null, parent: string | null }[] }} */
   const built = { text: '', thinking: '', tools: [] };
   /** @param {Record<string, any>} e */
@@ -291,16 +447,27 @@ async function runTurn(agent, run, { cli, engine, text, model, resume, book, gra
       if (t) t.ok = e.ok === true;
     }
   };
-  /** @type {{ ok: boolean, sessionId: string | null, cost: number | null, error: string | null }} */
+  /** @type {{ ok: boolean, sessionId: string | null, cost: number | null, error: string | null, usage?: any, outcome?: string, turns?: number | null, durationMs?: number | null }} */
   let result;
   try {
     const mcpUrl = `http://127.0.0.1:${agent.port()}/mcp`;
-    result = await agent.startRun({ cli, engine, prompt: text, model, resume, book, mcpUrl, token: grant.token, onEvent, signal: run.abort.signal, env: agent.env });
+    result = await agent.startRun({ cli, engine, prompt: text, model, resume, book, mcpUrl, token: grant.token, onEvent, signal: run.abort.signal, timeoutMs: limits.minutes * 60_000, budgetUsd: limits.budget_usd, env: agent.env });
   } catch {
-    result = { ok: false, sessionId: null, cost: null, error: 'the agent could not be started' };
-    run.events.push({ kind: 'done', ok: false, cost: null, usage: null, error: result.error });
+    result = { ok: false, sessionId: null, cost: null, error: 'the agent could not be started', outcome: 'failed' };
+    run.events.push({ kind: 'done', ok: false, cost: null, usage: null, error: result.error, outcome: 'failed', turns: null, duration_ms: null });
   } finally {
     grant.revoke();
+  }
+  const outcome = result.outcome ?? (result.ok ? 'completed' : 'failed');
+  if (recorded) {
+    const endedAt = new Date();
+    const count = (/** @type {unknown} */ n) => (Number.isInteger(n) && /** @type {number} */ (n) >= 0 ? /** @type {number} */ (n) : null);
+    await recordFinish(agent, run.bookId, run.id, {
+      ended_at: endedAt.toISOString(), status: outcome, turns: count(result.turns), duration_ms: count(result.durationMs) ?? Math.max(0, endedAt.getTime() - startedMs),
+      cost_usd: typeof result.cost === 'number' && Number.isFinite(result.cost) && result.cost >= 0 ? result.cost : null,
+      input_tokens: count(result.usage?.input_tokens), output_tokens: count(result.usage?.output_tokens),
+      error: result.error ? result.error.replace(CONTROL_RE, ' ').replace(/\s+/g, ' ').trim().slice(0, RUN_ERROR_MAX) || null : null,
+    });
   }
   try {
     /** @type {AgentMessage} */
@@ -308,7 +475,7 @@ async function runTurn(agent, run, { cli, engine, text, model, resume, book, gra
       id: randomUUID(), role: 'agent', text: built.text, at: new Date().toISOString(), model,
       ...(built.thinking !== '' ? { thinking: built.thinking } : {}),
       ...(built.tools.length > 0 ? { tools: built.tools } : {}),
-      cost: result.cost, error: result.error,
+      cost: result.cost, error: result.error, outcome,
     };
     await agent.store.addAgentMessage(run.bookId, run.sessionId, message, result.sessionId);
   } catch {

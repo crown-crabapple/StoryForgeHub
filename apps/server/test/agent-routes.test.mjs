@@ -6,8 +6,12 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { openAgentRuns } from '../../../packages/shared/src/index.mjs';
 import { userConfigDir } from '../../../packages/store/src/index.mjs';
-import { AGENT_MODELS, agentArgs, agentAvailability, agentEnv, createEventReader, systemNote, toolSummary } from '../src/agent-runner.mjs';
+import { createAgentService, handleAgentWrite } from '../src/agent-routes.mjs';
+import { AGENT_MODELS, AGENT_TOOLS, agentArgs, agentAvailability, agentEnv, classifyOutcome, createEventReader, startAgentRun, systemNote, toolSummary } from '../src/agent-runner.mjs';
+import { createServer } from '../src/server.mjs';
+import { close, listen } from './helpers.mjs';
 import { BOOK, bootPersonal, closeAll as closePersonal, raw, sleep } from './plugin-helpers.mjs';
 import { boot as bootShared, closeAll as closeShared } from './shared-helpers.mjs';
 
@@ -30,6 +34,12 @@ const delta = (text, parent = null) => out({ type: 'stream_event', parent_tool_u
 out({ type: 'system', subtype: 'init', session_id: '${SID}' });
 if (mode === 'sleep') {
   setInterval(() => {}, 1000);
+} else if (mode === 'budget') {
+  out({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, session_id: '${SID}', total_cost_usd: 0.51, num_turns: 3, duration_ms: 1234, usage: { input_tokens: 100, output_tokens: 50 } });
+  process.exit(1);
+} else if (mode === 'fail') {
+  out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'something broke\\nbadly', session_id: '${SID}', total_cost_usd: 0.01, num_turns: 1, duration_ms: 55, usage: { input_tokens: 1, output_tokens: 2 } });
+  process.exit(1);
 } else {
   const r = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'codex_status', arguments: {} } }) });
   const j = await r.json();
@@ -40,7 +50,7 @@ if (mode === 'sleep') {
   out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'hmm' } } });
   out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_1', name: 'mcp__storyforge__codex_status', input: {} }] } });
   out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok', is_error: false }] } });
-  out({ type: 'result', subtype: 'success', is_error: false, session_id: '${SID}', total_cost_usd: 0.0123, usage: { input_tokens: 5 } });
+  out({ type: 'result', subtype: 'success', is_error: false, session_id: '${SID}', total_cost_usd: 0.0123, num_turns: 4, duration_ms: 987, usage: { input_tokens: 5, output_tokens: 9 } });
   process.exit(0);
 }
 `;
@@ -165,6 +175,8 @@ describe('agent routes with a fake CLI', () => {
       ['POST', `${b}/agent/runs/x/cancel`, {}],
       ['GET', `${b}/agent/sessions/x`],
       ['GET', `${b}/agent/runs/x/events`],
+      ['GET', `${b}/agent/runs?limit=5`],
+      ['GET', `${b}/agent/preview`],
     ]) {
       const r = await t.call(method, p, { cookie, ...(body ? { body } : {}) });
       assert.equal(r.status, 503, `${method} ${p}: ${r.text}`);
@@ -327,6 +339,333 @@ describe('agent routes with a fake CLI', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
+// run record, limits and preview (ADR 0015 amendment 2026-11-30)
+
+/** Send a message and wait for the run to end; returns the response and the run's row. */
+async function runOnce(t, sessionId, body = {}) {
+  const m = await t.member('POST', `${b}/agent/sessions/${sessionId}/messages`, { text: 'go', ...body });
+  assert.equal(m.status, 202, m.text);
+  await finish(t, m.json.run_id);
+  const rows = (await t.member('GET', `${b}/agent/runs?limit=100`)).json.runs;
+  return { m, row: rows.find((r) => r.id === m.json.run_id), rows };
+}
+const flagValue = (argv, flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : null);
+
+describe('agent run record, limits and preview', () => {
+  test('a completed run leaves a finished row with its turns, time, cost, tokens and limits; the reply carries the outcome', async () => {
+    const t = await bootPersonal();
+    const s = await newSession(t);
+    assert.deepEqual((await t.member('GET', `${b}/agent/runs`)).json, { runs: [] });
+    const { m, row } = await runOnce(t, s.id);
+    assert.deepEqual(Object.keys(row).sort(), ['book', 'cost_usd', 'duration_ms', 'ended_at', 'error', 'id', 'input_tokens', 'limits', 'model', 'output_tokens', 'session_id', 'stage', 'started_at', 'status', 'turns'].sort());
+    assert.equal(row.id, m.json.run_id);
+    assert.equal(row.book, BOOK);
+    assert.equal(row.session_id, s.id);
+    assert.equal(row.model, 'opus');
+    assert.equal(row.status, 'completed');
+    assert.equal(row.stage, null, 'the Story Engine is not set up in this book');
+    assert.equal(row.turns, 4);
+    assert.equal(row.duration_ms, 987);
+    assert.equal(row.cost_usd, 0.0123);
+    assert.equal(row.input_tokens, 5);
+    assert.equal(row.output_tokens, 9);
+    assert.deepEqual(row.limits, { minutes: 60, budget_usd: 5 });
+    assert.equal(row.error, null);
+    assert.equal(new Date(row.started_at).toISOString(), row.started_at);
+    assert.ok(Date.parse(row.ended_at) >= Date.parse(row.started_at));
+    // the default budget reaches the CLI as --max-budget-usd, and --max-turns is never used
+    const argv = await fake.argv();
+    assert.equal(flagValue(argv, '--max-budget-usd'), '5');
+    assert.equal(argv.includes('--max-turns'), false);
+    const reply = (await t.member('GET', `${b}/agent/sessions/${s.id}`)).json.messages.at(-1);
+    assert.equal(reply.outcome, 'completed');
+    // the record is a file in the config folder, with no prompt or reply text in it
+    const file = await fs.readFile(path.join(userConfigDir(), 'agent-runs.json'), 'utf8');
+    assert.equal(file.includes('Book:'), false);
+    assert.equal(JSON.parse(file).books[BOOK].length, 1);
+  });
+
+  test('the row records the stage the Story Engine was at when the run started', async () => {
+    const t = await bootPersonal();
+    assert.equal((await t.member('POST', `${b}/workspace/setup`, { profile: 'engine' })).status, 201);
+    const s = await newSession(t);
+    const { row } = await runOnce(t, s.id);
+    assert.equal(row.stage, 'S0');
+  });
+
+  test('stopped: the row is running while the run goes, then stopped with the reply saved as stopped', async () => {
+    const t = await bootPersonal();
+    const s = await newSession(t);
+    await fake.mode('sleep');
+    try {
+      const m = await t.member('POST', `${b}/agent/sessions/${s.id}/messages`, { text: 'work', limits: { minutes: 10, budget_usd: null } });
+      assert.equal(m.status, 202, m.text);
+      const live = (await t.member('GET', `${b}/agent/runs`)).json.runs[0];
+      assert.equal(live.id, m.json.run_id);
+      assert.equal(live.status, 'running');
+      assert.equal(live.ended_at, null);
+      assert.deepEqual(live.limits, { minutes: 10, budget_usd: null });
+      assert.equal((await t.member('GET', `${b}/agent/preview`)).json.running.run_id, m.json.run_id);
+      await waitFor(async () => (await t.member('GET', `${b}/agent/runs/${m.json.run_id}/events`)).json.events.some((e) => e.kind === 'session'), 'the run to start');
+      assert.equal((await t.member('POST', `${b}/agent/runs/${m.json.run_id}/cancel`, {})).status, 200);
+      await finish(t, m.json.run_id);
+      const row = (await t.member('GET', `${b}/agent/runs`)).json.runs[0];
+      assert.equal(row.status, 'stopped');
+      assert.equal(row.error, 'stopped');
+      assert.ok(row.ended_at);
+      assert.equal(typeof row.duration_ms, 'number');
+      assert.equal(row.turns, null);
+      assert.equal(row.cost_usd, null);
+      assert.equal((await t.member('GET', `${b}/agent/sessions/${s.id}`)).json.messages.at(-1).outcome, 'stopped');
+      assert.equal((await t.member('GET', `${b}/agent/preview`)).json.running, null);
+      assert.equal(flagValue(await fake.argv(), '--max-budget-usd'), null, 'no budget, no flag');
+    } finally {
+      await fake.mode('ok');
+    }
+  });
+
+  test('over_budget (the CLI reports error_max_budget_usd) and failed (any other error), each with what the result carried', async () => {
+    const t = await bootPersonal();
+    const s = await newSession(t);
+    try {
+      await fake.mode('budget');
+      const over = (await runOnce(t, s.id, { limits: { minutes: 30, budget_usd: 0.5 } })).row;
+      assert.equal(over.status, 'over_budget');
+      assert.equal(over.error, 'error_max_budget_usd');
+      assert.equal(over.cost_usd, 0.51);
+      assert.equal(over.turns, 3);
+      assert.equal(over.duration_ms, 1234);
+      assert.equal(over.input_tokens, 100);
+      assert.equal(over.output_tokens, 50);
+      assert.deepEqual(over.limits, { minutes: 30, budget_usd: 0.5 });
+      assert.equal(flagValue(await fake.argv(), '--max-budget-usd'), '0.5');
+      assert.equal((await t.member('GET', `${b}/agent/sessions/${s.id}`)).json.messages.at(-1).outcome, 'over_budget');
+
+      await fake.mode('fail');
+      const failed = (await runOnce(t, s.id)).row;
+      assert.equal(failed.status, 'failed');
+      assert.equal(failed.error, 'something broke badly', 'one line');
+      assert.equal(failed.cost_usd, 0.01);
+      assert.equal((await t.member('GET', `${b}/agent/sessions/${s.id}`)).json.messages.at(-1).outcome, 'failed');
+    } finally {
+      await fake.mode('ok');
+    }
+  });
+
+  test('limits: validated with the field named, defaults applied, and nothing is stored or started for a bad one', async () => {
+    const t = await bootPersonal();
+    const s = await newSession(t);
+    await fs.rm(path.join(fake.dir, 'token.txt'), { force: true });
+    const post = (limits) => t.member('POST', `${b}/agent/sessions/${s.id}/messages`, { text: 'go', limits });
+    for (const [limits, field] of [
+      [5, 'limits'], [null, 'limits'], [[], 'limits'], ['x', 'limits'], [{ extra: 1 }, 'limits.extra'],
+      [{ minutes: 0 }, 'limits.minutes'], [{ minutes: 61 }, 'limits.minutes'], [{ minutes: 1.5 }, 'limits.minutes'], [{ minutes: '5' }, 'limits.minutes'], [{ minutes: null }, 'limits.minutes'],
+      [{ budget_usd: 0.49 }, 'limits.budget_usd'], [{ budget_usd: 100.01 }, 'limits.budget_usd'], [{ budget_usd: '5' }, 'limits.budget_usd'], [{ budget_usd: 0 }, 'limits.budget_usd'], [{ budget_usd: -1 }, 'limits.budget_usd'],
+    ]) {
+      const r = await post(limits);
+      assert.equal(r.status, 400, JSON.stringify(limits));
+      assert.equal(r.json.code, 'BAD_ARGS');
+      assert.equal(r.json.field, field, JSON.stringify(limits));
+    }
+    assert.equal(await fs.stat(path.join(fake.dir, 'token.txt')).then(() => true, () => false), false, 'the CLI was not started');
+    assert.deepEqual((await t.member('GET', `${b}/agent/runs`)).json.runs, []);
+    assert.equal((await t.member('GET', `${b}/agent/sessions/${s.id}`)).json.messages.length, 0);
+
+    // the edges are accepted; a missing key takes its default
+    const edge = await runOnce(t, s.id, { limits: { minutes: 1, budget_usd: 100 } });
+    assert.deepEqual(edge.row.limits, { minutes: 1, budget_usd: 100 });
+    assert.equal(flagValue(await fake.argv(), '--max-budget-usd'), '100');
+    const partial = await runOnce(t, s.id, { limits: { minutes: 15 } });
+    assert.deepEqual(partial.row.limits, { minutes: 15, budget_usd: 5 });
+    const none = await runOnce(t, s.id, { limits: { budget_usd: null } });
+    assert.deepEqual(none.row.limits, { minutes: 60, budget_usd: null });
+    assert.equal(flagValue(await fake.argv(), '--max-budget-usd'), null);
+    const empty = await runOnce(t, s.id, { limits: {} });
+    assert.deepEqual(empty.row.limits, { minutes: 60, budget_usd: 5 });
+  });
+
+  test('the time limit and the budget reach startRun as timeoutMs and budgetUsd; each outcome it reports is recorded, and an unstartable run is failed', async () => {
+    const t = await bootPersonal();
+    const calls = [];
+    let next = { ok: false, sessionId: null, cost: null, usage: { input_tokens: 1, output_tokens: 2 }, error: 'the run took too long and was stopped', outcome: 'timed_out', turns: 2, durationMs: null };
+    const startRun = async (p) => {
+      calls.push(p);
+      if (next === null) throw new Error('boom');
+      return next;
+    };
+    const service = createAgentService({ shared: false, integrations: { issueEphemeral: () => ({ token: 'tok-12345678', id: 'eph_x', revoke() {} }) }, port: () => 1, startRun, runLog: () => openAgentRuns(userConfigDir()) });
+    const state = { agent: service };
+    const s = await newSession(t);
+    const send = async (limits) => {
+      const r = await handleAgentWrite(t.repository, { route: 'agent-message', bookId: BOOK, sessionId: s.id }, { text: 'go', limits }, state);
+      assert.equal(r.status, 202, JSON.stringify(r.body));
+      await waitFor(() => service.runs.get(r.body.run_id)?.done, 'the run to end');
+      return (await (await service.runLog()).list(BOOK, { limit: 1 })).rows[0];
+    };
+    const timed = await send({ minutes: 15, budget_usd: 0.5 });
+    assert.equal(calls[0].timeoutMs, 15 * 60_000);
+    assert.equal(calls[0].budgetUsd, 0.5);
+    assert.equal(timed.status, 'timed_out');
+    assert.equal(timed.error, 'the run took too long and was stopped');
+    assert.equal(timed.turns, 2);
+    assert.equal(typeof timed.duration_ms, 'number', 'measured when the CLI gave none');
+    await send(undefined);
+    assert.equal(calls[1].timeoutMs, 60 * 60_000);
+    assert.equal(calls[1].budgetUsd, 5);
+    await send({ budget_usd: null });
+    assert.equal(calls[2].budgetUsd, null);
+    next = null;
+    const unstartable = await send(undefined);
+    assert.equal(unstartable.status, 'failed');
+    assert.equal(unstartable.error, 'the agent could not be started');
+    assert.equal((await t.member('GET', `${b}/agent/sessions/${s.id}`)).json.messages.at(-1).outcome, 'failed');
+  });
+
+  test('startAgentRun: the time limit stops the run as timed_out; classifyOutcome orders stopped, timed_out, over_budget, failed, completed', async () => {
+    await fake.mode('sleep');
+    try {
+      const events = [];
+      const started = Date.now();
+      const r = await startAgentRun({ cli: fake.cli, engine: fake.engine, prompt: 'x', model: 'opus', book: { slug: 'salt-orchard', title: 'Salt Orchard' }, mcpUrl: 'http://127.0.0.1:1/mcp', token: 'tok-abcdefgh', onEvent: (e) => events.push(e), timeoutMs: 400, budgetUsd: 2 });
+      assert.ok(Date.now() - started < 20_000);
+      assert.equal(r.outcome, 'timed_out');
+      assert.equal(r.ok, false);
+      assert.match(r.error, /too long/);
+      assert.equal(events.at(-1).outcome, 'timed_out');
+      assert.equal(flagValue(await fake.argv(), '--max-budget-usd'), '2');
+    } finally {
+      await fake.mode('ok');
+    }
+    const c = (o) => classifyOutcome({ cliOutcome: null, aborted: false, result: null, error: null, ...o });
+    assert.equal(c({}), 'completed');
+    assert.equal(c({ error: 'x' }), 'failed');
+    assert.equal(c({ cliOutcome: 'stopped', aborted: true, error: 'stopped' }), 'stopped');
+    assert.equal(c({ cliOutcome: 'the run took too long and was stopped', error: 'x' }), 'timed_out');
+    assert.equal(c({ cliOutcome: 'the Claude CLI stopped (exit 1)', result: { subtype: 'error_max_budget_usd', is_error: true }, error: 'error_max_budget_usd' }), 'over_budget');
+    assert.equal(c({ result: { subtype: 'error_during_execution', is_error: true, result: 'Exceeded USD budget (5)' }, error: 'x' }), 'over_budget');
+    assert.equal(c({ cliOutcome: 'the Claude CLI stopped (exit 1)', result: { subtype: 'error_during_execution' }, error: 'x' }), 'failed');
+  });
+
+  test('GET agent/runs: newest first, limit 1 to 100 (default 20), 400 for a bad limit, 404 for an unknown book', async () => {
+    const t = await bootPersonal();
+    const s = await newSession(t);
+    const ids = [];
+    for (let i = 0; i < 3; i++) ids.push((await runOnce(t, s.id)).m.json.run_id);
+    const all = await t.member('GET', `${b}/agent/runs`);
+    assert.equal(all.status, 200, all.text);
+    assert.deepEqual(Object.keys(all.json), ['runs']);
+    assert.deepEqual(all.json.runs.map((r) => r.id), [...ids].reverse());
+    assert.deepEqual((await t.member('GET', `${b}/agent/runs?limit=2`)).json.runs.map((r) => r.id), [ids[2], ids[1]]);
+    assert.equal((await t.member('GET', `${b}/agent/runs?limit=100`)).status, 200);
+    for (const limit of ['0', '101', '-1', 'abc', '1.5', '']) {
+      const r = await t.member('GET', `${b}/agent/runs?limit=${limit}`);
+      assert.equal(r.status, 400, limit);
+      assert.equal(r.json.code, 'BAD_ARGS');
+      assert.equal(r.json.field, 'limit');
+    }
+    assert.equal((await t.member('GET', '/api/books/book_nope/agent/runs')).status, 404);
+    assert.equal((await t.member('GET', '/api/books/book_nope/agent/preview')).status, 404);
+  });
+
+  test('GET agent/preview: the shape, the engine stage, and the permissions capped by the AI level', async () => {
+    const t = await bootPersonal();
+    const r = await t.member('GET', `${b}/agent/preview`);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(Object.keys(r.json).sort(), ['ai_level', 'available', 'code', 'default_model', 'engine_dir', 'limits', 'models', 'permissions', 'reason', 'running', 'set_up', 'stage', 'tools'].sort());
+    assert.equal(r.json.available, true);
+    assert.equal(r.json.code, null);
+    assert.equal(r.json.reason, null);
+    assert.deepEqual(r.json.models, ['opus', 'sonnet', 'haiku']);
+    assert.equal(r.json.default_model, 'opus');
+    assert.deepEqual(r.json.tools, [...AGENT_TOOLS]);
+    assert.deepEqual(r.json.tools, ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Task', 'Bash', 'Skill', 'TodoWrite']);
+    assert.equal(r.json.engine_dir, fake.engine);
+    assert.equal(path.isAbsolute(r.json.engine_dir), true);
+    assert.equal(r.json.set_up, false);
+    assert.equal(r.json.stage, null);
+    assert.deepEqual(r.json.limits, { default_minutes: 60, max_minutes: 60, default_budget_usd: 5, max_budget_usd: 100 });
+    assert.equal(r.json.running, null);
+
+    // the grant's permissions are what the book's AI level lets through
+    const expected = { off: ['read'], advisor: ['read', 'propose'], planner: ['read', 'propose', 'workspace', 'plan'], cowriter: ['read', 'propose', 'workspace', 'plan', 'draft'] };
+    for (const [level, permissions] of Object.entries(expected)) {
+      assert.equal((await t.member('POST', `${b}/ai-level`, { level })).status, 200);
+      const p = (await t.member('GET', `${b}/agent/preview`)).json;
+      assert.equal(p.ai_level, level);
+      assert.deepEqual(p.permissions, permissions, level);
+    }
+
+    // the pipeline state gives the stage, its label and the next one
+    assert.equal((await t.member('POST', `${b}/workspace/setup`, { profile: 'engine' })).status, 201);
+    const set = (await t.member('GET', `${b}/agent/preview`)).json;
+    assert.equal(set.set_up, true);
+    assert.deepEqual(set.stage, { current: 'S0', label: 'Author & voice', next: 'S1', next_label: 'Pitch' });
+  });
+
+  test('GET agent/preview: unavailable stays 200 with the code and reason, and still names the engine folder', async () => {
+    const t = await bootPersonal();
+    const cli = process.env.STORYFORGE_CLAUDE_CLI;
+    try {
+      delete process.env.STORYFORGE_CLAUDE_CLI;
+      const r = await t.member('GET', `${b}/agent/preview`);
+      assert.equal(r.status, 200, r.text);
+      assert.equal(r.json.available, false);
+      assert.equal(r.json.code, 'CLI_NOT_CONFIGURED');
+      assert.match(r.json.reason, /STORYFORGE_CLAUDE_CLI/);
+      assert.equal(path.isAbsolute(r.json.engine_dir), true);
+    } finally {
+      process.env.STORYFORGE_CLAUDE_CLI = cli;
+    }
+  });
+
+  test('restart: a run left running becomes interrupted, and its chat says so when the last message is the author\'s', async () => {
+    const t = await bootPersonal();
+    const dir = userConfigDir();
+    await fs.mkdir(dir, { recursive: true });
+    const at = '2026-11-30T09:00:00.000Z';
+    const sess = (id, messages) => ({ id, title: 't', auto_title: false, created_at: at, updated_at: at, claude_session_id: null, messages });
+    const user = { id: 'm1', role: 'user', text: 'do the thing', at, model: 'opus' };
+    const agentMsg = { id: 'm2', role: 'agent', text: 'done', at, model: 'opus', cost: null, error: null };
+    const S1 = '33333333-2222-4333-8444-555555555555';
+    const S2 = '44444444-2222-4333-8444-555555555555';
+    await fs.writeFile(path.join(dir, `agent-sessions-${BOOK}.json`), JSON.stringify({ version: 1, sessions: [sess(S1, [user]), sess(S2, [user, agentMsg])] }));
+    const rowOf = (id, session_id, status) => ({
+      id, book: BOOK, session_id, model: 'opus', started_at: at, ended_at: status === 'running' ? null : at, status, stage: null, turns: null, duration_ms: null, cost_usd: null,
+      input_tokens: null, output_tokens: null, limits: { minutes: 60, budget_usd: 5 }, error: null,
+    });
+    await fs.writeFile(path.join(dir, 'agent-runs.json'), JSON.stringify({
+      version: 1,
+      books: { [BOOK]: [rowOf('run_000000000003', S2, 'running'), rowOf('run_000000000002', S1, 'running'), rowOf('run_000000000001', S1, 'completed')] },
+    }));
+    // a new server process over the same config folder
+    const second = createServer({ repository: t.repository, profile: `restart-${process.hrtime.bigint()}` });
+    const port = await listen(second);
+    try {
+      const runs = (await raw(port, 'GET', `${b}/agent/runs`)).json.runs;
+      assert.deepEqual(runs.map((r) => [r.id, r.status]), [['run_000000000003', 'interrupted'], ['run_000000000002', 'interrupted'], ['run_000000000001', 'completed']]);
+      for (const r of runs.slice(0, 2)) assert.equal(new Date(r.ended_at).toISOString(), r.ended_at);
+      const one = (await raw(port, 'GET', `${b}/agent/sessions/${S1}`)).json.messages;
+      assert.equal(one.length, 2);
+      assert.deepEqual({ ...one[1], id: undefined, at: undefined }, { id: undefined, role: 'agent', text: '', error: 'The server stopped during this run, so it did not finish.', outcome: 'interrupted', at: undefined });
+      assert.match(one[1].id, /^[0-9a-f-]{36}$/);
+      assert.equal(new Date(one[1].at).toISOString(), one[1].at);
+      assert.equal((await raw(port, 'GET', `${b}/agent/sessions/${S2}`)).json.messages.length, 2, 'the last message was the agent\'s: nothing appended');
+      assert.equal((await raw(port, 'GET', `${b}/agent`)).json.running, null);
+    } finally {
+      await close(second);
+    }
+    // a restart that finds nothing running changes nothing
+    const third = createServer({ repository: t.repository, profile: `restart-${process.hrtime.bigint()}` });
+    const port3 = await listen(third);
+    try {
+      assert.equal((await raw(port3, 'GET', `${b}/agent/sessions/${S1}`)).json.messages.length, 2);
+    } finally {
+      await close(third);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------
 // agent-runner.mjs helpers
 
 describe('agent-runner helpers', () => {
@@ -360,6 +699,15 @@ describe('agent-runner helpers', () => {
     assert.equal(a.includes('--resume'), false);
     assert.match(after('--append-system-prompt'), /Salt Orchard/);
     assert.equal(a.includes('--dangerously-skip-permissions'), false);
+  });
+
+  test('agentArgs: --max-budget-usd only when a budget is set, before --resume, and never --max-turns', () => {
+    assert.equal(ARGS().includes('--max-budget-usd'), false);
+    const a = agentArgs({ model: 'opus', mcpConfig: 'x', book, budgetUsd: 2.5, resume: SID });
+    assert.equal(a[a.indexOf('--max-budget-usd') + 1], '2.5');
+    assert.deepEqual(a.slice(-2), ['--resume', SID]);
+    assert.equal(a.includes('--max-turns'), false);
+    for (const bad of [0, -1, NaN, '5']) assert.throws(() => agentArgs({ model: 'opus', mcpConfig: 'x', book, budgetUsd: bad }), /bad budget/);
   });
 
   test('agentArgs: resume only a uuid, and only a known model', () => {
