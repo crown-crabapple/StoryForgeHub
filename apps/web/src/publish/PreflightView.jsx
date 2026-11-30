@@ -12,7 +12,7 @@ import { interiorUrls, layoutOf } from '../interior/requests.js';
 import { ShellExplorer, ShellInspector, useInStudio } from '../platform/regions.jsx';
 import { useSession } from '../shared/session.jsx';
 import { bookItems, exportItems, interiorItems, interiorLink, runExportChecks } from './checks.js';
-import { FIELDS, detailProblems, detailsUrls, normalised, parseDetails, patchOf, saveDetails } from './details.js';
+import { ALL_FIELDS, PLAN_KEYS, detailProblems, detailsUrls, normalised, parseDetails, patchOf, saveDetails } from './details.js';
 import { ConfigurationCard, CoverCard, EditionBar, IncludedContentCard, PreflightExportCard, PreviewCard, PublicationInspector, StudioExplorerList, StudioHeader } from './studio/Parts.jsx';
 import { ANCHORS, checksPassed, configurationRows, explorerLinks, includedContent, metadataCompleteness, readinessList, validationNotes } from './studio/model.js';
 
@@ -75,10 +75,10 @@ export function DetailsPanel({ values, loadError = null, readOnly = false, phase
         <>
           <p className="secondary">You can read these details but not change them.</p>
           <dl className="preflight-readonly">
-            {FIELDS.map((f) => (
+            {ALL_FIELDS.map((f) => (
               <div key={f.key} className="preflight-readonly-row">
                 <dt>{f.label}</dt>
-                <dd>{values[f.key] === '' ? <span className="secondary">Not set</span> : values[f.key]}</dd>
+                <dd>{(values[f.key] ?? '') === '' ? <span className="secondary">Not set</span> : values[f.key]}</dd>
               </div>
             ))}
           </dl>
@@ -92,7 +92,7 @@ export function DetailsPanel({ values, loadError = null, readOnly = false, phase
             onSave();
           }}
         >
-          {FIELDS.map((f) => {
+          {ALL_FIELDS.map((f) => {
             const id = `preflight-${f.key}`;
             const problem = problems[f.key];
             return (
@@ -101,10 +101,11 @@ export function DetailsPanel({ values, loadError = null, readOnly = false, phase
                 <input
                   id={id}
                   type="text"
-                  value={values[f.key]}
+                  value={values[f.key] ?? ''}
                   aria-invalid={problem ? 'true' : undefined}
                   aria-describedby={problem ? `${id}-help ${id}-error` : `${id}-help`}
                   autoComplete="off"
+                  inputMode={f.min !== undefined ? 'numeric' : undefined}
                   spellCheck={f.key === 'subtitle' || f.key === 'edition'}
                   onChange={(e) => onChange(f.key, e.target.value)}
                 />
@@ -172,7 +173,7 @@ export function PreflightScreen({ bookId, book = null, layout = null, items, run
         </div>
       </div>
       <div className="studio-columns">
-        <CoverCard book={book} />
+        <CoverCard book={book} onChanged={details?.onReload} />
         <PreflightExportCard items={items} running={running} checked={checked} onRerun={onRerun} onExport={onExport}>
           <EpubCheckSection bookId={bookId} {...epub} />
         </PreflightExportCard>
@@ -223,7 +224,7 @@ export function PreflightView({ bookId }) {
   // the book's own values, each time book.md is read (state set while rendering, keyed by the answer, like a reset)
   const [read, setRead] = useState(/** @type {any} */ (null));
   if (raw.data !== read && raw.data && typeof raw.data.body === 'string') {
-    const values = parseDetails(raw.data.body);
+    const values = { ...parseDetails(raw.data.body), ...parseDetails(raw.data.body, PLAN_KEYS) };
     setRead(raw.data);
     setSaved(values);
     setForm(values);

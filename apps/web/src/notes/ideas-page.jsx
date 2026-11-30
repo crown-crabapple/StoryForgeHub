@@ -6,8 +6,74 @@ import { ShellExplorer, useInStudio } from '../platform/regions.jsx';
 import { RefLink } from '../platform/RefPreview.jsx';
 import { Link } from '../router.jsx';
 import { Dialog } from '../shell/Dialog.jsx';
-import { IDEA_FILTERS, defaultType, filterIdeas, ideaCounts, ideasHref, isParked, isPromoted, otherTags } from './ideas-model.js';
+import { IDEA_FILTERS, IDEA_PRIORITIES, IDEA_STAGES, defaultType, filterIdeas, ideaChips, ideaCounts, ideasHref, isParked, isPromoted, otherTags, stageAfterClick } from './ideas-model.js';
 import { notesHref, updatedLabel } from './model.js';
+import '../theme/cards.css';
+
+/** The stage and priority of an idea as chips, only for what is set; nothing when neither is. @param {{ note: any }} props */
+export function IdeaChips({ note }) {
+  const chips = ideaChips(note);
+  if (chips.length === 0) return null;
+  return (
+    <span className="ideas-chips">
+      {chips.map((c) => (
+        <span key={c.key} className="sf-chip" data-kind={c.key}>
+          {c.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The priority of an idea as a select (High, Medium, Low, None). @param {{ note: any, busy: boolean, onPriority: (n: any, priority: string | null) => void }} props */
+export function IdeaPrioritySelect({ note, busy, onPriority }) {
+  return (
+    <label className="ideas-triage-field">
+      <span className="ideas-triage-label">Priority</span>
+      <select aria-label={`Priority of ${note.title}`} value={note.priority ?? ''} disabled={busy} onChange={(e) => onPriority(note, e.target.value === '' ? null : e.target.value)}>
+        <option value="">None</option>
+        {IDEA_PRIORITIES.map((p) => (
+          <option key={p.key} value={p.key}>
+            {p.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The stage of an idea as a select (None, Idea, Explore, Refine, Decide): the compact form for cards. @param {{ note: any, busy: boolean, onStage: (n: any, stage: string | null) => void }} props */
+export function IdeaStageSelect({ note, busy, onStage }) {
+  return (
+    <label className="ideas-triage-field">
+      <span className="ideas-triage-label">Stage</span>
+      <select aria-label={`Stage of ${note.title}`} value={note.stage ?? ''} disabled={busy} onChange={(e) => onStage(note, e.target.value === '' ? null : e.target.value)}>
+        <option value="">None</option>
+        {IDEA_STAGES.map((s) => (
+          <option key={s.key} value={s.key}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The stage track: Idea, Explore, Refine, Decide as toggle buttons; a click sets that stage, a click on the current one clears it. @param {{ note: any, busy: boolean, onStage: (n: any, stage: string | null) => void }} props */
+export function StageTrack({ note, busy, onStage }) {
+  return (
+    <div className="ideas-stage-track" role="group" aria-label={`Stage of ${note.title}`}>
+      {IDEA_STAGES.map((s) => {
+        const current = note.stage === s.key;
+        return (
+          <button key={s.key} type="button" className={current ? 'ideas-stage sf-active' : 'ideas-stage'} aria-pressed={current} disabled={busy} onClick={() => onStage(note, stageAfterClick(note.stage ?? null, s.key))}>
+            {s.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /** The filters, as links with counts. @param {{ bookId: string, show: string, counts: Record<string, number> }} props */
 function Filters({ bookId, show, counts }) {
@@ -74,7 +140,7 @@ export function IdeaLinks({ bookId, links }) {
   );
 }
 
-/** @param {{ bookId: string, note: any, busy: boolean, handlers: { onPark: (n: any) => void, onPromote: (n: any) => void, onArchive: (n: any) => void } }} props */
+/** @param {{ bookId: string, note: any, busy: boolean, handlers: { onPark: (n: any) => void, onPromote: (n: any) => void, onArchive: (n: any) => void, onStage?: (n: any, stage: string | null) => void, onPriority?: (n: any, priority: string | null) => void } }} props */
 export function IdeaCard({ bookId, note, busy, handlers }) {
   const parked = isParked(note);
   const promoted = isPromoted(note);
@@ -86,6 +152,7 @@ export function IdeaCard({ bookId, note, busy, handlers }) {
         {updatedLabel(note.updated_at)}
         {parked && <span className="tag">parked</span>}
         {promoted && <span className="tag">promoted</span>}
+        <IdeaChips note={note} />
       </p>
       {note.excerpt && <p className="ideas-card-excerpt">{note.excerpt}</p>}
       {tags.length > 0 && (
@@ -98,6 +165,12 @@ export function IdeaCard({ bookId, note, busy, handlers }) {
         </p>
       )}
       <IdeaLinks bookId={bookId} links={note.links ?? []} />
+      {(handlers.onStage || handlers.onPriority) && (
+        <div className="ideas-card-triage">
+          {handlers.onStage && <IdeaStageSelect note={note} busy={busy} onStage={handlers.onStage} />}
+          {handlers.onPriority && <IdeaPrioritySelect note={note} busy={busy} onPriority={handlers.onPriority} />}
+        </div>
+      )}
       <div className="ideas-card-actions">
         <Link className="btn" to={notesHref(bookId, { section: 'research', note: note.id })} aria-label={`Open ${note.title}`}>
           Open
@@ -213,7 +286,7 @@ export function PromoteHost({ bookId, writes, types }) {
 
 /**
  * The page. `ideas` is the inbox (inboxIdeas); `show` the filter; `flash` a one-line outcome, `error` a refusal and `captureError` a refusal of the capture, all plain.
- * @param {{ bookId: string, ideas: any[], show: string, busy: boolean, error: string | null, flash: string | null, captureError: string | null, handlers: { onCapture: (v: { title: string, text: string }) => Promise<boolean>, onPark: (n: any) => void, onPromote: (n: any) => void, onArchive: (n: any) => void }, dialog?: import('react').ReactNode }} props
+ * @param {{ bookId: string, ideas: any[], show: string, busy: boolean, error: string | null, flash: string | null, captureError: string | null, handlers: { onCapture: (v: { title: string, text: string }) => Promise<boolean>, onPark: (n: any) => void, onPromote: (n: any) => void, onArchive: (n: any) => void, onStage?: (n: any, stage: string | null) => void, onPriority?: (n: any, priority: string | null) => void }, dialog?: import('react').ReactNode }} props
  */
 export function IdeasPage({ bookId, ideas, show, busy, error, flash, captureError, handlers, dialog = null }) {
   const inStudio = useInStudio();

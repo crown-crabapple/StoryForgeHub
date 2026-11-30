@@ -29,7 +29,7 @@ import { SORTS, STATUS_FILTERS, filterEntries, headerCounts, nextCardIndex, next
  *   onNewEntry?: () => void, onNewType?: () => void,
  *   resolve?: (ref: string) => { id: string } | null,
  *   linkOf?: (ref: string) => { href: string, name?: string | null } | null, // where a cross-book [[link]] in an entry leads (it opens that book on that entry)
- *   actions?: ((entry: any) => { onEdit?: () => void, onEditText?: () => void, onChangeSlug?: () => void, onArchive?: () => void, onRestore?: () => void, onMoveToSeries?: () => void, onCopyIntoBook?: () => void }) | null, // the inspector's buttons for the entry it shows
+ *   actions?: ((entry: any) => { onEdit?: () => void, onEditText?: () => void, onChangeSlug?: () => void, onArchive?: () => void, onRestore?: () => void, onMoveToSeries?: () => void, onCopyIntoBook?: () => void, onPortrait?: (file: File | null) => Promise<string | null> }) | null, // the inspector's buttons for the entry it shows
  *   editor?: import('react').ReactNode,  // replaces the header and the grid while an entry's text is being edited
  *   notes?: any[] | null,                 // GET /notes `notes` (M04-J04): the inspector then shows each entry's Research section
  *   lockedType?: string | null,           // the Places tab: only this type's tab is drawn and the page is titled "Places"
@@ -214,6 +214,7 @@ export function CodexPage({
                 onRestore={openEntry.archived ? act.onRestore : undefined}
                 onMoveToSeries={!openEntry.archived ? act.onMoveToSeries : undefined}
                 onCopyIntoBook={!openEntry.archived ? act.onCopyIntoBook : undefined}
+                onPortrait={!openEntry.archived ? act.onPortrait : undefined}
               />
               <div className="entry-page-cols">
                 <div className="entry-page-main">{detail}</div>

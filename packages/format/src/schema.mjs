@@ -28,6 +28,8 @@ export const KINDS = {
       profile: ['fiction', 'nonfiction', 'memoir', 'selfhelp'],
       status: ['planning', 'drafting', 'revising', 'complete', 'archived'],
       genre: 'list', word_target: 'int', daily_word_goal: 'int1', cover: 'str', cover_color: 'hex', language: 'str', previous_slugs: 'list', preferences: 'map',
+      // v3 Phase 9 M1 (additive within v1): planned totals, the author's draft version, and the fixed milestone track.
+      planned_chapters: 'int1', planned_scenes: 'int1', draft_version: 'str', milestones: 'map',
     },
   },
   act: {
@@ -146,7 +148,8 @@ export const KINDS = {
   task: {
     prefix: 'note',
     required: ['slug', 'title', 'status'],
-    fields: { slug: 'slug', title: 'str', status: ['open', 'doing', 'done', 'dropped'], source: 'map', targets: 'list', created: 'any', for: ['ai', 'author'] },
+    // priority: v3 Phase 9 M1 (additive within v1).
+    fields: { slug: 'slug', title: 'str', status: ['open', 'doing', 'done', 'dropped'], source: 'map', targets: 'list', created: 'any', for: ['ai', 'author'], priority: ['high', 'medium', 'low'] },
   },
   // Added 2026-11-05, Story Planner M1 (ADR 0003, additive within v1): one causal link between two scenes, under planning/links/. Never story text or canon.
   link: {
@@ -220,7 +223,8 @@ export const KINDS = {
   research: {
     prefix: 'note',
     required: ['title'],
-    fields: { title: 'str', tags: 'list', canon: 'bool', sources: 'list', links: 'list' },
+    // stage, priority: v3 Phase 9 M1 (additive within v1); they mean something only on a note tagged `idea`.
+    fields: { title: 'str', tags: 'list', canon: 'bool', sources: 'list', links: 'list', stage: ['idea', 'explore', 'refine', 'decide'], priority: ['high', 'medium', 'low'] },
   },
   source: {
     prefix: 'note',
@@ -288,6 +292,37 @@ export function isValidIsbn(value) {
 
 /** Longest `edition` text, in characters. */
 export const EDITION_MAX = 80;
+/** v3 Phase 9 M1: the longest `draft_version` (one line). */
+export const DRAFT_VERSION_MAX = 32;
+/** v3 Phase 9 M1: the fixed milestone stages of a book, in order. */
+export const MILESTONE_KEYS = ['outline', 'first_draft', 'revision', 'beta_read', 'final_edit', 'publish'];
+const MILESTONE_FIELDS = ['done', 'done_at', 'target'];
+
+/**
+ * The milestone map of book.md: only the fixed keys, each { done: bool, done_at?: YYYY-MM-DD, target?: YYYY-MM-DD }.
+ * @param {Record<string, any>} m @param {string} file @param {(code:string,file:string,loc:string,msg:string)=>void} add
+ */
+function checkMilestones(m, file, add) {
+  for (const [key, v] of Object.entries(m)) {
+    const loc = `milestones.${key}`;
+    if (!MILESTONE_KEYS.includes(key)) {
+      add('E102', file, loc, `milestone must be one of ${MILESTONE_KEYS.join(', ')}`);
+      continue;
+    }
+    if (!isPlainMap(v)) {
+      add('E102', file, loc, 'milestone must be a mapping with done, and optionally done_at and target');
+      continue;
+    }
+    if (typeof v.done !== 'boolean') add('E102', file, `${loc}.done`, 'done must be true or false');
+    for (const k of ['done_at', 'target']) {
+      if (isAbsent(v[k])) continue;
+      if (!(typeof v[k] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v[k]) && isIsoDate(v[k]))) add('E102', file, `${loc}.${k}`, `${k} must be a date YYYY-MM-DD`);
+    }
+    for (const k of Object.keys(v)) {
+      if (!MILESTONE_FIELDS.includes(k)) add('E102', file, `${loc}.${k}`, 'unknown milestone key');
+    }
+  }
+}
 
 /** @param {any} v */
 const isInt =(v) => typeof v === 'number' && Number.isInteger(v);
@@ -641,6 +676,8 @@ export function checkFields(doc, ctx, add) {
   if (doc.kind === 'book') {
     if (typeof fm.isbn === 'string' && !isValidIsbn(fm.isbn)) add('E102', file, 'isbn', 'isbn must be a valid ISBN-10 or ISBN-13 (the check digit must match; hyphens are fine)');
     if (typeof fm.edition === 'string' && (fm.edition.length > EDITION_MAX || /[\x00-\x1f\x7f]/.test(fm.edition))) add('E102', file, 'edition', `edition must be one line of at most ${EDITION_MAX} characters`);
+    if (typeof fm.draft_version === 'string' && (fm.draft_version.length > DRAFT_VERSION_MAX || /[\x00-\x1f\x7f]/.test(fm.draft_version))) add('E102', file, 'draft_version', `draft_version must be one line of at most ${DRAFT_VERSION_MAX} characters`);
+    if (isPlainMap(fm.milestones)) checkMilestones(fm.milestones, file, add);
   }
 
   if ((doc.kind === 'library' || doc.kind === 'book') && fm.preferences !== undefined) checkPreferences(doc, add); // M07-J04

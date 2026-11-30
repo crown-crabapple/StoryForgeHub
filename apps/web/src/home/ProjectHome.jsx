@@ -1,13 +1,19 @@
 // v3 Phase 4: Project Home ("Overview"): a read-only dashboard made of reads that already exist. Each card loads on its own; one that cannot be read says so and the rest carry on.
 // The attention, health and pinned facts live in the Project Inspector (HomeInspector), the rest in the cards here.
+import { useState } from 'react';
+import { abilities } from '../collab/model.js';
 import { usePrefs } from '../prefs/PrefsContext.jsx';
+import { saveDetails } from '../publish/details.js';
+import { useSession } from '../shared/session.jsx';
 import { useWorkspace } from '../platform/WorkspaceContext.jsx';
-import { tasksPageHref } from '../tasks/model.js';
+import { priorityPill, tasksPageHref } from '../tasks/model.js';
 import { Link } from '../router.jsx';
 import { threadHref, workspaceHref } from '../workspace/model.js';
 import { HomeHero } from './HomeHero.jsx';
 import { HomeInspector } from './HomeInspector.jsx';
+import { MilestoneCard } from './MilestoneCard.jsx';
 import { Card, Meter, PlayIcon, nf, signed, useTile, words } from './parts.jsx';
+import { plannedText } from './plan-model.js';
 import { attentionModel, attentionRows, goalLabel, goalsModel, healthLines, homeUrls, insightsHref, manuscriptModel, pinsModel, prioritiesModel, questionsModel, resumeHref, resumeScene, todayModel } from './model.js';
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -47,14 +53,14 @@ function Stat({ label, value, sub = null }) {
   );
 }
 
-function ManuscriptCard({ model, state }) {
+function ManuscriptCard({ model, state, planned = null }) {
   return (
     <Card id="manuscript" title="Manuscript Progress" state={state}>
       {model && (
         <>
           <div className="home-stats">
-            <Stat label="Chapters" value={nf.format(model.chapters)} />
-            <Stat label="Scenes" value={nf.format(model.scenes)} />
+            <Stat label="Chapters" value={plannedText(model.chapters, planned?.chapters, ' / ')} />
+            <Stat label="Scenes" value={plannedText(model.scenes, planned?.scenes, ' / ')} />
             <Stat label="Word count" value={nf.format(model.words)} sub={model.target !== null ? `/ ${nf.format(model.target)}` : null} />
             <Stat label="Draft" value={model.percent !== null ? `${model.percent}%` : '—'} />
           </div>
@@ -128,6 +134,11 @@ function PrioritiesCard({ bookId, model, state }) {
                 <li key={t.id}>
                   <span className={`home-check${t.status === 'doing' ? ' is-doing' : ''}`} aria-hidden="true" />
                   <Link to={tasksPageHref(bookId, t.id)}>{t.title}</Link>
+                  {priorityPill(t.priority) && (
+                    <span className="home-badge home-priority" data-priority={t.priority}>
+                      {priorityPill(t.priority)}
+                    </span>
+                  )}
                   <span className="home-badge">{t.status === 'doing' ? 'In progress' : 'Open'}</span>
                 </li>
               ))}
@@ -207,7 +218,10 @@ export function ProjectHome({ bookId, data }) {
   const continuityOn = on('continuity');
   const workspaceOn = on('workspace');
   const suggestionsOn = on('suggestions');
-  const book = useTile(urls.book, inj.book);
+  const readOnly = abilities(useSession()).readOnly;
+  const [version, setVersion] = useState(0);
+  const book = useTile(urls.book, inj.book, String(version));
+  const raw = useTile(readOnly ? null : urls.raw, inj.raw, String(version));
   const insights = useTile(insightsOn ? urls.insights : null, inj.insights);
   const activity = useTile(insightsOn ? urls.activity : null, inj.activity);
   const doing = useTile(tasksOn ? urls.doing : null, inj.doing);
@@ -215,6 +229,22 @@ export function ProjectHome({ bookId, data }) {
   const continuity = useTile(continuityOn ? urls.continuity : null, inj.continuity);
   const suggestions = useTile(suggestionsOn ? urls.suggestions : null, inj.suggestions);
   const ledger = useTile(workspaceOn ? urls.ledger : null, inj.ledger);
+
+  /** Save the whole milestones map with the sha256 of the book.md that was read; after a refusal for a stale base the latest is read again. */
+  async function saveMilestones(map) {
+    const sha = typeof raw.data?.sha256 === 'string' ? raw.data.sha256 : null;
+    if (sha === null) return { ok: false, message: 'The book file could not be read, so nothing was saved. Reload the page and try again.' };
+    const r = await saveDetails(bookId, { milestones: map }, sha);
+    if (r.ok) {
+      setVersion((v) => v + 1);
+      return { ok: true };
+    }
+    if (r.conflict) {
+      setVersion((v) => v + 1);
+      return { ok: false, message: `${r.message} The latest milestones are loaded; make your change again.` };
+    }
+    return { ok: false, message: r.message };
+  }
 
   const manuscript = insightsOn && insights.data ? { ...manuscriptModel(insights.data), bookId } : null;
   const bookData = book.data && !book.error ? book.data : null;
@@ -231,7 +261,8 @@ export function ProjectHome({ bookId, data }) {
       <HomeHero title={title} book={bookData} />
       <div className="home-grid">
         <ResumeCard bookId={bookId} book={bookData} />
-        {insightsOn && <ManuscriptCard model={manuscript} state={insights} />}
+        {insightsOn && <ManuscriptCard model={manuscript} state={insights} planned={bookData ? { chapters: bookData.planned_chapters, scenes: bookData.planned_scenes } : null} />}
+        <MilestoneCard milestones={bookData?.milestones ?? null} state={book} readOnly={readOnly || raw.data === null} onSave={saveMilestones} />
         {tasksOn && <PrioritiesCard bookId={bookId} model={priorities} state={tasksState} />}
         {insightsOn && <TodayCard model={activity.data ? todayModel(activity.data) : null} state={activity} />}
         {workspaceOn && <QuestionsCard bookId={bookId} model={questions} state={ledger} />}

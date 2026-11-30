@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { landingHref } from '../platform/landing.js';
 import { useWorkspace } from '../platform/WorkspaceContext.jsx';
+import { collectionsOf, createCollection, deleteCollection, pinnedBooks, renameCollection } from '../platform/workspace-state.js';
 import { useStatus } from '../status.jsx';
 import { CoverCard, SkeletonCard } from './CoverCard.jsx';
 import { LaunchpadNav } from './LaunchpadNav.jsx';
@@ -13,7 +15,7 @@ import { NewBookFlow, NewSeriesFlow, OpenFolderFlow, RestoreFlow } from './Start
 import './launchpad.css';
 
 const FILTER_LABEL = 'Filter by title, series or pen name';
-const DEFAULT_FILTERS = { text: '', status: 'all', showArchived: false, sort: 'series', series: ALL, genre: ALL, view: 'launchpad' };
+const DEFAULT_FILTERS = { text: '', status: 'all', showArchived: false, sort: 'series', series: ALL, genre: ALL, view: 'launchpad', collection: null };
 const LAYOUT_KEY = 'storyforge.library.layout';
 const RESUME_LIMIT = 4;
 const RECENT_LIMIT = 5;
@@ -63,7 +65,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
   /** Which Start dialog is open: null, 'new', 'new-series', 'open' or 'restore'. */
   const [dialog, setDialog] = useState(null);
   const [recent] = useState(recentProp ?? readRecent); // when each book was last opened or edited in this browser
-  const { workspace } = useWorkspace();
+  const { workspace, update } = useWorkspace();
   const canSwitch = !useStatus().status?.database; // serve --database serves one library: no "Open folder…"
   const set = (patch) => setFilters((f) => ({ ...f, ...patch }));
   const setLayout = (value) => {
@@ -76,13 +78,19 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
   };
   const query = search?.query ?? '';
   const hits = query !== '' ? (search?.hits ?? null) : null;
+  const collections = collectionsOf(workspace);
+  const chosen = collections.find((c) => c.id === filters.collection) ?? null; // a deleted collection filters nothing
   const shown = books
-    ? filterBooks(books, { query: filters.text, status: filters.status, showArchived: filters.showArchived, sort: filters.sort, hits, recent, series: filters.series, genre: filters.genre })
+    ? filterBooks(books, { query: filters.text, status: filters.status, showArchived: filters.showArchived, sort: filters.sort, hits, recent, series: filters.series, genre: filters.genre }).filter((b) => !chosen || chosen.books.includes(b.id))
     : [];
+  const pinned = pinnedBooks(workspace)
+    .map((id) => (books ?? []).find((b) => b.id === id))
+    .filter(Boolean)
+    .map((b) => ({ id: b.id, title: b.title ?? b.slug ?? b.id, href: landingHref(workspace, b.id) }));
   const stats = libraryStats(books ?? [], library?.series ?? []);
   const genres = genreOptions(books ?? []);
   const picks = books ? recentBooks(books, recent, RECENT_LIMIT) : [];
-  const launchpad = filters.view === 'launchpad' && filters.series === ALL;
+  const launchpad = filters.view === 'launchpad' && filters.series === ALL && !chosen;
   const clear = () => {
     setFilters({ ...DEFAULT_FILTERS });
     search?.onClear?.();
@@ -90,7 +98,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
   const cardProps = (b) => ({ book: b, match: hits ? hits[b.id] : null, query, recent: recent[b.id] ?? null });
   const hasBooks = books !== null && books !== undefined && books.length > 0;
   const seriesTitle = stats.series.find((s) => s.slug === filters.series)?.title;
-  const viewTitle = launchpad ? null : filters.series === STANDALONE ? 'Standalone' : filters.series !== ALL ? (seriesTitle ?? filters.series) : 'All books';
+  const viewTitle = launchpad ? null : chosen ? chosen.name : filters.series === STANDALONE ? 'Standalone' : filters.series !== ALL ? (seriesTitle ?? filters.series) : 'All books';
   const heroCover = picks[0]?.book.cover_state === 'image' ? picks[0].book.cover_url : null;
 
   return (
@@ -100,9 +108,21 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
         view={filters.view}
         series={filters.series}
         showArchived={filters.showArchived}
-        onPick={(patch) => set(patch)}
+        onPick={(patch) => set({ ...patch, collection: null })}
         onToggleArchived={() => set({ showArchived: !filters.showArchived })}
         onRestore={() => setDialog('restore')}
+        pinned={pinned}
+        collections={{
+          collections,
+          selected: chosen?.id ?? null,
+          onPick: (id) => set({ view: 'all', series: ALL, collection: id }),
+          onCreate: (name) => update((s) => createCollection(s, name)),
+          onRename: (id, name) => update((s) => renameCollection(s, id, name)),
+          onDelete: (id) => {
+            update((s) => deleteCollection(s, id));
+            if (filters.collection === id) set({ collection: null });
+          },
+        }}
       />
 
       <div className="lp-center">
@@ -254,7 +274,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
       </div>
 
       {hasBooks && (
-        <LibraryOverview stats={stats} picks={picks} workspace={workspace} onPickSeries={(slug) => set({ series: slug, view: 'all' })} />
+        <LibraryOverview stats={stats} picks={picks} workspace={workspace} onPickSeries={(slug) => set({ series: slug, view: 'all', collection: null })} />
       )}
 
       {dialog === 'new' && <NewBookFlow onClose={() => setDialog(null)} />}

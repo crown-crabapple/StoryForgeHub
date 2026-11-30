@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { openStore } from '@storyforge/store';
 import { loadBook, loadSeries } from './book.mjs';
-import { editFrontMatterLine, formatYamlText, frontMatterRange } from './frontmatter.mjs';
+import { editFrontMatterLine, formatYamlText, frontMatterRange, removeFrontMatterLine } from './frontmatter.mjs';
 import { fail, finish, guarded, readBytes } from './ops.mjs';
 import { sha256, SLUG_RE, slugify, ulid } from './util.mjs';
 
@@ -283,9 +283,11 @@ export function createEntry(bookRoot, args = {}) {
  */
 export function setEntryFields(bookRoot, ref, args = {}) {
   return guarded(async () => {
-    const { name, status, role, aliases, fields, related, labels, firstAppearance, dryRun = false, baseSha256, scope = 'book' } = args ?? {};
+    const { name, status, role, aliases, fields, related, labels, firstAppearance, image, dryRun = false, baseSha256, scope = 'book' } = args ?? {};
     if (typeof ref !== 'string' || ref === '') return fail('REFUSED_BAD_ARGS', 'the entry must be an id or slug');
-    if ([name, status, role, aliases, fields, related, labels, firstAppearance].every((v) => v === undefined)) return fail('REFUSED_BAD_ARGS', 'nothing to change');
+    if ([name, status, role, aliases, fields, related, labels, firstAppearance, image].every((v) => v === undefined)) return fail('REFUSED_BAD_ARGS', 'nothing to change');
+    // v3 Phase 9 M1: `image` is a book-relative image path under assets/ (an upload from POST /assets?for=entry), or null / '' to remove it
+    if (image !== undefined && image !== null && image !== '' && !isAssetImagePath(image)) return fail('REFUSED_BAD_ARGS', 'image must be a path to a png, jpg, jpeg, webp or gif under assets/, or null to remove it');
     if (name !== undefined && (!isText(name) || name.trim() === '' || name.length > 300)) return fail('REFUSED_BAD_ARGS', 'name must be a non-empty string without control characters (max 300)');
     if (status !== undefined && !ENTRY_STATUSES.includes(status)) return fail('REFUSED_BAD_ARGS', `status must be one of ${ENTRY_STATUSES.join(', ')}`);
     if (role !== undefined && (!isText(role) || role.length > 300)) return fail('REFUSED_BAD_ARGS', 'role must be a string without control characters (max 300)');
@@ -335,6 +337,16 @@ export function setEntryFields(bookRoot, ref, args = {}) {
     };
     for (const bad of [line('name', name, ['slug', 'type']), line('status', status, ['name']), line('role', role, ['status', 'name'])]) if (bad) return bad;
 
+    if (image === null || image === '') {
+      const r = removeFrontMatterLine(buf, 'image');
+      if (!r.ok) return fail(r.code, `${doc.rel}: ${r.message}`, { file: doc.rel, field: r.field });
+      buf = r.buf;
+    } else if (image !== undefined) {
+      if (!(await store.exists(image))) return fail('REFUSED_BAD_ARGS', `no file ${image} in the book`, { field: 'image' });
+      const bad = line('image', image, ['role', 'status', 'name']);
+      if (bad) return bad;
+    }
+
     if (firstAppearance === null || firstAppearance === '') {
       const r = removeFrontMatterLine(buf, 'first_appearance');
       if (!r.ok) return fail(r.code, `${doc.rel}: ${r.message}`, { file: doc.rel, field: r.field });
@@ -369,27 +381,21 @@ export function setEntryFields(bookRoot, ref, args = {}) {
       if (bad) return bad;
     }
     const changes = buf.equals(before) ? [] : [{ from: doc.rel, to: doc.rel, content: buf, before }];
-    return finish({ bookRoot, store, lb, op: 'setEntryFields', args: { ref, name, status, role, aliases: aliases?.length, fields: pairs?.length, related: related?.length, labels: labels?.length, firstAppearance, ...(scope === 'series' ? { scope } : {}) }, changes, dryRun, withDiff: true, extra: { id: doc.fm.id, path: doc.rel } });
+    return finish({ bookRoot, store, lb, op: 'setEntryFields', args: { ref, name, status, role, aliases: aliases?.length, fields: pairs?.length, related: related?.length, labels: labels?.length, firstAppearance, image, ...(scope === 'series' ? { scope } : {}) }, changes, dryRun, withDiff: true, extra: { id: doc.fm.id, path: doc.rel } });
   });
 }
 
-/** Remove the single-line scalar `key:` from the front matter (nothing to remove: unchanged). A multi-line or repeated key: REFUSED_UNSIMPLE_FIELD. @param {Buffer} bytes @param {string} key */
-function removeFrontMatterLine(bytes, key) {
-  const refuse = (message) => ({ ok: false, code: 'REFUSED_UNSIMPLE_FIELD', field: key, message });
-  const s = bytes.toString('latin1');
-  const range = frontMatterRange(s);
-  if (!range) return refuse('the file has no closed front matter');
-  const region = s.slice(range.start, range.end);
-  const re = new RegExp(`^${key}:[^\r\n]*(\r?\n|$)`, 'gm');
-  const hits = [...region.matchAll(re)];
-  if (hits.length === 0) return { ok: true, buf: bytes };
-  if (hits.length > 1) return refuse(`"${key}" appears more than once`);
-  const [hit] = hits;
-  const rest = region.slice(hit.index + hit[0].length);
-  if (/^[ 	]+\S/.test(rest) || /^[|>&*!]/.test(hit[0].slice(key.length + 1).trim()) || /(^|[ 	])#/.test(hit[0])) return refuse(`"${key}" is not a single-line scalar without comment, anchor or tag`);
-  const next = region.slice(0, hit.index) + rest;
-  return { ok: true, buf: Buffer.from(s.slice(0, range.start) + next + s.slice(range.end), 'latin1') };
+/**
+ * v3 Phase 9 M1: a book-relative path under assets/ to a supported image (png, jpg, jpeg, webp, gif): no empty, dot or dot-dot segment, no backslash, at most 300 characters.
+ * @param {unknown} p
+ */
+export function isAssetImagePath(p) {
+  if (typeof p !== 'string' || p.length > 300 || p.includes('\\') || p.includes('\0')) return false;
+  const segs = p.split('/');
+  if (segs[0] !== 'assets' || segs.length < 2 || segs.some((s) => s === '' || s === '.' || s === '..' || s.startsWith('.'))) return false;
+  return /\.(png|jpe?g|webp|gif)$/i.test(p) && !CONTROL_CHARS.test(p);
 }
+const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
 
 /** The front-matter interior of a document, latin1. */
 export function frontOf(buf) {

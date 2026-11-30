@@ -346,6 +346,7 @@ export function createFsRepository(libraryRoot, options = {}) {
       status: str(fm.status),
       path: book.path,
       scene_count: scenes.length,
+      chapter_count: new Set(scenes.map((s) => `${s.summary.act}:${s.summary.chapter}`)).size, // v3 Phase 9 M1: chapters that hold scenes
       word_count: scenes.reduce((n, s) => n + s.summary.word_count, 0),
       error_count: own.filter((d) => d.severity === 'error').length,
       warning_count: own.filter((d) => d.severity === 'warning').length,

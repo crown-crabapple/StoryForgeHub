@@ -21,6 +21,7 @@
  *   status: string | null,
  *   path: string,
  *   scene_count: number,
+ *   chapter_count: number,
  *   word_count: number,
  *   error_count: number,
  *   warning_count: number,
@@ -36,6 +37,10 @@
  *   cover_state: 'image' | 'none' | 'missing' | 'unsupported' | 'outside',
  *   cover_url: string | null,
  *   blurb: string,
+ *   draft_version: string | null,
+ *   planned_chapters: number | null,
+ *   planned_scenes: number | null,
+ *   milestones: Record<string, { done: boolean, done_at?: string, target?: string }> | null,
  *   index_state: 'invalid' | 'ok',
  * }} BookSummary  `path` is relative to the library root, forward slashes ('' for a one-book root).
  *   `cover_url` is /api/books/:id/cover?v=<first 8 hex of the image's sha256> when cover_state is 'image'.
@@ -179,6 +184,7 @@
  *   getTask(bookId: string, ref: string): Promise<WriteResult & { task?: any, notes?: string, targets?: any[] }>,
  *   createTask(bookId: string, args: Record<string, any>): Promise<WriteResult & Record<string, any>>,
  *   setTaskStatus(bookId: string, ref: string, status: string, opts?: { for?: string }): Promise<WriteResult & Record<string, any>>,
+ *   setTaskPriority(bookId: string, ref: string, priority: string | null, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
  *   getLedger(bookId: string): Promise<{ promises: any[], questions: any[], clues: any[], counts: any } | null>,  (M12 W3)
  *   getCast(bookId: string, opts?: { chapter?: number }): Promise<{ scene: string, title: string | null, chapter: number, cast: any[] }[] | null>,
  *   setSceneCast(bookId: string, sceneId: string, args: { cast: { entry: string, role: string }[], baseSha256?: string, dryRun?: boolean }): Promise<StructureResult>,

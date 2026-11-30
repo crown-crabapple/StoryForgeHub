@@ -4,6 +4,7 @@ import { ShellInspector, useInStudio } from '../platform/regions.jsx';
 import { Link } from '../router.jsx';
 import { InteriorControls } from './InteriorControls.jsx';
 import { InteriorReport } from './InteriorReport.jsx';
+import { PresetsPanel } from './Presets.jsx';
 import { DEBOUNCE_MS, EXPERIMENTAL_NOTE, LAYOUT_TIMEOUT_MS, POLL_MS, createSnapshot, interiorUrls, layoutOf, layoutProblems, patchOf, readFingerprint, saveLayout, statusLine, summaryFrom } from './requests.js';
 
 /**
@@ -11,10 +12,10 @@ import { DEBOUNCE_MS, EXPERIMENTAL_NOTE, LAYOUT_TIMEOUT_MS, POLL_MS, createSnaps
  * @param {{
  *   bookId: string, layout: Record<string, any> | null, onChange?: (patch: Record<string, any>) => void, problems?: { field: string, message: string }[],
  *   phase: 'loading' | 'idle' | 'creating' | 'laying-out' | 'done' | 'failed', snapshot?: { snapshotId: string, report: any } | null,
- *   summary?: any, outOfDate?: boolean, error?: string | null, saveNote?: string | null, onRefresh?: () => void, frameRef?: import('react').Ref<HTMLIFrameElement>, previewSrc?: string | null
+ *   summary?: any, outOfDate?: boolean, error?: string | null, saveNote?: string | null, onApplyPreset?: (interior: Record<string, any>) => void, onRefresh?: () => void, frameRef?: import('react').Ref<HTMLIFrameElement>, previewSrc?: string | null
  * }} props
  */
-export function InteriorScreen({ bookId, layout, onChange = () => {}, problems = [], phase, snapshot = null, summary = null, outOfDate = false, error = null, saveNote = null, onRefresh = () => {}, frameRef, previewSrc = null }) {
+export function InteriorScreen({ bookId, layout, onChange = () => {}, problems = [], phase, snapshot = null, summary = null, outOfDate = false, error = null, saveNote = null, onApplyPreset = () => {}, onRefresh = () => {}, frameRef, previewSrc = null }) {
   const busy = phase === 'creating' || phase === 'loading';
   const inStudio = useInStudio();
   const controls = (
@@ -25,6 +26,7 @@ export function InteriorScreen({ bookId, layout, onChange = () => {}, problems =
           {saveNote}
         </p>
       )}
+      {layout && <PresetsPanel layout={layout} problems={problems} onApply={onApplyPreset} />}
     </>
   );
   return (
@@ -228,6 +230,7 @@ export function InteriorView({ bookId }) {
       outOfDate={snapshot !== null && current !== null && current !== snapshot.fingerprint}
       error={error ?? (prefs.error ? 'The settings could not be read from the server.' : null)}
       saveNote={saveNote}
+      onApplyPreset={change}
       onRefresh={refresh}
       frameRef={frameRef}
       previewSrc={snapshot ? interiorUrls(bookId).preview(snapshot.snapshotId) : null}

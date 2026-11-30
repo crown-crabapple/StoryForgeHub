@@ -16,6 +16,17 @@ function parseList(v) {
   }
 }
 
+/** A JSON object from a meta value (null when absent or unreadable). @param {string | undefined} v */
+function parseMap(v) {
+  if (v === undefined) return null;
+  try {
+    const x = JSON.parse(v);
+    return x !== null && typeof x === 'object' && !Array.isArray(x) ? x : null;
+  } catch {
+    return null;
+  }
+}
+
 /** @param {import('node:sqlite').DatabaseSync} db */
 export function readCounts(db) {
   const one = (sql, ...params) => /** @type {any} */ (db.prepare(sql).get(...params)).n;
@@ -59,7 +70,7 @@ export function makeQueries(db) {
 
     bookSummary() {
       const m = meta();
-      const agg = /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(word_count), 0) AS w FROM scenes').get());
+      const agg = /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(word_count), 0) AS w, COUNT(DISTINCT act || \':\' || chapter) AS c FROM scenes').get());
       const sev = (s) => /** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM diagnostics WHERE severity = ?').get(s)).n;
       return {
         id: m.get('book_id') ?? null,
@@ -70,6 +81,7 @@ export function makeQueries(db) {
         status: m.get('book_status') ?? null,
         path: m.get('book_path') ?? '',
         scene_count: agg.n,
+        chapter_count: agg.c, // v3 Phase 9 M1: chapters that hold scenes
         word_count: agg.w,
         error_count: sev('error'),
         warning_count: sev('warning'),
@@ -86,6 +98,11 @@ export function makeQueries(db) {
         cover_color: m.get('cover_color') ?? null,
         cover: m.get('cover') ?? null,
         blurb: m.get('blurb') ?? '',
+        // v3 Phase 9 M1: absent in an index built before them, which is right (no book had them)
+        draft_version: m.get('draft_version') ?? null,
+        planned_chapters: m.has('planned_chapters') ? Number(m.get('planned_chapters')) : null,
+        planned_scenes: m.has('planned_scenes') ? Number(m.get('planned_scenes')) : null,
+        milestones: parseMap(m.get('milestones')),
       };
     },
 

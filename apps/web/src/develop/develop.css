@@ -178,3 +178,8 @@ main.page.studio {
 .dv-paper .note-prose {
   color: var(--paper-text);
 }
+.dv-triage {
+  display: grid;
+  gap: var(--s2);
+  margin: var(--s3) 0;
+}

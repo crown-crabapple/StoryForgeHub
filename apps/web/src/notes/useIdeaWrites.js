@@ -5,7 +5,7 @@ import { putJson } from '../api.js';
 import { explainCodexFailure } from '../codex/requests.js';
 import { useWrites } from '../shell/writes.jsx';
 import { send } from '../structure/helpers.js';
-import { archiveIdeaRequest, newIdeaRequest, noteBodyRequest, parkRequest, promoteEntryRequest, promoteLinkRequest } from './ideas-model.js';
+import { archiveIdeaRequest, ideaPriorityRequest, newIdeaRequest, noteBodyRequest, parkRequest, promoteEntryRequest, promoteLinkRequest, stageRequest } from './ideas-model.js';
 import { explainNotesFailure, noteUrl } from './requests.js';
 
 const okStatus = (r) => r.status >= 200 && r.status < 300;
@@ -31,7 +31,7 @@ async function readNote(url) {
 
 /**
  * @param {string} bookId
- * @returns {{ bump: number, busy: boolean, failure: string | null, captureError: string | null, flash: string | null, promo: { note: any, phase: 'form' | 'done', error: string | null, entry: { id: string, name: string } | null } | null, setPromo: (p: any) => void, promote: (note: any, v: { name: string, type: string }) => Promise<any>, handlers: { onCapture: (v: { title: string, text: string }) => Promise<boolean>, onPark: (n: any) => Promise<any>, onPromote: (n: any) => void, onArchive: (n: any) => Promise<any> } }}
+ * @returns {{ bump: number, busy: boolean, failure: string | null, captureError: string | null, flash: string | null, promo: { note: any, phase: 'form' | 'done', error: string | null, entry: { id: string, name: string } | null } | null, setPromo: (p: any) => void, promote: (note: any, v: { name: string, type: string }) => Promise<any>, handlers: { onCapture: (v: { title: string, text: string }) => Promise<boolean>, onPark: (n: any) => Promise<any>, onPromote: (n: any) => void, onArchive: (n: any) => Promise<any>, onStage: (n: any, stage: string | null) => Promise<any>, onPriority: (n: any, priority: string | null) => Promise<any> } }}
  */
 export function useIdeaWrites(bookId) {
   const { track } = useWrites();
@@ -90,6 +90,24 @@ export function useIdeaWrites(bookId) {
     });
   };
 
+  const onStage = (n, stage) => {
+    const req = stageRequest(bookId, n, stage);
+    return write(async () => {
+      const res = await send(req.url, req.body);
+      if (!okStatus(res)) setFailure(explainNotesFailure(res.status, res.json));
+      return res;
+    });
+  };
+
+  const onPriority = (n, priority) => {
+    const req = ideaPriorityRequest(bookId, n, priority);
+    return write(async () => {
+      const res = await send(req.url, req.body);
+      if (!okStatus(res)) setFailure(explainNotesFailure(res.status, res.json));
+      return res;
+    });
+  };
+
   const onArchive = (n) => {
     const req = archiveIdeaRequest(bookId, n);
     return write(async () => {
@@ -119,5 +137,5 @@ export function useIdeaWrites(bookId) {
     });
   }
 
-  return { bump, busy, failure, captureError, flash, promo, setPromo, promote, handlers: { onCapture: capture, onPark, onArchive, onPromote: (n) => setPromo({ note: n, phase: 'form', error: null, entry: null }) } };
+  return { bump, busy, failure, captureError, flash, promo, setPromo, promote, handlers: { onCapture: capture, onPark, onStage, onPriority, onArchive, onPromote: (n) => setPromo({ note: n, phase: 'form', error: null, entry: null }) } };
 }

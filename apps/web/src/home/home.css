@@ -276,3 +276,84 @@
     flex-direction: column;
   }
 }
+
+/* Milestone progress (v3 Phase 9 M1) */
+.home-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--s2);
+  list-style: none;
+  margin: 0 0 var(--s3);
+  padding: 0;
+}
+.home-step-body {
+  display: grid;
+  justify-items: center;
+  gap: var(--s1);
+  width: 100%;
+  padding: var(--s2);
+  font: inherit;
+  text-align: center;
+  color: var(--text-2);
+  background: none;
+  border: var(--bw) solid transparent;
+  border-radius: var(--r-control);
+}
+.home-step-button {
+  cursor: pointer;
+}
+.home-step-button:hover,
+.home-step-button[aria-expanded='true'] {
+  border-color: var(--border-strong);
+}
+.home-step-mark {
+  display: inline-grid;
+  place-items: center;
+  width: var(--s5);
+  height: var(--s5);
+  font-weight: 700;
+  border: var(--bw-strong) solid var(--border-strong);
+  border-radius: var(--r-pill);
+}
+.home-step[data-state='done'] .home-step-mark {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.home-step[data-state='current'] .home-step-body {
+  color: var(--text);
+  background: var(--active-bg);
+  border-color: var(--active-border);
+}
+.home-step[data-state='current'] .home-step-mark {
+  border-color: var(--accent);
+}
+.home-step-label {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.home-step-date {
+  min-height: 1em;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.home-stage-editor {
+  display: grid;
+  gap: var(--s2);
+  padding-top: var(--s2);
+  border-top: var(--bw) solid var(--divider);
+}
+.home-stage-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.home-stage-actions {
+  display: flex;
+  gap: var(--s2);
+}
+.home-priority[data-priority='high'] {
+  border-color: var(--danger);
+}
+.home-priority[data-priority='medium'] {
+  border-color: var(--warning);
+}

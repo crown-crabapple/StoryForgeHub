@@ -884,6 +884,7 @@
             "labels": [
               "string"
             ],
+            "priority": "null",
             "sha256": "string",
             "slug": "string",
             "source": {
@@ -910,6 +911,7 @@
           "labels": [
             "string"
           ],
+          "priority": "null",
           "sha256": "string",
           "slug": "string",
           "source": {

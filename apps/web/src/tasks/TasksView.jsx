@@ -5,7 +5,7 @@ import { Link, useNavigate } from '../router.jsx';
 import { useWrites } from '../shell/writes.jsx';
 import { bookVersion, useStatus } from '../status.jsx';
 import { NewTaskDialog, TasksPage } from './TasksPage.jsx';
-import { createTaskRequest, explainTaskFailure, parseTasksSearch, statusRequest, taskUrl, tasksPageHref, tasksUrl } from './model.js';
+import { createTaskRequest, explainTaskFailure, parseTasksSearch, priorityRequest, statusRequest, taskUrl, tasksPageHref, tasksUrl } from './model.js';
 
 /**
  * /books/:id/tasks. Fetches the list and the open task (again after every write and on the status poll); the open task is kept in the URL (?task=). Changing a status edits one line
@@ -61,6 +61,13 @@ export function TasksView({ bookId, search = '' }) {
       setBump((n) => n + 1);
     } else setNotice(`Not changed: ${explainTaskFailure(st, json)}`);
   }
+  async function setPriority(id, priority) {
+    setBusy(true);
+    const { status: st, json } = await write(priorityRequest(bookId, id, priority));
+    setBusy(false);
+    if (st === 200) setBump((n) => n + 1);
+    else setNotice(`Not changed: ${explainTaskFailure(st, json)}`);
+  }
   async function make({ title, notes }) {
     setBusy(true);
     const { status: st, json } = await write(createTaskRequest(bookId, { title, ...(notes.trim() ? { notes } : {}) }));
@@ -87,6 +94,7 @@ export function TasksView({ bookId, search = '' }) {
           onSelect: (id) => navigate(tasksPageHref(bookId, id)),
           onClose: () => navigate(tasksPageHref(bookId, null)),
           onStatus: setStatus,
+          onPriority: setPriority,
           onNew: () => setDialog({ error: null }),
         }}
       />

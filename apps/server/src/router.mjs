@@ -857,6 +857,7 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'DELETE' && c === 'goals' && d !== undefined && e === undefined) return { route: 'goal-remove', bookId: b, goalId: d };
   if (method === 'POST' && c === 'tasks' && d === undefined) return { route: 'task-create', bookId: b };
   if (method === 'POST' && c === 'tasks' && d !== undefined && e === 'status' && f === undefined) return { route: 'task-status', bookId: b, taskId: d };
+  if (method === 'POST' && c === 'tasks' && d !== undefined && e === 'priority' && f === undefined) return { route: 'task-priority', bookId: b, taskId: d }; // v3 Phase 9 M1
   // M12 W3: chapter cast, knowledge and state events (the chapter's state event), the AI words of the writing log
   if (method === 'POST' && c === 'scenes' && d !== undefined && e === 'cast' && f === undefined) return { route: 'scene-cast', bookId: b, sceneId: d };
   if (method === 'POST' && c === 'knowledge' && d === undefined) return { route: 'ledger-knowledge-record', bookId: b };
@@ -937,6 +938,7 @@ export function matchWriteRoute(method, pathname) {
   // M05-J07: "Record now" (flush the author's pending changes to a scene into a receipt)
   if (method === 'POST' && c === 'receipts' && d === 'flush' && e === undefined) return { route: 'receipts-flush', bookId: b };
   if (method === 'POST' && c === 'attachments' && d === undefined) return { route: 'attachment-upload', bookId: b };
+  if (method === 'POST' && c === 'assets' && d === undefined) return { route: 'asset-upload', bookId: b }; // v3 Phase 9 M1: images for covers, inspiration, chapters, entries
   // M09-J01 canvases
   if (method === 'POST' && c === 'canvases' && d === undefined) return { route: 'canvas-create', bookId: b };
   if (method === 'PUT' && c === 'canvases' && d !== undefined && e === undefined) return { route: 'canvas-save', bookId: b, slug: d };
@@ -1257,10 +1259,10 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       };
     }
     case 'book-metadata': {
-      if (body === null || typeof body !== 'object' || Array.isArray(body)) return badRefs('expected { base_sha256: string, subtitle?, pen_name?, genre?, language?, edition?, isbn? }');
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) return badRefs('expected { base_sha256: string, subtitle?, pen_name?, genre?, language?, edition?, isbn?, draft_version?, word_target?, planned_chapters?, planned_scenes?, milestones? }');
       if (typeof body.base_sha256 !== 'string' || body.base_sha256 === '') return badRefs('base_sha256 is required: the sha256 of book.md as you read it');
       const { base_sha256: baseSha256, ...patch } = body;
-      if (Object.keys(patch).length === 0) return badRefs('nothing to change: send at least one of subtitle, pen_name, genre, language, edition, isbn');
+      if (Object.keys(patch).length === 0) return badRefs('nothing to change: send at least one of subtitle, pen_name, genre, language, edition, isbn, draft_version, word_target, planned_chapters, planned_scenes, milestones');
       const r = await repository.setBookMetadata(bookId, patch, { baseSha256 });
       if (r.ok) return { status: 200, body: { ok: true, changed: r.changed, sha256: r.sha256, ...(r.unchanged ? { unchanged: true } : {}) } };
       if (r.code === 'NOT_FOUND') return NOT_FOUND;
@@ -1384,6 +1386,12 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       if (body.for !== undefined && !['ai', 'author'].includes(/** @type {any} */ (body.for))) return badRequest('for must be ai or author');
       const r = await repository.setTaskStatus(bookId, /** @type {string} */ (match.taskId), body.status, body.for !== undefined ? { for: /** @type {string} */ (body.for) } : {});
       return respond(r, 200, (x) => ({ ok: true, id: x.id, slug: x.slug, status: x.status, for: x.for, path: x.path }));
+    }
+    case 'task-priority': {
+      if (!Object.hasOwn(body, 'priority') || !(body.priority === null || ['high', 'medium', 'low'].includes(/** @type {any} */ (body.priority)))) return badRequest("expected { priority: 'high' | 'medium' | 'low' | null, base_sha256?: string }");
+      if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
+      const r = await repository.setTaskPriority(bookId, /** @type {string} */ (match.taskId), /** @type {any} */ (body.priority), body.base_sha256 !== undefined ? { baseSha256: /** @type {string} */ (body.base_sha256) } : {});
+      return respond(r, 200, (x) => ({ ok: true, id: x.id, slug: x.slug, priority: x.priority, path: x.path }));
     }
     // ---- M12 W3. scene-cast writes only the scene's `cast` key (never prose); the ledger routes only append state items to the chapter's "Chapter N (state)" event; activity-ai-log adds AI words to today's row.
     case 'scene-cast': {
@@ -1745,7 +1753,8 @@ async function handleStructure(repository, match, body, ctx = {}) {
     case 'entry-fields': {
       if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
       if (body.first_appearance !== undefined && body.first_appearance !== null && typeof body.first_appearance !== 'string') return badRequest('first_appearance must be a scene id or null');
-      const r = await repository.setEntryFields(bookId, /** @type {string} */ (match.entryId), { name: body.name, status: body.status, role: body.role, aliases: body.aliases, fields: body.fields, related: body.related, labels: body.labels, firstAppearance: body.first_appearance, dryRun, baseSha256: body.base_sha256 });
+      if (body.image !== undefined && body.image !== null && typeof body.image !== 'string') return badRequest('image must be a path under assets/ or null');
+      const r = await repository.setEntryFields(bookId, /** @type {string} */ (match.entryId), { name: body.name, status: body.status, role: body.role, aliases: body.aliases, fields: body.fields, related: body.related, labels: body.labels, firstAppearance: body.first_appearance, image: body.image, dryRun, baseSha256: body.base_sha256 });
       return respond(r, 200, structureBody);
     }
     case 'entry-slug': {
@@ -1854,8 +1863,8 @@ async function handleStructure(repository, match, body, ctx = {}) {
     }
     case 'note-fields': {
       if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
-      const { title, canon, locked, tags, links, sources, type, author, year, publisher, url, accessed, locator } = body;
-      const r = await repository.setNoteFields(bookId, /** @type {string} */ (match.noteId), { title, canon, locked, tags, links, sources, type, author, year, publisher, url, accessed, locator, dryRun, baseSha256: body.base_sha256 });
+      const { title, canon, locked, tags, links, sources, stage, priority, type, author, year, publisher, url, accessed, locator } = body;
+      const r = await repository.setNoteFields(bookId, /** @type {string} */ (match.noteId), { title, canon, locked, tags, links, sources, stage, priority, type, author, year, publisher, url, accessed, locator, dryRun, baseSha256: body.base_sha256 });
       return respond(r, 200, structureBody);
     }
     case 'note-archive': {
@@ -2147,7 +2156,11 @@ async function handleStructure(repository, match, body, ctx = {}) {
  */
 export async function handleUpload(repository, match, { name, note, purpose = null, bytes }) {
   if (name === null || name.trim() === '') return badRequest('name is required (the file name)');
-  if (purpose !== null && purpose !== 'research' && purpose !== 'canvas') return badRequest('for must be research or canvas');
+  if (match.route === 'asset-upload') {
+    // v3 Phase 9 M1: images only, and the purpose is required
+    if (purpose === null || !['cover', 'inspiration', 'chapter', 'entry'].includes(purpose)) return badRequest('for must be cover, inspiration, chapter or entry');
+    if (note !== null) return badRequest('note is not used here');
+  } else if (purpose !== null && purpose !== 'research' && purpose !== 'canvas') return badRequest('for must be research or canvas');
   const r = await repository.uploadAttachment(/** @type {string} */ (match.bookId), { name, bytes, ...(note !== null ? { note } : {}), ...(purpose !== null ? { purpose } : {}) });
   if (r.ok) return { status: 201, body: { ok: true, path: r.path, name: r.name, markdown: r.markdown } };
   if (r.code === 'NOT_FOUND') return NOT_FOUND;

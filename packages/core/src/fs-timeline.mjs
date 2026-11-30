@@ -249,6 +249,9 @@ export function createTimelineReads({ root, readFileAt, readAssetFile, bookPathO
           tags: strs(doc.fm.tags),
           canon: doc.fm.canon === true,
           locked: doc.fm.locked === true,
+          // v3 Phase 9 M1: an idea's stage and priority (null when unset or not a known value)
+          stage: ['idea', 'explore', 'refine', 'decide'].includes(doc.fm.stage) ? doc.fm.stage : null,
+          priority: ['high', 'medium', 'low'].includes(doc.fm.priority) ? doc.fm.priority : null,
           cite_key: str(doc.fm.cite_key),
           source: Object.fromEntries(['type', 'author', 'year', 'publisher', 'url', 'accessed', 'locator'].map((k) => [k, doc.fm[k] === undefined || doc.fm[k] === null ? '' : String(doc.fm[k])])),
           sources: strs(doc.fm.sources).map((c) => {

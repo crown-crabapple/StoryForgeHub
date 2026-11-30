@@ -16,7 +16,7 @@ const NEEDS = { read: 1, export: 1, comment: 2, suggest: 2, write: 3, ai: 3, adm
 /** Write routes (matchWriteRoute names) and their class. Anything not listed is refused in shared mode. */
 export const WRITE_CLASSES = Object.freeze({
   // manuscript, structure and planning edits
-  'act-create': 'write', 'act-fields': 'write', 'activity-session': 'write', archive: 'write', 'attachment-upload': 'write', body: 'write',
+  'act-create': 'write', 'act-fields': 'write', 'activity-session': 'write', archive: 'write', 'attachment-upload': 'write', 'asset-upload': 'write', body: 'write',
   'chapter-archive': 'write', 'chapter-create': 'write', 'chapter-fields': 'write', 'chapter-move': 'write', 'chapters-renumber': 'write', 'check-scene': 'write',
   'codex-type-create': 'write', 'continuity-exception-archive': 'write', 'continuity-exception-create': 'write', 'continuity-settings-save': 'write', create: 'write',
   'entry-archive': 'write', 'entry-body': 'write', 'entry-create': 'write', 'entry-fields': 'write', 'entry-restore': 'write', 'entry-slug': 'write',
@@ -49,7 +49,7 @@ export const WRITE_CLASSES = Object.freeze({
   'planner-clue-create': 'write', 'planner-clue-update': 'write', 'planner-clue-knowers': 'write', 'planner-clue-archive': 'write', 'planner-clue-restore': 'write',
   'planner-synopsis-create': 'write', 'planner-synopsis-update': 'write', 'planner-synopsis-archive': 'write', 'planner-synopsis-restore': 'write',
   // M07-J02 goals and revision tasks (book files; never prose)
-  'goal-set': 'write', 'goal-remove': 'write', 'task-create': 'write', 'task-status': 'write',
+  'goal-set': 'write', 'goal-remove': 'write', 'task-create': 'write', 'task-status': 'write', 'task-priority': 'write',
   // M12 W3: a scene's chapter cast (its `cast` key only), knowledge and state items on a chapter's state event, the AI words of the writing log (never prose)
   'scene-cast': 'write', 'ledger-knowledge-record': 'write', 'ledger-state-record': 'write', 'activity-ai-log': 'write',
   // M12 W6: the body of a scene the AI made and the author has not accepted (origin: ai, status drafting); anything else is refused by the route itself

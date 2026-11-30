@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApi } from '../api.js';
+import { abilities } from '../collab/model.js';
+import { uploadAsset } from '../notes/upload.js';
+import { useSession } from '../shared/session.jsx';
 import { Link, useNavigate } from '../router.jsx';
 import { usePrefs } from '../prefs/PrefsContext.jsx';
 import { ArcPanel } from '../planner/ArcPanel.jsx';
@@ -16,7 +19,7 @@ import { CodexPage } from './CodexPage.jsx';
 import { ChangeSlugDialog, EditFieldsDialog, NewEntryDialog, NewTypeDialog } from './dialogs.jsx';
 import { EntryBodyEditor } from './EntryBodyEditor.jsx';
 import { codexHref, defaultTypeKey, parseCodexSearch, placesHref, sidebarRows } from './model.js';
-import { archiveRequest, copyToBookRequest, explainCodexFailure, moveToSeriesRequest, restoreRequest } from './requests.js';
+import { archiveRequest, copyToBookRequest, explainCodexFailure, fieldsRequest, moveToSeriesRequest, restoreRequest } from './requests.js';
 
 const enc = encodeURIComponent;
 const SEARCH_DELAY_MS = 250;
@@ -31,6 +34,7 @@ export function CodexView({ bookId, search = '', places = false }) {
   const { status } = useStatus();
   const navigate = useNavigate();
   const { track } = useWrites();
+  const readOnly = abilities(useSession()).readOnly;
   const prefs = usePrefs();
   const [bump, setBump] = useState(0);
   const version = `${bookVersion(status, bookId)}|${bump}`;
@@ -204,6 +208,21 @@ export function CodexView({ bookId, search = '', places = false }) {
       else setEditing(entry.id);
     },
     onChangeSlug: () => setDialog({ kind: 'slug', entry }),
+    /** The portrait: upload the image (null: none), then set it in the entry. Answers an error message, or null when it worked. */
+    onPortrait: readOnly
+      ? undefined
+      : async (file) => {
+          let image = null;
+          if (file) {
+            const up = await uploadAsset(bookId, file, 'entry');
+            if (!up.ok) return up.message;
+            image = up.path;
+          }
+          const r = fieldsRequest(bookId, entry.id, { image });
+          const res = await track(bookId, () => send(r.url, r.body));
+          setBump((n) => n + 1);
+          return res.status >= 200 && res.status < 300 ? null : explainCodexFailure(res.status, res.json);
+        },
     onArchive: () => startPreview(`Archive ${entry.name}`, [archiveRequest(bookId, entry.id)], { entry: null, type: typeKey }, { shared: entry.shared, entryId: entry.id }),
     onRestore: () => startPreview(`Restore ${entry.name}`, [restoreRequest(bookId, entry.id)], { entry: entry.id, type: entry.type }, { shared: entry.shared, entryId: entry.id }),
     // a book's own entry can move into its series' codex; a shared one can be copied into the book (it then shadows the shared entry, W309)

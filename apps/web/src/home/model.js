@@ -3,7 +3,7 @@
 import { parseRef } from '@storyforge/format/story-ref';
 import { isSafeUrl, pinsOf } from '../platform/workspace-state.js';
 import { continuityHref } from '../continuity/model.js';
-import { tasksPageHref } from '../tasks/model.js';
+import { priorityPill, sortByPriority, tasksPageHref } from '../tasks/model.js';
 import { workspaceHref } from '../workspace/model.js';
 
 const enc = encodeURIComponent;
@@ -17,6 +17,7 @@ export const homeUrls = (bookId) => {
   const b = `/api/books/${enc(bookId)}`;
   return {
     book: b,
+    raw: `${b}/raw?path=book.md`,
     insights: `${b}/insights`,
     activity: `${b}/activity?days=14`,
     doing: `${b}/tasks?status=doing`,
@@ -107,12 +108,12 @@ export function todayModel(activity) {
 }
 
 /**
- * The top priorities: tasks being worked on first, then open ones, newest first; at most `limit`.
+ * The top priorities: tasks being worked on first, then open ones; each group newest first, then by priority (high, medium, low, none; the order within a priority is kept); at most `limit`.
  * @param {any} doing the answer for ?status=doing @param {any} open the answer for ?status=open
  */
 export function prioritiesModel(doing, open, limit = PRIORITY_LIMIT) {
   const newest = (a, b) => (a.created ?? '') < (b.created ?? '') ? 1 : (a.created ?? '') > (b.created ?? '') ? -1 : 0;
-  const rows = (answer, status) => list(answer?.tasks).filter((t) => t && typeof t.id === 'string').slice().sort(newest).map((t) => ({ id: t.id, title: t.title || t.slug || t.id, status }));
+  const rows = (answer, status) => sortByPriority(list(answer?.tasks).filter((t) => t && typeof t.id === 'string').slice().sort(newest)).map((t) => ({ id: t.id, title: t.title || t.slug || t.id, status, priority: priorityPill(t.priority) ? t.priority : null }));
   const all = [...rows(doing, 'doing'), ...rows(open, 'open')];
   return { rows: all.slice(0, limit), total: all.length, doing: list(doing?.tasks).length, open: list(open?.tasks).length };
 }

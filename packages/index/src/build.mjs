@@ -102,10 +102,11 @@ async function readContext(validateRoot, bookPath, book) {
 /** The index meta rows for a book's display facts (strings only; lists are JSON). */
 function factsMeta(facts) {
   const m = { facts: '1', genre: JSON.stringify(facts.genre), blurb: facts.blurb, archived: facts.archived ? '1' : '0' };
-  for (const k of ['subtitle', 'pen_name', 'pen_name_display', 'language', 'series_title', 'cover_color', 'cover']) {
+  for (const k of ['subtitle', 'pen_name', 'pen_name_display', 'language', 'series_title', 'cover_color', 'cover', 'draft_version']) {
     if (facts[k] !== null) m[k] = facts[k];
   }
-  if (facts.word_target !== null) m.word_target = String(facts.word_target);
+  for (const k of ['word_target', 'planned_chapters', 'planned_scenes']) if (facts[k] !== null) m[k] = String(facts[k]);
+  if (facts.milestones !== null) m.milestones = JSON.stringify(facts.milestones);
   return m;
 }
 
@@ -189,7 +190,7 @@ function keepProjection({ files, shared, diagnostics, seriesFm, libraryFm }, pre
     meta.set('invalid_since', oldMeta.get('state') === 'invalid' && oldMeta.get('invalid_since') ? oldMeta.get('invalid_since') : now);
     meta.set('invalid_paths', JSON.stringify(invalidPaths));
     // display facts come from book.md / series.md / library.md, not from the manuscript structure: always current
-    for (const k of ['facts', 'genre', 'blurb', 'archived', 'subtitle', 'pen_name', 'pen_name_display', 'language', 'series_title', 'cover_color', 'cover', 'word_target']) meta.delete(k);
+    for (const k of ['facts', 'genre', 'blurb', 'archived', 'subtitle', 'pen_name', 'pen_name_display', 'language', 'series_title', 'cover_color', 'cover', 'word_target', 'draft_version', 'planned_chapters', 'planned_scenes', 'milestones']) meta.delete(k);
     const bookDoc = files.find((f) => f.rel === 'book.md')?.doc;
     if (bookDoc?.kind) for (const [k, v] of Object.entries(factsMeta(bookFacts({ fm: bookDoc.fm, body: bookDoc.body, seriesFm, libraryFm })))) meta.set(k, v);
     const insMeta = db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');

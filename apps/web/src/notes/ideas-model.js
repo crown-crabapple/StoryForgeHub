@@ -1,6 +1,7 @@
 // The Ideas inbox's projections and write requests (V3 Phase 4). Pure: nothing is sent here.
 // An idea is a research note tagged `idea`. Parking is the tag `parked`; promoting links the idea to a Codex entry and adds the tag `promoted`.
 // Only tags and links of existing research notes are used: no new note kind and no new field.
+import { PRIORITIES } from '../tasks/model.js';
 import { noteArchiveRequest, noteFieldsRequest, noteUrl } from './requests.js';
 
 const enc = encodeURIComponent;
@@ -9,6 +10,33 @@ const base = (bookId) => `/api/books/${enc(bookId)}`;
 export const IDEA_TAG = 'idea';
 export const PARKED_TAG = 'parked';
 export const PROMOTED_TAG = 'promoted';
+
+/** v3 Phase 9 M1: the stage of an idea (the note field `stage`), in the order of the track. */
+export const IDEA_STAGES = [
+  { key: 'idea', label: 'Idea' },
+  { key: 'explore', label: 'Explore' },
+  { key: 'refine', label: 'Refine' },
+  { key: 'decide', label: 'Decide' },
+];
+/** The priorities an idea can have (the note field `priority`): the same three as a task. */
+export const IDEA_PRIORITIES = PRIORITIES;
+/** @param {string | null | undefined} key */
+export const stageLabel = (key) => IDEA_STAGES.find((s) => s.key === key)?.label ?? null;
+/** @param {string | null | undefined} key */
+export const ideaPriorityLabel = (key) => IDEA_PRIORITIES.find((p) => p.key === key)?.label ?? null;
+
+/** The chips a card shows for the stage and the priority, only for what is set. @param {{ stage?: string | null, priority?: string | null }} n @returns {{ key: 'stage' | 'priority', text: string }[]} */
+export function ideaChips(n) {
+  const out = [];
+  const stage = stageLabel(n?.stage);
+  const priority = IDEA_PRIORITIES.find((p) => p.key === n?.priority);
+  if (stage) out.push({ key: /** @type {const} */ ('stage'), text: stage });
+  if (priority) out.push({ key: /** @type {const} */ ('priority'), text: priority.pill });
+  return out;
+}
+
+/** What a click on a stage of the track sets: the stage, or null (clear) when it is the current one. @param {string | null | undefined} current @param {string} clicked */
+export const stageAfterClick = (current, clicked) => (current === clicked ? null : clicked);
 
 /** The filters of the explorer, in order. */
 export const IDEA_FILTERS = [
@@ -84,6 +112,12 @@ export const noteBodyRequest = (bookId, noteId, sha256, text) => ({
 
 /** Park or unpark: the tags with `parked` added or removed, nothing else changed. @param {string} bookId @param {{ id: string, sha256?: string | null, tags: string[] }} note @param {boolean} park */
 export const parkRequest = (bookId, note, park) => noteFieldsRequest(bookId, note, { tags: withMember(note.tags, PARKED_TAG, park) });
+
+/** Set or clear the stage of an idea (null clears it): the note-fields write with only `stage`. @param {string} bookId @param {{ id: string, sha256?: string | null }} note @param {string | null} stage */
+export const stageRequest = (bookId, note, stage) => noteFieldsRequest(bookId, note, { stage });
+
+/** Set or clear the priority of an idea (null clears it): the note-fields write with only `priority`. @param {string} bookId @param {{ id: string, sha256?: string | null }} note @param {string | null} priority */
+export const ideaPriorityRequest = (bookId, note, priority) => noteFieldsRequest(bookId, note, { priority });
 
 /** @param {string} bookId @param {{ id: string, sha256?: string | null }} note */
 export const archiveIdeaRequest = (bookId, note) => noteArchiveRequest(bookId, note);

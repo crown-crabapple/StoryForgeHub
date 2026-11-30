@@ -23,6 +23,8 @@ const JSON_TYPE = 'application/json; charset=utf-8';
 export const MAX_BODY_BYTES = 5 * 1024 * 1024;
 /** The most one attachment upload may carry (M04-J04). */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+/** v3 Phase 9 M1: the most one image upload (POST /assets) may carry. */
+export const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
 /** The most one backup restore upload may carry (M05-J03). */
 export const MAX_RESTORE_BYTES = 512 * 1024 * 1024;
 
@@ -462,15 +464,16 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
           await record(status);
           return sendJson(res, status, body);
         }
-        if (match.route === 'attachment-upload') {
+        if (match.route === 'attachment-upload' || match.route === 'asset-upload') {
           if (!hasUploadHeaders(req)) return sendJson(res, 403, { error: 'forbidden' });
           const off = await checkModule(current(), state, match);
           if (off) {
             req.resume();
             return sendJson(res, off.status, off.body);
           }
-          const up = await readUpload(req, MAX_UPLOAD_BYTES);
-          if (up.tooLarge) return sendJson(res, 413, { error: 'too_large', code: 'TOO_LARGE', message: 'attachments can be at most 25 MB' });
+          const imageOnly = match.route === 'asset-upload';
+          const up = await readUpload(req, imageOnly ? MAX_IMAGE_UPLOAD_BYTES : MAX_UPLOAD_BYTES);
+          if (up.tooLarge) return sendJson(res, 413, { error: 'too_large', code: 'TOO_LARGE', message: imageOnly ? 'images can be at most 10 MB' : 'attachments can be at most 25 MB' });
           const query = new URLSearchParams(queryString);
           const { status, body } = await handleUpload(current(), match, { name: query.get('name'), note: query.get('note'), purpose: query.get('for'), bytes: up.buffer });
           await record(status);

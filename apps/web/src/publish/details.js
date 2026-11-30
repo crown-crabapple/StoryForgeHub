@@ -22,6 +22,20 @@ export const FIELDS = [
 ];
 export const FIELD_KEYS = FIELDS.map((f) => f.key);
 
+export const DRAFT_VERSION_MAX = 32;
+export const MAX_PLAN_INT = 10_000_000;
+/** v3 Phase 9 M1: the draft version and the planned totals of book.md, shown after the six details. `min` is the smallest number the server takes (the word target may be 0). */
+export const PLAN_FIELDS = [
+  { key: 'draft_version', label: 'Draft version', help: `For example "Draft 2" or "v0.3". Shown on the project card. Up to ${DRAFT_VERSION_MAX} characters. Leave empty for none.` },
+  { key: 'word_target', label: 'Word target', help: 'The length you are aiming for, in words. Leave empty for none.', min: 0 },
+  { key: 'planned_chapters', label: 'Planned chapters', help: 'How many chapters the finished book will have. Leave empty if undecided.', min: 1 },
+  { key: 'planned_scenes', label: 'Planned scenes', help: 'How many scenes the finished book will have. Leave empty if undecided.', min: 1 },
+];
+export const PLAN_KEYS = PLAN_FIELDS.map((f) => f.key);
+/** Every field of the form, in the order it shows them. */
+export const ALL_FIELDS = [...FIELDS, ...PLAN_FIELDS];
+const planField = (/** @type {string} */ key) => PLAN_FIELDS.find((f) => f.key === key);
+
 /** The addresses the form uses. @param {string} bookId */
 export const detailsUrls = (bookId) => ({
   book: `/api/books/${enc(bookId)}`,
@@ -100,10 +114,11 @@ function flowItems(inner) {
 /**
  * The six details as they stand in the text of book.md (from GET /api/books/:b/raw?path=book.md): strings, '' for a key that is absent. Genre is its entries joined with ", ".
  * Only the top-level lines of the front matter are read; a value this simple reader cannot make sense of reads as ''.
- * @param {string} markdown @returns {Record<string, string>}
+ * `keys` is the set of keys to read: the six by default, PLAN_KEYS for the draft version and the planned totals.
+ * @param {string} markdown @param {string[]} [keys] @returns {Record<string, string>}
  */
-export function parseDetails(markdown) {
-  const out = Object.fromEntries(FIELD_KEYS.map((k) => [k, '']));
+export function parseDetails(markdown, keys = FIELD_KEYS) {
+  const out = Object.fromEntries(keys.map((k) => [k, '']));
   const text = String(markdown ?? '');
   const lines = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).split(/\r?\n/);
   if (lines[0] !== '---') return out;
@@ -111,7 +126,7 @@ export function parseDetails(markdown) {
   const fm = lines.slice(1, end < 0 ? lines.length : end);
   fm.forEach((line, i) => {
     const m = /^([A-Za-z_][A-Za-z0-9_-]*):(.*)$/.exec(line);
-    if (!m || !FIELD_KEYS.includes(m[1])) return;
+    if (!m || !keys.includes(m[1])) return;
     const key = m[1];
     const rest = m[2].trim();
     if (key === 'genre') {
@@ -132,10 +147,14 @@ export function parseDetails(markdown) {
   return out;
 }
 
-/** The values as the server will read them: texts trimmed, genre as "a, b". @param {Record<string, any>} values @returns {Record<string, string>} */
+/** The values as the server will read them: texts trimmed, genre as "a, b". The draft version and planned totals are included only when `values` has them. @param {Record<string, any>} values @returns {Record<string, string>} */
 export function normalised(values) {
-  return Object.fromEntries(FIELD_KEYS.map((k) => [k, k === 'genre' ? genreList(values?.[k]).join(', ') : String(values?.[k] ?? '').trim()]));
+  const keys = [...FIELD_KEYS, ...PLAN_KEYS.filter((k) => values && Object.hasOwn(values, k))];
+  return Object.fromEntries(keys.map((k) => [k, k === 'genre' ? genreList(values?.[k]).join(', ') : String(values?.[k] ?? '').trim()]));
 }
+
+/** Is the text a whole number from `min` up to the server's largest? @param {string} text @param {number} min */
+export const isWholeNumber = (text, min) => /^\d{1,8}$/.test(text) && Number(text) >= min && Number(text) <= MAX_PLAN_INT;
 
 /**
  * What is wrong with the values as typed, by field: the same rules as the server (language tag, ISBN check digit, lengths, one line, genre count). Empty is always fine.
@@ -155,21 +174,29 @@ export function detailProblems(values) {
   else if (genres.some((g) => hasControl(g))) out.genre = 'Genre must be one line.';
   if (v.language !== '' && !isValidLanguage(v.language)) out.language = 'Use a language tag such as en, en-GB or fr: 2 or 3 letters, then optional parts after hyphens.';
   if (v.isbn !== '' && !isValidIsbn(v.isbn)) out.isbn = 'This is not a valid ISBN: it needs 10 or 13 digits and a correct check digit. Hyphens are fine.';
+  if (typeof v.draft_version === 'string') {
+    if (v.draft_version.length > DRAFT_VERSION_MAX) out.draft_version = `Draft version can be at most ${DRAFT_VERSION_MAX} characters (now ${v.draft_version.length}).`;
+    else if (hasControl(v.draft_version)) out.draft_version = 'Draft version must be one line.';
+  }
+  for (const f of PLAN_FIELDS) {
+    if (f.min === undefined || typeof v[f.key] !== 'string' || v[f.key] === '') continue;
+    if (!isWholeNumber(v[f.key], f.min)) out[f.key] = `${f.label} must be a whole number${f.min > 0 ? ` of ${f.min} or more` : ''}, up to ${MAX_PLAN_INT.toLocaleString('en-US')}.`;
+  }
   return out;
 }
 
 /**
  * The body of the save request: only the fields that differ from `saved`, an emptied field as null (the server removes it), genre as a list.
- * @param {Record<string, any>} saved @param {Record<string, any>} values @returns {Record<string, string | string[] | null>}
+ * @param {Record<string, any>} saved @param {Record<string, any>} values @returns {Record<string, string | number | string[] | null>}
  */
 export function patchOf(saved, values) {
   const a = normalised(saved);
   const b = normalised(values);
-  /** @type {Record<string, string | string[] | null>} */
+  /** @type {Record<string, string | number | string[] | null>} */
   const patch = {};
-  for (const k of FIELD_KEYS) {
-    if (a[k] === b[k]) continue;
-    patch[k] = b[k] === '' ? null : k === 'genre' ? genreList(b[k]) : b[k];
+  for (const k of Object.keys(b)) {
+    if ((a[k] ?? '') === b[k]) continue;
+    patch[k] = b[k] === '' ? null : k === 'genre' ? genreList(b[k]) : planField(k)?.min !== undefined ? Number(b[k]) : b[k];
   }
   return patch;
 }
