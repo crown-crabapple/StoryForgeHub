@@ -151,7 +151,7 @@ function Routes() {
     // M13-J05: the Book interior preview is a full page of the book, not a tab
     bookId = route.bookId;
     tab = 'interior';
-    view = <InteriorView key={route.bookId} bookId={route.bookId} />;
+    view = <InteriorView key={`${route.bookId}:${new URLSearchParams(search).get('edition') ?? ''}`} bookId={route.bookId} search={search} />;
   } else if (route.name === 'tab') {
     bookId = route.bookId;
     tab = route.tab;

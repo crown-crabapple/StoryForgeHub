@@ -1,0 +1,9 @@
+/* v3 Phase 9 M1: the priority control of a task row (tokens only). */
+.tk-priority {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin-top: var(--s1);
+  font-size: var(--fs-13);
+  color: var(--text-2);
+}

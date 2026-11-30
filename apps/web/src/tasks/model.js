@@ -93,3 +93,41 @@ export function explainTaskFailure(status, json) {
   if (status === 404) return 'That task is not there any more. Reload the page.';
   return json?.message ?? `The change was not made (${json?.code ?? status}).`;
 }
+
+// v3 Phase 9 M1: task priority. POST /api/books/:b/tasks/:id/priority { priority: 'high' | 'medium' | 'low' | null, base_sha256? }
+export const PRIORITIES = [
+  { key: 'high', label: 'High', pill: '★ High' },
+  { key: 'medium', label: 'Medium', pill: '◆ Medium' },
+  { key: 'low', label: 'Low', pill: '▽ Low' },
+];
+/** The word for a priority (null or unknown: "None"). @param {string | null | undefined} key */
+export const priorityLabel = (key) => PRIORITIES.find((p) => p.key === key)?.label ?? 'None';
+/** The text of the priority pill ("★ High"); null for none. @param {string | null | undefined} key */
+export const priorityPill = (key) => PRIORITIES.find((p) => p.key === key)?.pill ?? null;
+const rankOf = (key) => {
+  const i = PRIORITIES.findIndex((p) => p.key === key);
+  return i < 0 ? PRIORITIES.length : i;
+};
+
+/**
+ * Stable sort by priority: high, medium, low, none; the order within one priority is kept. A new array.
+ * @template T @param {T[]} items @param {(item: T) => string | null | undefined} [get] reads the priority of an item
+ * @returns {T[]}
+ */
+export function sortByPriority(items, get = (t) => /** @type {any} */ (t)?.priority) {
+  return items.map((item, i) => ({ item, i, r: rankOf(get(item)) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.item);
+}
+
+/**
+ * The task list with its open and in-progress tasks sorted by priority (each taking one of the places open tasks held); done and dropped tasks stay where they were.
+ * @param {any[]} tasks
+ */
+export function sortOpenByPriority(tasks) {
+  const active = (t) => t.status === 'open' || t.status === 'doing';
+  const sorted = sortByPriority(tasks.filter(active));
+  let next = 0;
+  return tasks.map((t) => (active(t) ? sorted[next++] : t));
+}
+
+/** POST: set or clear a task's priority (null clears it). @param {string} bookId @param {string} id @param {string | null} priority */
+export const priorityRequest = (bookId, id, priority) => ({ method: /** @type {const} */ ('POST'), url: `${tasksUrl(bookId)}/${enc(id)}/priority`, body: { priority } });

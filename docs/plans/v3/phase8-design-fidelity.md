@@ -61,7 +61,7 @@ Each milestone ends with a full `npm run ci`, a browser check of the screens it 
 
 ## Later, needs new data (not in Phase 8)
 
-Each item needs an owner decision before it is built:
+Decided 2026-11-29: see [Phase 9 data decisions](phase9-data-decisions.md). The list as it stood:
 
 - Named editorial passes with objectives and progress; "Defer" for findings.
 - Milestones / roadmap; recent-activity feed; task priority; planned chapter and scene totals; draft version (v0.7).

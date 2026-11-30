@@ -168,7 +168,7 @@ export function findTarget(layers, target, libIds = null) {
 
 /**
  * How a set of documents sees the world.
- * @typedef {{ shared?: Namespace|null, sharedMode?: boolean, libIds?: Map<string, Doc>|null, cross?: CrossWorld|null }} ResolveContext
+ * @typedef {{ shared?: Namespace|Namespace[]|null, sharedMode?: boolean, libIds?: Map<string, Doc>|null, cross?: CrossWorld|null }} ResolveContext
  */
 
 const idOf = (doc) => (typeof doc.fm.id === 'string' ? doc.fm.id : null);
@@ -182,7 +182,7 @@ const idOf = (doc) => (typeof doc.fm.id === 'string' ? doc.fm.id : null);
 export async function resolveLinks(docs, bookDir, add, context = {}) {
   const { shared = null, sharedMode = false, libIds = null, cross = null } = context;
   const local = makeNamespace(docs, { entriesOnly: sharedMode });
-  const layers = shared ? [local, shared] : [local];
+  const layers = [local, ...(Array.isArray(shared) ? shared : shared ? [shared] : [])];
   /** @type {Map<string, Doc[]>} */
   const byCite = new Map();
   /** @type {Map<string, Doc>} */

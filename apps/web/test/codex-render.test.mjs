@@ -78,7 +78,7 @@ describe('section tabs', () => {
     const rows = sidebar(html);
     assert.deepEqual(
       rows.map((r) => [r.label, r.count]),
-      [['All', 10], ['Characters', 4], ['Locations', 2], ['Factions', 1], ['Objects', 2], ['Lore', 1], ['Archived', 0]],
+      [['All', 10], ['Characters', 4], ['Locations', 2], ['Factions', 1], ['Objects', 2], ['Lore', 1], ['Rules', 0], ['Archived', 0]],
     );
     const current = rows.filter((r) => /aria-selected="true"/.test(r.attrs));
     assert.deepEqual(current.map((r) => r.label), ['Characters']);
@@ -88,7 +88,7 @@ describe('section tabs', () => {
     const rows = sidebar(renderPage(data.cg));
     assert.deepEqual(
       rows.map((r) => [r.label, r.count]),
-      [['All', 8], ['Characters', 2], ['Locations', 1], ['Factions', 1], ['Objects', 1], ['Lore', 1], ['Ships', 1], ['Spells', 1], ['Archived', 0]],
+      [['All', 8], ['Characters', 2], ['Locations', 1], ['Factions', 1], ['Objects', 1], ['Lore', 1], ['Rules', 0], ['Ships', 1], ['Spells', 1], ['Archived', 0]],
     );
   });
 
@@ -106,7 +106,7 @@ describe('section tabs', () => {
     const extra = (type, plural) => ({ type, name: plural, plural, fields: [], builtin: false, defined: true, count: 0 });
     const types = [extra('zeppelin', 'Zeppelins'), ...data.cg.types, extra('airship', 'Airships')];
     const labels = sidebar(renderPage({ ...data.cg, types })).map((r) => r.label);
-    assert.deepEqual(labels, ['All', 'Characters', 'Locations', 'Factions', 'Objects', 'Lore', 'Airships', 'Ships', 'Spells', 'Zeppelins', 'Archived']);
+    assert.deepEqual(labels, ['All', 'Characters', 'Locations', 'Factions', 'Objects', 'Lore', 'Rules', 'Airships', 'Ships', 'Spells', 'Zeppelins', 'Archived']);
   });
 });
 
@@ -609,7 +609,7 @@ describe('section tabs: ARIA and keyboard', () => {
     const html = renderPage(data.so, { typeKey: 'character' });
     assert.equal((html.match(/role="tablist"(?! aria-label="Entry sections")/g) ?? []).length, 1, 'one section tablist; the entry tabs are a second, separately labelled one');
     const tabs = tabsOf(html);
-    assert.equal(tabs.length, 7);
+    assert.equal(tabs.length, 8);
     for (const t of tabs) {
       assert.match(t.attrs, /role="tab"/);
       assert.match(t.attrs, /aria-controls="codex-tabpanel"/);

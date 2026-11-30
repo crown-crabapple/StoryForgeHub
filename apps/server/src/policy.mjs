@@ -16,7 +16,7 @@ const NEEDS = { read: 1, export: 1, comment: 2, suggest: 2, write: 3, ai: 3, adm
 /** Write routes (matchWriteRoute names) and their class. Anything not listed is refused in shared mode. */
 export const WRITE_CLASSES = Object.freeze({
   // manuscript, structure and planning edits
-  'act-create': 'write', 'act-fields': 'write', 'activity-session': 'write', archive: 'write', 'attachment-upload': 'write', body: 'write',
+  'act-create': 'write', 'act-fields': 'write', 'activity-session': 'write', archive: 'write', 'attachment-upload': 'write', 'asset-upload': 'write', body: 'write',
   'chapter-archive': 'write', 'chapter-create': 'write', 'chapter-fields': 'write', 'chapter-move': 'write', 'chapters-renumber': 'write', 'check-scene': 'write',
   'codex-type-create': 'write', 'continuity-exception-archive': 'write', 'continuity-exception-create': 'write', 'continuity-settings-save': 'write', create: 'write',
   'entry-archive': 'write', 'entry-body': 'write', 'entry-create': 'write', 'entry-fields': 'write', 'entry-restore': 'write', 'entry-slug': 'write',
@@ -49,13 +49,15 @@ export const WRITE_CLASSES = Object.freeze({
   'planner-clue-create': 'write', 'planner-clue-update': 'write', 'planner-clue-knowers': 'write', 'planner-clue-archive': 'write', 'planner-clue-restore': 'write',
   'planner-synopsis-create': 'write', 'planner-synopsis-update': 'write', 'planner-synopsis-archive': 'write', 'planner-synopsis-restore': 'write',
   // M07-J02 goals and revision tasks (book files; never prose)
-  'goal-set': 'write', 'goal-remove': 'write', 'task-create': 'write', 'task-status': 'write',
+  'goal-set': 'write', 'goal-remove': 'write', 'task-create': 'write', 'task-status': 'write', 'task-priority': 'write', 'decision-create': 'write', 'decision-update': 'write', 'decision-archive': 'write', 'edition-create': 'write', 'edition-init': 'write', 'edition-update': 'write', 'edition-primary': 'write', 'edition-archive': 'write', 'inspiration-note': 'write', 'inspiration-archive': 'write', 'pass-create': 'write', 'pass-update': 'write', 'pass-archive': 'write', 'review-defer': 'write', 'review-reopen': 'write',
   // M12 W3: a scene's chapter cast (its `cast` key only), knowledge and state items on a chapter's state event, the AI words of the writing log (never prose)
   'scene-cast': 'write', 'ledger-knowledge-record': 'write', 'ledger-state-record': 'write', 'activity-ai-log': 'write',
   // M12 W6: the body of a scene the AI made and the author has not accepted (origin: ai, status drafting); anything else is refused by the route itself
   'scene-ai-draft': 'write',
   // v3 ADR 0007: a member's own workspace state (mode, tabs, recent places). Per account, so every member saves their own
   'me-workspace-save': 'self',
+  // v3 Phase 9 M5 (ADR 0013): a member marks their own notifications read
+  'me-notifications-read': 'self',
   // M07-J04 profiles: per-machine appearance settings of the server process, so in shared mode only the owner changes them
   'profile-save': 'admin', 'profile-switch': 'admin', 'profile-delete': 'admin',
   // shared-mode administration (shared-routes.mjs)
@@ -85,6 +87,8 @@ export const WRITE_CLASSES = Object.freeze({
   'book-title': 'admin', 'series-create': 'admin', 'book-move-to-series': 'admin', 'book-detach-from-series': 'admin',
   // V3-P6: a canon snapshot is a record of the series' shared codex kept in the series folder: taking or trashing one is the owner's
   'canon-create': 'admin', 'canon-delete': 'admin',
+  // v3 Phase 9 M6 (ADR 0014): a universe is a library-level record above series (its codex reaches every book of its series): creating, renaming and moving series in and out is the owner's
+  'universe-create': 'admin', 'universe-update': 'admin', 'universe-series': 'admin',
 });
 
 /**
@@ -101,12 +105,14 @@ export function classifyRead(pathname) {
   if (a === 'status' && parts.length === 2) return { cls: 'read' };
   if (a === 'auth') return { cls: 'auth' };
   if (a === 'me' && b === 'workspace' && parts.length === 3) return { cls: 'self' }; // v3 ADR 0007: the caller's own workspace state
+  if (a === 'me' && b === 'notifications' && parts.length === 3) return { cls: 'self' }; // v3 Phase 9 M5 (ADR 0013): the caller's own notifications
   if (a === 'shared') return { cls: 'admin' }; // members, invites, shares, audit
   if (a === 'tools' && (parts.length === 2 || (b === 'status' && parts.length === 3))) return { cls: 'admin' }; // M13-J04: where Java and EPUBCheck are, and whether they work
   if (a === 'oauth' && b === 'request' && parts.length === 3) return { cls: 'admin' }; // the OAuth consent page: only the owner connects an AI app
   if ((a === 'plugins' || a === 'webhooks') && parts.length === 2) return { cls: 'admin' }; // M08-J02: the manifests, grants and subscriptions (never a token or a secret)
   if (a === 'recover' || (a === 'ai' && b === 'profiles') || (a === 'library' && b === 'recent')) return { cls: 'admin' };
   if (a === 'library' && parts.length === 2) return { cls: 'read' };
+  if (a === 'universes' && parts.length === 2) return { cls: 'read' }; // v3 Phase 9 M6 (ADR 0014): the universes (names, series slugs, labels; no book content)
   if (a === 'extensions' && (parts.length === 2 || (b === 'active' && parts.length === 3))) return { cls: 'read' }; // V3-P7: the extensions and what the approved ones contribute (no book content)
   if ((a === 'search' || a === 'templates') && parts.length === 2) return { cls: 'read' };
   // M07-J04: the effective preferences (layers, modules) and the library's prompt components

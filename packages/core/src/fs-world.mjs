@@ -6,6 +6,8 @@
 // wrappers below look the entry up first (the book's own entries win, as they do for links) and send a shared entry to the
 // series folder. Receipts stay per book, so a series-file edit gets none. A change to a series file reconciles the index of
 // every book of that series.
+// v3 Phase 9 M6 (ADR 0014): a series can sit in a universe, whose codex is one more shared layer (book, series, universe: the nearer entry wins). An entry
+// of that layer is written in the universe folder (`_universes/<slug>`) and reconciles every book of every member series.
 import path from 'node:path';
 import { extractDocs, extractShared, validate } from '@storyforge/format';
 import { archiveEntry, changeEntrySlug, createCodexType, createEntry, editFrontMatterLine, restoreEntry, setEntryFields, setLabels, slugify, ulid } from '@storyforge/manuscript';
@@ -104,6 +106,28 @@ export function createWorldMethods({ root, repository, readValidate, reconcile, 
     }
   }
 
+  /** Bring every book of every series of the book's universe up to date (a universe file changed). */
+  async function reconcileUniverse(ctx) {
+    const at = ctx.shared.universe.path;
+    for (const b of ctx.result.books) {
+      if (extractShared(ctx.result, b.path)?.universe?.path !== at) continue;
+      if (typeof reconcile === 'function') await reconcile(b.path);
+      else afterWrite(b.path);
+    }
+  }
+
+  /** Run one manuscript command on the universe folder; a real change reconciles every book of every member series. */
+  async function universeOp(ctx, run) {
+    if (!ctx.shared?.universe) return NOT_FOUND;
+    const r = await run(abs(ctx.shared.universe.path));
+    if (!r.ok) return NOT_FOUND_CODES.includes(r.code) ? NOT_FOUND : r;
+    if (!r.dryRun && Array.isArray(r.changes) && r.changes.length > 0) await reconcileUniverse(ctx);
+    return { ...r, universe: { slug: ctx.shared.universe.slug, path: ctx.shared.universe.path } };
+  }
+
+  /** The op for the layer an entry lives in: `fn(root, scope)` runs on the series folder or the universe folder. */
+  const scopedOp = (ctx, scope, fn) => (scope === 'universe' ? universeOp(ctx, (r) => fn(r, 'universe')) : seriesOp(ctx, (r) => fn(r, 'series')));
+
   /** Run one manuscript command on the series folder; a real change reconciles every book of the series. */
   async function seriesOp(ctx, run) {
     const r = await run(ctx.seriesRoot);
@@ -113,9 +137,10 @@ export function createWorldMethods({ root, repository, readValidate, reconcile, 
   }
 
   /**
-   * Is `ref` a shared entry of the book's series (and not shadowed by one of the book's own)? Reads the cached validation: nothing is
-   * written from this answer, and the command itself validates afresh.
+   * Is `ref` a shared entry of the book's series, or of its universe (and not shadowed by a nearer one)? Reads the cached validation: nothing is
+   * written from this answer, and the command itself validates afresh. `scope` says which layer the entry is in.
    * @param {string} bookId @param {string} ref @param {{ archived?: boolean }} [opts]
+   * @returns {Promise<{ doc: any, scope: 'series' | 'universe' } | null>}
    */
   async function sharedEntry(bookId, ref, { archived = false } = {}) {
     if (typeof ref !== 'string' || ref === '') return null;
@@ -124,27 +149,33 @@ export function createWorldMethods({ root, repository, readValidate, reconcile, 
     if (!book) return null;
     const shared = extractShared(result, book.path);
     if (!shared) return null;
-    const lib = (d) => `${shared.series.path === '' ? '' : `${shared.series.path}/`}${d.rel}`;
-    const matches = (d) => d.kind === 'entry' && d.archived === archived && (d.fm.id === ref || (!archived && d.fm.slug === ref) || (archived && (d.fm.slug === ref || lib(d) === ref || d.file === ref)));
-    const local = extractDocs(result, book.path).find(matches);
+    const libOf = (base) => (d) => `${base === '' ? '' : `${base}/`}${d.rel}`;
+    const matchesIn = (lib) => (d) => d.kind === 'entry' && d.archived === archived && (d.fm.id === ref || (!archived && d.fm.slug === ref) || (archived && (d.fm.slug === ref || lib(d) === ref || d.file === ref)));
+    const local = extractDocs(result, book.path).find(matchesIn(libOf(shared.series.path)));
     if (local) return null;
-    const doc = shared.docs.find(matches);
-    return doc ? { doc } : null;
+    const doc = shared.docs.find(matchesIn(libOf(shared.series.path)));
+    if (doc) return { doc, scope: 'series' };
+    const up = shared.universe?.docs.find(matchesIn(libOf(shared.universe.path)));
+    return up ? { doc: up, scope: 'universe' } : null;
   }
 
   const world = {
     // ---------------------------------------------------------------- entry writes: the book's own, or the series' shared ones
 
-    /** `where: 'series'` makes a shared entry (the book must be in a series); anything else is the book's own. */
+    /** `where: 'series'` makes a shared entry (the book must be in a series), `where: 'universe'` a universe-wide one (its series must be in a universe); anything else is the book's own. */
     async createEntry(bookId, args = {}) {
       const where = args?.where;
-      if (where !== undefined && where !== 'book' && where !== 'series') return fail('BAD_ARGS', { message: "where must be 'book' or 'series'" });
-      if (where !== 'series') return base.createEntry(bookId, args);
+      if (where !== undefined && where !== 'book' && where !== 'series' && where !== 'universe') return fail('BAD_ARGS', { message: "where must be 'book', 'series' or 'universe'" });
+      if (where !== 'series' && where !== 'universe') return base.createEntry(bookId, args);
       const ctx = await freshContext(bookId);
       if (!ctx) return NOT_FOUND;
       if (!ctx.shared) return fail('REFUSED_NO_SERIES', { message: 'this book is not in a series, so it has no shared codex' });
       const rest = { ...args };
       delete rest.where;
+      if (where === 'universe') {
+        if (!ctx.shared.universe) return fail('REFUSED_NO_UNIVERSE', { message: 'the series of this book is not in a universe' });
+        return universeOp(ctx, (universeRoot) => createEntry(universeRoot, { ...rest, scope: 'universe' }));
+      }
       return seriesOp(ctx, (seriesRoot) => createEntry(seriesRoot, { ...rest, scope: 'series' }));
     },
 
@@ -162,28 +193,28 @@ export function createWorldMethods({ root, repository, readValidate, reconcile, 
       const hit = await sharedEntry(bookId, ref);
       if (!hit) return base.setEntryFields(bookId, ref, args);
       const ctx = await freshContext(bookId);
-      return ctx ? seriesOp(ctx, (seriesRoot) => setEntryFields(seriesRoot, ref, { ...args, scope: 'series' })) : NOT_FOUND;
+      return ctx ? scopedOp(ctx, hit.scope, (r, scope) => setEntryFields(r, ref, { ...args, scope })) : NOT_FOUND;
     },
 
     async changeEntrySlug(bookId, ref, args = {}) {
       const hit = await sharedEntry(bookId, ref);
       if (!hit) return base.changeEntrySlug(bookId, ref, args);
       const ctx = await freshContext(bookId);
-      return ctx ? seriesOp(ctx, (seriesRoot) => changeEntrySlug(seriesRoot, ref, { ...args, scope: 'series' })) : NOT_FOUND;
+      return ctx ? scopedOp(ctx, hit.scope, (r, scope) => changeEntrySlug(r, ref, { ...args, scope })) : NOT_FOUND;
     },
 
     async archiveEntry(bookId, ref, args = {}) {
       const hit = await sharedEntry(bookId, ref);
       if (!hit) return base.archiveEntry(bookId, ref, args);
       const ctx = await freshContext(bookId);
-      return ctx ? seriesOp(ctx, (seriesRoot) => archiveEntry(seriesRoot, ref, { ...args, scope: 'series' })) : NOT_FOUND;
+      return ctx ? scopedOp(ctx, hit.scope, (r, scope) => archiveEntry(r, ref, { ...args, scope })) : NOT_FOUND;
     },
 
     async restoreEntry(bookId, ref, args = {}) {
       const hit = await sharedEntry(bookId, ref, { archived: true });
       if (!hit) return base.restoreEntry(bookId, ref, args);
       const ctx = await freshContext(bookId);
-      return ctx ? seriesOp(ctx, (seriesRoot) => restoreEntry(seriesRoot, hit.doc.rel, { ...args, scope: 'series' })) : NOT_FOUND;
+      return ctx ? scopedOp(ctx, hit.scope, (r, scope) => restoreEntry(r, hit.doc.rel, { ...args, scope })) : NOT_FOUND;
     },
 
     /** The text of an entry. A shared entry's file is the series' file: the same conflict rule as for any entry body (`baseSha256` is the file as seen). */
@@ -193,9 +224,12 @@ export function createWorldMethods({ root, repository, readValidate, reconcile, 
       if (typeof body !== 'string') return fail('BAD_ARGS', { message: 'body must be a string' });
       const ctx = await freshContext(bookId);
       if (!ctx?.shared) return NOT_FOUND;
-      const doc = ctx.shared.docs.find((/** @type {any} */ d) => d.kind === 'entry' && !d.archived && d.fm.id === hit.doc.fm.id);
+      const inUniverse = hit.scope === 'universe';
+      if (inUniverse && !ctx.shared.universe) return NOT_FOUND;
+      const layer = inUniverse ? ctx.shared.universe : ctx.shared;
+      const doc = layer.docs.find((/** @type {any} */ d) => d.kind === 'entry' && !d.archived && d.fm.id === hit.doc.fm.id);
       if (!doc) return NOT_FOUND;
-      const store = await openStore(/** @type {string} */ (ctx.seriesRoot));
+      const store = await openStore(inUniverse ? abs(ctx.shared.universe.path) : /** @type {string} */ (ctx.seriesRoot));
       const cur = await store.read(doc.rel);
       if (!cur) return NOT_FOUND;
       const end = frontMatterEnd(cur.bytes);
@@ -203,7 +237,8 @@ export function createWorldMethods({ root, repository, readValidate, reconcile, 
       const next = Buffer.concat([cur.bytes.subarray(0, end), Buffer.from(body, 'utf8')]);
       const r = await store.write(doc.rel, next, { baseSha256 });
       if (r.ok) {
-        await reconcileSeries(ctx);
+        if (inUniverse) await reconcileUniverse(ctx);
+        else await reconcileSeries(ctx);
         return { ok: true, code: 'OK', sha256: r.sha256 };
       }
       if (r.code === 'CONFLICT') {
@@ -339,8 +374,8 @@ export function createWorldMethods({ root, repository, readValidate, reconcile, 
 
     /**
      * What a link picker offers, in the order the contract gives: this book's entries, threads and events; the series' shared entries; then the
-     * other books' (written `[[book-slug:slug]]`). Null for an unknown book.
-     * { book: [{ id, kind, slug, title, type, link }], series: { slug, title, items } | null, books: [{ id, slug, title, items }] }
+     * universe's (after the series'), then the other books' (written `[[book-slug:slug]]`). Null for an unknown book.
+     * { book: [{ id, kind, slug, title, type, link }], series: { slug, title, items } | null, universe?: { slug, title, items }, books: [{ id, slug, title, items }] }
      */
     async getLinkTargets(bookId) {
       const result = await readValidate();
@@ -351,6 +386,9 @@ export function createWorldMethods({ root, repository, readValidate, reconcile, 
       const series = shared
         ? { slug: shared.series.slug, title: shared.series.title, items: targetRows(shared.docs.filter((/** @type {any} */ d) => d.kind === 'entry'), (r) => ({ ...r, link: `[[${r.slug}]]` })) }
         : null;
+      const universe = shared?.universe
+        ? { slug: shared.universe.slug, title: shared.universe.title, items: targetRows(shared.universe.docs.filter((/** @type {any} */ d) => d.kind === 'entry'), (r) => ({ ...r, link: `[[${r.slug}]]` })) }
+        : null;
       const books = [];
       for (const other of result.books) {
         if (other.id === book.id || typeof other.slug !== 'string' || !other.id) continue;
@@ -358,7 +396,7 @@ export function createWorldMethods({ root, repository, readValidate, reconcile, 
         books.push({ id: other.id, slug: other.slug, title: other.title, series: other.series, items });
       }
       books.sort((a, b) => (a.title ?? a.slug).toLowerCase().localeCompare((b.title ?? b.slug).toLowerCase()));
-      return { book: own, series, books };
+      return { book: own, series, ...(universe ? { universe } : {}), books };
     },
 
     // ---------------------------------------------------------------- templates

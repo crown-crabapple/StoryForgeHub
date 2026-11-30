@@ -234,3 +234,85 @@ export function relatedCharacters(chapter, arcs, entries) {
   for (const a of arcs ?? []) if ((a.milestones ?? []).some((m) => ids.has(m.scene))) add(a.character?.id ?? a.character_id, a.character?.name, 'Arc');
   return [...out.values()];
 }
+
+// ---------------------------------------------------------------- chapter art and scene dependencies
+
+/** The chapter art by chapter number, from GET /chapters/images. @param {{ images?: { chapter: number, image?: string, url?: string }[] } | null | undefined} data @returns {Map<number, { image: string, url: string }>} */
+export function chapterImageMap(data) {
+  const out = new Map();
+  for (const i of data?.images ?? []) if (typeof i?.chapter === 'number' && typeof i.url === 'string' && i.url !== '') out.set(i.chapter, { image: i.image ?? '', url: i.url });
+  return out;
+}
+
+/**
+ * The dependencies the planner's links hold: "A enables B" means B requires A. Only links of the main plan count (a branch link is a what-if). Each edge is { from, to, fromTitle, toTitle }, `from` the scene (or beat) that is required.
+ * @param {{ links?: any[] } | null | undefined} data GET /links
+ */
+export function dependencyEdges(data) {
+  return (data?.links ?? [])
+    .filter((l) => l?.relation === 'enables' && !l.branch && typeof l.from === 'string' && typeof l.to === 'string' && l.from !== l.to)
+    .map((l) => ({ from: l.from, to: l.to, fromTitle: l.from_title ?? null, toTitle: l.to_title ?? null }));
+}
+
+/** Manuscript position of every scene id (0 = first scene of the book), with its chapter. @param {any} model @returns {Map<string, { pos: number, scene: any, chapter: any }>} */
+function scenePositions(model) {
+  const out = new Map();
+  let pos = 0;
+  for (const c of model?.chapters ?? []) for (const s of c.scenes) out.set(s.id, { pos: pos++, scene: s, chapter: c });
+  return out;
+}
+
+const nameOf = (scene) => scene?.title || scene?.id || 'a scene';
+const chapterKey = (c) => `${c.act}:${c.chapter}`;
+
+/**
+ * Every case where a scene comes before a scene it requires, in manuscript order of the scene that comes too early.
+ * @param {any} model @param {ReturnType<typeof dependencyEdges>} edges
+ * @returns {{ id: string, scene: any, requires: any, chapters: any[], text: string }[]}
+ */
+export function orderWarnings(model, edges) {
+  const pos = scenePositions(model);
+  const out = [];
+  for (const e of edges) {
+    const needs = pos.get(e.to);
+    const needed = pos.get(e.from);
+    if (!needs || !needed || needed.pos <= needs.pos) continue;
+    const chapters = needs.chapter === needed.chapter ? [needs.chapter] : [needs.chapter, needed.chapter];
+    out.push({ id: `${e.from}>${e.to}`, scene: needs.scene, requires: needed.scene, chapters, text: `Scene ${nameOf(needs.scene)} comes before Scene ${nameOf(needed.scene)}, which it requires` });
+  }
+  return out.sort((a, b) => (pos.get(a.scene.id)?.pos ?? 0) - (pos.get(b.scene.id)?.pos ?? 0));
+}
+
+/** The number of order warnings per chapter card, keyed `${act}:${chapter}`; a chapter with none is absent. @param {ReturnType<typeof orderWarnings>} warnings @returns {Map<string, number>} */
+export function warningCounts(warnings) {
+  const out = new Map();
+  for (const w of warnings) for (const c of w.chapters) out.set(chapterKey(c), (out.get(chapterKey(c)) ?? 0) + 1);
+  return out;
+}
+
+/** The order warnings that touch one chapter. @param {ReturnType<typeof orderWarnings>} warnings @param {any} chapter */
+export const chapterWarnings = (warnings, chapter) => warnings.filter((w) => w.chapters.some((c) => chapterKey(c) === chapterKey(chapter)));
+
+/**
+ * What the scenes of a chapter require and enable. `requires`: { id, title, inBook, scene (the scene of this chapter), met } for every scene or beat that enables a scene here; `met` is true when that scene comes earlier
+ * in the manuscript, false when later, null when it is not a manuscript scene (a beat). `enables`: { id, title, inBook, scene } for what the scenes of this chapter enable.
+ * @param {any} chapter @param {any} model @param {ReturnType<typeof dependencyEdges>} edges
+ */
+export function chapterDependencies(chapter, model, edges) {
+  const pos = scenePositions(model);
+  const mine = new Set(chapter.scenes.map((s) => s.id));
+  const requires = [];
+  const enables = [];
+  for (const e of edges) {
+    if (mine.has(e.to)) {
+      const other = pos.get(e.from);
+      const own = pos.get(e.to);
+      requires.push({ id: e.from, title: other ? nameOf(other.scene) : e.fromTitle || e.from, inBook: Boolean(other), scene: own?.scene, met: other && own ? other.pos < own.pos : null });
+    }
+    if (mine.has(e.from)) {
+      const other = pos.get(e.to);
+      enables.push({ id: e.to, title: other ? nameOf(other.scene) : e.toTitle || e.to, inBook: Boolean(other), scene: pos.get(e.from)?.scene });
+    }
+  }
+  return { requires, enables };
+}

@@ -1,10 +1,15 @@
+import { CollectionsNav, PinnedNav } from './CollectionsNav.jsx';
 import { ALL, STANDALONE } from './filter.js';
 
 /**
  * The left column: which slice of the library the page shows. Presentational.
- * @param {{ stats: ReturnType<typeof import('./overview.js').libraryStats>, view: 'launchpad' | 'all', series: string, showArchived: boolean, onPick: (patch: { view: 'launchpad' | 'all', series: string }) => void, onToggleArchived: () => void, onRestore: () => void }} props
+ * @param {{
+ *   stats: ReturnType<typeof import('./overview.js').libraryStats>, view: 'launchpad' | 'all', series: string, showArchived: boolean, onPick: (patch: { view: 'launchpad' | 'all', series: string }) => void, onToggleArchived: () => void, onRestore: () => void,
+ *   pinned?: Parameters<typeof PinnedNav>[0]['pinned'], collections?: Parameters<typeof CollectionsNav>[0] | null
+ * }} props
+ *   `pinned`: the author's pinned books; `collections`: the props of CollectionsNav (left out: no Collections section).
  */
-export function LaunchpadNav({ stats, view, series, showArchived, onPick, onToggleArchived, onRestore }) {
+export function LaunchpadNav({ stats, view, series, showArchived, onPick, onToggleArchived, onRestore, pinned = [], collections = null }) {
   const item = (key, label, count, active, onClick) => (
     <li key={key}>
       <button type="button" className={`lp-nav-item${active ? ' sf-active' : ''}`} aria-current={active ? 'true' : undefined} onClick={onClick}>
@@ -22,7 +27,9 @@ export function LaunchpadNav({ stats, view, series, showArchived, onPick, onTogg
         {item('launchpad', 'Launchpad', null, view === 'launchpad' && none, () => onPick({ view: 'launchpad', series: ALL }))}
         {item('all', 'All books', stats.books, view === 'all' && none, () => onPick({ view: 'all', series: ALL }))}
       </ul>
-      <p className="lp-nav-group">Collections</p>
+      <PinnedNav pinned={pinned} />
+      {collections && <CollectionsNav {...collections} />}
+      <p className="lp-nav-group">Series</p>
       <ul className="lp-nav-list">
         {item('standalone', 'Standalone', stats.standalone, series === STANDALONE, () => onPick({ view: 'all', series: STANDALONE }))}
         <li>

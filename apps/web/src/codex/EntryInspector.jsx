@@ -4,7 +4,7 @@ import { Link } from '../router.jsx';
 import { Avatar, StatusChip } from './CodexCard.jsx';
 import { LinkedText } from './LinkedText.jsx';
 import { LabelChips } from '../world/LabelChip.jsx';
-import { SHARED_NOTICE, sharedBadge } from '../world/model.js';
+import { sharedBadge, sharedNotice, sharedTitle } from '../world/model.js';
 import { PresenceBars } from './PresenceBars.jsx';
 import { EntryStory } from '../world/EntryStory.jsx';
 import { SeriesUsage } from '../series/SeriesUsage.jsx';
@@ -113,12 +113,12 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
 
       {entry.shared && (
         <div className="shared-info">
-          <span className="shared-badge">{sharedBadge(entry)}</span>
+          <span className="shared-badge" title={sharedTitle(entry)}>{sharedBadge(entry)}</span>
           <p className="muted shared-path">
-            Series file: <code>{entry.path}</code>
+            {entry.scope === 'universe' ? 'Universe file' : 'Series file'}: <code>{entry.path}</code>
           </p>
           <p className="muted" role="note">
-            {SHARED_NOTICE}
+            {sharedNotice(entry)}
           </p>
         </div>
       )}

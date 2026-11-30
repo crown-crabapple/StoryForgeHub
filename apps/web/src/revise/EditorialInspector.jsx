@@ -14,9 +14,9 @@ function evidenceText(item, suggestionData) {
 /**
  * The Editorial inspector (right region, only while an item is selected): header, Summary, Evidence with a copy button, Why it matters (only when the data explains the rule),
  * Linked context and the review actions (with Apply & next for a suggestion).
- * @param {{ item: any | null, suggestionData: any, busy: boolean, actions: any }} props
+ * @param {{ item: any | null, suggestionData: any, busy: boolean, actions: any, passCtx?: any }} props
  */
-export function EditorialInspector({ item, suggestionData, busy, actions }) {
+export function EditorialInspector({ item, suggestionData, busy, actions, passCtx = null }) {
   const [copied, setCopied] = useState(false);
   if (!item) return null;
   const quote = evidenceText(item, suggestionData);
@@ -77,7 +77,7 @@ export function EditorialInspector({ item, suggestionData, busy, actions }) {
         )}
         <section aria-label="Review actions">
           <h3>Review actions</h3>
-          <ReviewActions item={item} busy={busy} actions={actions} inspector />
+          <ReviewActions item={item} busy={busy} actions={actions} inspector passCtx={passCtx} />
         </section>
       </div>
     </ShellInspector>

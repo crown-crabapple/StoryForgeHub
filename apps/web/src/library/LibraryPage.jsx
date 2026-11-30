@@ -1,5 +1,8 @@
 import { useState } from 'react';
+import { landingHref } from '../platform/landing.js';
 import { useWorkspace } from '../platform/WorkspaceContext.jsx';
+import { collectionsOf, createCollection, deleteCollection, pinnedBooks, renameCollection } from '../platform/workspace-state.js';
+import { LibraryActivity } from '../activity/LibraryActivity.jsx';
 import { useStatus } from '../status.jsx';
 import { CoverCard, SkeletonCard } from './CoverCard.jsx';
 import { LaunchpadNav } from './LaunchpadNav.jsx';
@@ -10,10 +13,13 @@ import { ALL, SORTS, STANDALONE, STATUS_FILTERS, filterBooks, genreOptions } fro
 import { libraryStats } from './overview.js';
 import { readRecent, recentBooks } from './recent.js';
 import { NewBookFlow, NewSeriesFlow, OpenFolderFlow, RestoreFlow } from './StartFlows.jsx';
+import { TemplatesTab } from './TemplatesTab.jsx';
+import { LIBRARY_TABS } from './templates-model.js';
+import { UniversesTab } from './UniversesTab.jsx';
 import './launchpad.css';
 
 const FILTER_LABEL = 'Filter by title, series or pen name';
-const DEFAULT_FILTERS = { text: '', status: 'all', showArchived: false, sort: 'series', series: ALL, genre: ALL, view: 'launchpad' };
+const DEFAULT_FILTERS = { text: '', status: 'all', showArchived: false, sort: 'series', series: ALL, genre: ALL, view: 'launchpad', collection: null };
 const LAYOUT_KEY = 'storyforge.library.layout';
 const RESUME_LIMIT = 4;
 const RECENT_LIMIT = 5;
@@ -50,20 +56,25 @@ function Hero({ cover, title }) {
  *   loading?: boolean,
  *   onRetry?: () => void,
  *   search?: { query: string, hits: Record<string, any> | null, searching?: boolean, failed?: boolean, onClear?: () => void } | null,
- *   initial?: Partial<typeof DEFAULT_FILTERS> & { layout?: 'grid' | 'list' },
+ *   initial?: Partial<typeof DEFAULT_FILTERS> & { layout?: 'grid' | 'list', tab?: 'books' | 'universes' | 'templates' },
  *   recent?: Record<string, { opened?: string, edited?: string }>,
  * }} props
  *   `search`: the top-bar query and its per-book content matches (see mergeSearchHits); null when no search is active.
  *   `initial`: starting filter state (for tests; the page owns the state). `recent`: when each book was last touched here (tests; default: this browser's).
  */
 export function LibraryPage({ books, library = null, error = null, loading = false, onRetry, search = null, initial, recent: recentProp }) {
-  const { layout: initialLayout, ...initialFilters } = initial ?? {};
+  const { layout: initialLayout, tab: initialTab, ...initialFilters } = initial ?? {};
   const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, ...initialFilters });
   const [layout, setLayoutState] = useState(initialLayout ?? readLayout);
   /** Which Start dialog is open: null, 'new', 'new-series', 'open' or 'restore'. */
   const [dialog, setDialog] = useState(null);
+  /** Books, Universes or Templates (kept in this page's state only). */
+  const [tab, setTab] = useState(initialTab === 'templates' || initialTab === 'universes' ? initialTab : 'books');
+  /** The template the New book dialog opens with (a radio value), or null for the default. */
+  const [newTemplate, setNewTemplate] = useState(null);
+  const booksTab = tab === 'books';
   const [recent] = useState(recentProp ?? readRecent); // when each book was last opened or edited in this browser
-  const { workspace } = useWorkspace();
+  const { workspace, update } = useWorkspace();
   const canSwitch = !useStatus().status?.database; // serve --database serves one library: no "Open folder…"
   const set = (patch) => setFilters((f) => ({ ...f, ...patch }));
   const setLayout = (value) => {
@@ -76,13 +87,19 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
   };
   const query = search?.query ?? '';
   const hits = query !== '' ? (search?.hits ?? null) : null;
+  const collections = collectionsOf(workspace);
+  const chosen = collections.find((c) => c.id === filters.collection) ?? null; // a deleted collection filters nothing
   const shown = books
-    ? filterBooks(books, { query: filters.text, status: filters.status, showArchived: filters.showArchived, sort: filters.sort, hits, recent, series: filters.series, genre: filters.genre })
+    ? filterBooks(books, { query: filters.text, status: filters.status, showArchived: filters.showArchived, sort: filters.sort, hits, recent, series: filters.series, genre: filters.genre }).filter((b) => !chosen || chosen.books.includes(b.id))
     : [];
+  const pinned = pinnedBooks(workspace)
+    .map((id) => (books ?? []).find((b) => b.id === id))
+    .filter(Boolean)
+    .map((b) => ({ id: b.id, title: b.title ?? b.slug ?? b.id, href: landingHref(workspace, b.id) }));
   const stats = libraryStats(books ?? [], library?.series ?? []);
   const genres = genreOptions(books ?? []);
   const picks = books ? recentBooks(books, recent, RECENT_LIMIT) : [];
-  const launchpad = filters.view === 'launchpad' && filters.series === ALL;
+  const launchpad = booksTab && filters.view === 'launchpad' && filters.series === ALL && !chosen;
   const clear = () => {
     setFilters({ ...DEFAULT_FILTERS });
     search?.onClear?.();
@@ -90,7 +107,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
   const cardProps = (b) => ({ book: b, match: hits ? hits[b.id] : null, query, recent: recent[b.id] ?? null });
   const hasBooks = books !== null && books !== undefined && books.length > 0;
   const seriesTitle = stats.series.find((s) => s.slug === filters.series)?.title;
-  const viewTitle = launchpad ? null : filters.series === STANDALONE ? 'Standalone' : filters.series !== ALL ? (seriesTitle ?? filters.series) : 'All books';
+  const viewTitle = launchpad ? null : chosen ? chosen.name : filters.series === STANDALONE ? 'Standalone' : filters.series !== ALL ? (seriesTitle ?? filters.series) : 'All books';
   const heroCover = picks[0]?.book.cover_state === 'image' ? picks[0].book.cover_url : null;
 
   return (
@@ -100,17 +117,50 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
         view={filters.view}
         series={filters.series}
         showArchived={filters.showArchived}
-        onPick={(patch) => set(patch)}
+        onPick={(patch) => set({ ...patch, collection: null })}
         onToggleArchived={() => set({ showArchived: !filters.showArchived })}
         onRestore={() => setDialog('restore')}
+        pinned={pinned}
+        collections={{
+          collections,
+          selected: chosen?.id ?? null,
+          onPick: (id) => set({ view: 'all', series: ALL, collection: id }),
+          onCreate: (name) => update((s) => createCollection(s, name)),
+          onRename: (id, name) => update((s) => renameCollection(s, id, name)),
+          onDelete: (id) => {
+            update((s) => deleteCollection(s, id));
+            if (filters.collection === id) set({ collection: null });
+          },
+        }}
       />
 
       <div className="lp-center">
         <Hero cover={heroCover} title={viewTitle} />
 
+        <div className="chips lp-tabs" role="group" aria-label="Library view">
+          {LIBRARY_TABS.map((t) => (
+            <button key={t.key} type="button" className="chip" aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'universes' && <UniversesTab series={library?.series ?? []} />}
+
+        {tab === 'templates' && (
+          <TemplatesTab
+            onNewBook={(key) => {
+              setNewTemplate(key);
+              setDialog('new');
+            }}
+          />
+        )}
+
         {launchpad && query === '' && <ResumeRow picks={picks.slice(0, RESUME_LIMIT)} workspace={workspace} />}
 
-        {error && (
+        {launchpad && query === '' && picks.length > 0 && <LibraryActivity picks={picks} />}
+
+        {booksTab && error && (
           <div role="alert" className="library-error">
             <p className="error">{error}</p>
             {onRetry && (
@@ -121,7 +171,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
           </div>
         )}
 
-        {loading && !books && !error && (
+        {booksTab && loading && !books && !error && (
           <div role="status" aria-label="Loading the library">
             <ul className="card-grid lp-grid">
               {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -131,7 +181,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
           </div>
         )}
 
-        {books && books.length === 0 && !error && (
+        {booksTab && books && books.length === 0 && !error && (
           <section className="empty-state sf-card" aria-labelledby="empty-heading">
             <h2 id="empty-heading">No books here yet.</h2>
             {library?.root && (
@@ -147,7 +197,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
           </section>
         )}
 
-        {(hasBooks || (books && books.length === 0 && !error)) && (
+        {booksTab && (hasBooks || (books && books.length === 0 && !error)) && (
           <section className="sf-card lp-library" aria-labelledby="mylibrary-heading">
             <div className="sf-card-head lp-library-head">
               <h2 id="mylibrary-heading" className="sf-card-title">My Library</h2>
@@ -161,7 +211,13 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
                   List
                 </button>
               </div>
-              <NewMenu canSwitch={canSwitch} onChoose={setDialog} />
+              <NewMenu
+                canSwitch={canSwitch}
+                onChoose={(what) => {
+                  setNewTemplate(null);
+                  setDialog(what);
+                }}
+              />
             </div>
 
             {hasBooks && (
@@ -254,10 +310,10 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
       </div>
 
       {hasBooks && (
-        <LibraryOverview stats={stats} picks={picks} workspace={workspace} onPickSeries={(slug) => set({ series: slug, view: 'all' })} />
+        <LibraryOverview stats={stats} picks={picks} workspace={workspace} onPickSeries={(slug) => set({ series: slug, view: 'all', collection: null })} />
       )}
 
-      {dialog === 'new' && <NewBookFlow onClose={() => setDialog(null)} />}
+      {dialog === 'new' && <NewBookFlow initialTemplate={newTemplate} onClose={() => setDialog(null)} />}
       {dialog === 'new-series' && <NewSeriesFlow onClose={() => setDialog(null)} />}
       {dialog === 'open' && <OpenFolderFlow onClose={() => setDialog(null)} />}
       {dialog === 'restore' && <RestoreFlow onClose={() => setDialog(null)} />}

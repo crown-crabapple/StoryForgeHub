@@ -22,14 +22,22 @@ export function checkPlacement(docs, add) {
       add('W201', d.file, 'schema', 'continuity settings are not at planning/continuity/settings.md');
     } else if (d.kind === 'ai-record' && !logical.startsWith('ai/')) {
       add('W201', d.file, 'schema', 'AI record is not under ai/');
-    } else if (d.kind === 'asset-note' && !logical.startsWith('assets/drafts/')) {
-      add('W201', d.file, 'schema', 'asset note is not under assets/drafts/');
+    } else if (d.kind === 'asset-note' && !logical.startsWith('assets/drafts/') && !logical.startsWith('assets/inspiration/')) {
+      add('W201', d.file, 'schema', 'asset note is not under assets/drafts/ or assets/inspiration/');
     } else if (d.kind === 'suggestion' && !logical.startsWith('suggestions/')) {
       add('W201', d.file, 'schema', 'suggestion is not under suggestions/');
     } else if (d.kind === 'comment' && !logical.startsWith('comments/')) {
       add('W201', d.file, 'schema', 'comment is not under comments/');
     } else if (d.kind === 'receipt' && !logical.startsWith('provenance/')) {
       add('W201', d.file, 'schema', 'receipt is not under provenance/');
+    } else if (d.kind === 'edition' && !logical.startsWith('publish/editions/')) {
+      add('W201', d.file, 'schema', 'edition is not under publish/editions/');
+    } else if (d.kind === 'decision' && !logical.startsWith('planning/decisions/')) {
+      add('W201', d.file, 'schema', 'decision is not under planning/decisions/');
+    } else if (d.kind === 'pass' && !logical.startsWith('planning/passes/')) {
+      add('W201', d.file, 'schema', 'pass is not under planning/passes/');
+    } else if (d.kind === 'review-state' && logical !== 'planning/review/deferred.md') {
+      add('W201', d.file, 'schema', 'review state is not at planning/review/deferred.md');
     } else if (d.kind === 'task' && !logical.startsWith('planning/tasks/')) {
       add('W201', d.file, 'schema', 'task is not under planning/tasks/');
     } else if (d.kind === 'event' &&!logical.startsWith('planning/timeline/')) {

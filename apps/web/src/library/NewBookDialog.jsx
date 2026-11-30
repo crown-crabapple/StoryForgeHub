@@ -50,16 +50,18 @@ function FieldError({ id, message }) {
  *   onClose: () => void,
  *   onCreated?: (result: { ok: true, bookId: string, path: string }) => void,
  *   error?: { code?: string, field?: string | null, message?: string } | null,
+ *   initialTemplate?: string | null,
  * }} props  `error` is the error to show when the dialog opens (the dialog keeps its own after that).
+ *   `initialTemplate`: the template to preselect, as a radio value (see templateValue); the first template when it names none.
  */
-export function NewBookDialog({ templates, series = [], penNames = [], onClose, onCreated, error = null }) {
+export function NewBookDialog({ templates, series = [], penNames = [], onClose, onCreated, error = null, initialTemplate = null }) {
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
   const [penName, setPenName] = useState('');
   const [seriesSlug, setSeriesSlug] = useState('');
   const [seriesNumber, setSeriesNumber] = useState('');
-  const [template, setTemplate] = useState(templates[0] ? templateValue(templates[0]) : '');
+  const [template, setTemplate] = useState(() => (templates.some((t) => templateValue(t) === initialTemplate) ? initialTemplate : templates[0] ? templateValue(templates[0]) : ''));
   const [busy, setBusy] = useState(false);
   const [apiError, setApiError] = useState(error);
   const [titleMissing, setTitleMissing] = useState(false);

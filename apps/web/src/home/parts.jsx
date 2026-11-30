@@ -6,11 +6,11 @@ export const words = (n) => `${nf.format(n)} ${n === 1 ? 'word' : 'words'}`;
 export const signed = (n) => (n > 0 ? `+${nf.format(n)}` : nf.format(n));
 
 /**
- * One read. `injected` (a { data, error, loading } state) replaces the fetch: the test seam.
- * @param {string | null} url @param {{ data?: any, error?: string | null, loading?: boolean } | undefined} injected
+ * One read. `injected` (a { data, error, loading } state) replaces the fetch: the test seam. `refreshKey` reads again when it changes.
+ * @param {string | null} url @param {{ data?: any, error?: string | null, loading?: boolean } | undefined} injected @param {string} [refreshKey]
  */
-export function useTile(url, injected) {
-  const live = useApi(injected === undefined ? url : null);
+export function useTile(url, injected, refreshKey = '') {
+  const live = useApi(injected === undefined ? url : null, refreshKey);
   if (injected !== undefined) return { data: injected.data ?? null, error: injected.error ?? null, loading: injected.loading === true };
   return live;
 }

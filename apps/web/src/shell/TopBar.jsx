@@ -7,6 +7,7 @@ import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
 import { BookSwitcher } from './BookSwitcher.jsx';
 import { BookIcon, GearIcon, SearchIcon } from './icons.jsx';
 import { SaveStatus } from './SaveStatus.jsx';
+import { NotificationBell } from '../notifications/NotificationBell.jsx';
 import { UserMenu } from '../shared/UserMenu.jsx';
 
 /**
@@ -45,6 +46,7 @@ export function TopBar({ books, bookId, onOpenPalette }) {
       )}
       <IndexStatus />
       <nav aria-label="Application" className="topbar-nav">
+        <NotificationBell />
         <button type="button" className="topbar-button" aria-keyshortcuts={keys.aria('help.shortcuts')} onClick={keys.showCheatSheet}>
           Shortcuts
         </button>

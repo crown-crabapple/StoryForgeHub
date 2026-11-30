@@ -1,5 +1,5 @@
 // CLI commands that work on one book's files and need no running server and no library lock (M05-J03):
-//   export  --library <p> --book <slug> --format markdown|docx|epub|pdf --out <file> [--include manuscript|summary|evidence] [--force]
+//   export  --library <p> --book <slug> --format markdown|docx|epub|pdf --out <file> [--include manuscript|summary|evidence] [--edition <slug>] [--force]
 //   backup  --library <p> --book <slug> --out <file.zip> [--provenance] [--force]
 //   restore --from <file.zip> --to <new or empty folder>
 // Exit codes: 0 ok, 1 failed, 2 usage. Export and backup only read the book; `--out` never overwrites without `--force` and never points into the book folder.
@@ -9,7 +9,7 @@ import { ExportError, ExportVerificationError, FORMATS, INCLUDE_MODES, RestoreEr
 
 export const FILE_COMMANDS = ['export', 'backup', 'restore'];
 
-const VALUE_FLAGS = ['--library', '--book', '--format', '--include', '--out', '--from', '--to'];
+const VALUE_FLAGS = ['--library', '--book', '--format', '--include', '--edition', '--out', '--from', '--to'];
 const BOOL_FLAGS = ['--provenance', '--force'];
 
 /** @param {string[]} argv @returns {{ values: Record<string, string>, flags: Set<string> }} */
@@ -68,6 +68,8 @@ export async function runFileCommand(command, argv) {
     const include = values['--include'] ?? 'manuscript';
     if (command === 'export' && !INCLUDE_MODES.includes(include)) throw usage(`unknown --include: ${include} (use ${INCLUDE_MODES.join(', ')})`);
     if (command !== 'export' && values['--include'] !== undefined) throw usage('--include only applies to export');
+    if (command !== 'export' && values['--edition'] !== undefined) throw usage('--edition only applies to export');
+    if (values['--edition'] !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values['--edition'])) throw usage(`--edition must be an edition slug: ${values['--edition']}`);
 
     const repository = createFsRepository(path.resolve(values['--library']), { watch: false, pollMs: 0 });
     let bookRoot;
@@ -85,7 +87,7 @@ export async function runFileCommand(command, argv) {
     }
     const force = flags.has('--force');
     if (command === 'export') {
-      const r = await exportBook(bookRoot, /** @type {any} */ (values['--format']), { include: /** @type {any} */ (include), verify });
+      const r = await exportBook(bookRoot, /** @type {any} */ (values['--format']), { include: /** @type {any} */ (include), verify, ...(values['--edition'] ? { edition: values['--edition'] } : {}) });
       for (const w of r.warnings) complain(`warning: ${w}`);
       const out = await writeOutput(values['--out'], r.bytes, { bookRoot, force });
       say(`wrote ${out} (${r.bytes.length} bytes)`);

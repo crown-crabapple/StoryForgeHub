@@ -5,9 +5,11 @@ import {
   editFrontMatterLine,
   formatYamlString,
   readSimpleLine,
+  removeFrontMatterLine,
   splitDocument,
   topLevelBlocks,
 } from './frontmatter.mjs';
+import { isAssetImagePath } from './codex.mjs';
 import { fail, finish, guarded, isInt, placementNeighbours, prepare, readBytes, sceneChange, STATUSES, unsimpleResult } from './ops.mjs';
 import { makePathResolver, sceneFileName, sceneSlugOf } from './paths.mjs';
 import { placeInChapter } from './seq.mjs';
@@ -72,9 +74,10 @@ async function lineEdit(store, rel, edits, to = rel) {
 
 const created = (to, text) => ({ from: null, to, content: Buffer.from(text, 'utf8'), before: null });
 
-const chapterFileText = ({ id, chapter, label, title }) =>
+const chapterFileText = ({ id, chapter, label, title, image }) =>
   `---\nschema: storyforge.chapter/v1\nid: ${id}\nchapter: ${chapter}\n` +
-  `${label !== undefined ? `label: ${formatYamlString(label)}\n` : ''}${title !== undefined ? `title: ${formatYamlString(title)}\n` : ''}---\n`;
+  `${label !== undefined ? `label: ${formatYamlString(label)}\n` : ''}${title !== undefined ? `title: ${formatYamlString(title)}\n` : ''}` +
+  `${typeof image === 'string' && image !== '' ? `image: ${formatYamlString(image)}\n` : ''}---\n`;
 
 const withNumber = (nums) => nums.filter((n) => Number.isInteger(n));
 
@@ -207,20 +210,23 @@ export function createChapter(bookRoot, args = {}) {
 }
 
 /**
- * Edit chapter.md title/label (created if missing).
- * @param {string} bookRoot @param {number} chapter @param {{title?:string, label?:string, dryRun?:boolean}} args
+ * Edit chapter.md title/label (created if missing). v3 Phase 9 M3: also `image`, a book-relative image under assets/ that exists (an upload from
+ * POST /assets?for=chapter), or null / '' to remove it.
+ * @param {string} bookRoot @param {number} chapter @param {{title?:string, label?:string, image?:string|null, dryRun?:boolean}} args
  */
 export function setChapterFields(bookRoot, chapter, args = {}) {
   return guarded(async () => {
-    const { title, label, dryRun = false } = args ?? {};
+    const { title, label, image, dryRun = false } = args ?? {};
     if (!isInt(chapter)) return fail('REFUSED_BAD_ARGS', 'chapter must be an integer >= 0');
-    if (title === undefined && label === undefined) return fail('REFUSED_BAD_ARGS', 'nothing to change');
+    if (title === undefined && label === undefined && image === undefined) return fail('REFUSED_BAD_ARGS', 'nothing to change');
     for (const [k, v] of [['title', title], ['label', label]]) {
       if (v !== undefined && (!isText(v) || v.length > 300)) return fail('REFUSED_BAD_ARGS', `${k} must be a string without control characters (max 300)`);
     }
+    if (image !== undefined && image !== null && image !== '' && !isAssetImagePath(image)) return fail('REFUSED_BAD_ARGS', 'image must be a path to a png, jpg, jpeg, webp or gif under assets/, or null to remove it');
     const prep = await prepare(bookRoot);
     if (prep.result) return prep.result;
     const { lb, store } = prep;
+    if (typeof image === 'string' && image !== '' && !(await store.exists(image))) return fail('REFUSED_BAD_ARGS', `no file ${image} in the book`, { field: 'image' });
     const meta = (await scanMeta(store)).chapters.find((c) => c.n === chapter);
     const scenes = lb.book.order.filter((s) => s.chapter === chapter);
     let change;
@@ -228,19 +234,28 @@ export function setChapterFields(bookRoot, chapter, args = {}) {
       const edits = [];
       if (label !== undefined) edits.push({ key: 'label', value: label, anchors: ['chapter'] });
       if (title !== undefined) edits.push({ key: 'title', value: title, anchors: ['label', 'chapter'] });
+      if (typeof image === 'string' && image !== '') edits.push({ key: 'image', value: image, anchors: ['title', 'label', 'chapter'] });
       const r = await lineEdit(store, meta.rel, edits);
       if (r.refusal) return r.refusal;
       change = r.change;
+      if (image === null || image === '') {
+        const before = change ? change.before : await readBytes(store, meta.rel);
+        const rm = removeFrontMatterLine(change ? change.content : before, 'image');
+        if (!rm.ok) return fail(rm.code, `${meta.rel}: ${rm.message}`, { file: meta.rel, field: 'image' });
+        change = rm.buf.equals(before) ? null : { from: meta.rel, to: meta.rel, content: rm.buf, before };
+      }
     } else {
       if (scenes.length === 0) return fail('REFUSED_UNKNOWN_CHAPTER', `chapter ${chapter} has no scenes and no chapter.md`);
-      change = created(`${path.posix.dirname(scenes[0].path)}/chapter.md`, chapterFileText({ id: `chap_${ulid()}`, chapter, label, title }));
+      // removing an image from a chapter with no chapter.md has nothing to do: no file is made
+      const nothing = title === undefined && label === undefined && (image === null || image === '');
+      change = nothing ? null : created(`${path.posix.dirname(scenes[0].path)}/chapter.md`, chapterFileText({ id: `chap_${ulid()}`, chapter, label, title, image: image ?? undefined }));
     }
     return finish({
       bookRoot,
       store,
       lb,
       op: 'setChapterFields',
-      args: { chapter, title, label },
+      args: { chapter, title, label, ...(image !== undefined ? { image } : {}) },
       changes: change ? [change] : [],
       dryRun,
       withDiff: true,

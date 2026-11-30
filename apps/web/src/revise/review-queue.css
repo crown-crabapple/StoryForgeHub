@@ -83,3 +83,28 @@
 main.page.review-queue {
   max-width: none;
 }
+
+/* Editorial passes: explorer section, pass header, objectives, chapters reviewed */
+.rq-passes { display: grid; gap: var(--s2); padding: var(--s2); border-top: 1px solid var(--border); }
+.rq-passes-head { margin: 0; font-size: var(--fs-15); }
+.rq-pass-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+.rq-pass-link { display: flex; justify-content: space-between; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--r-card); color: var(--text); text-decoration: none; }
+.rq-pass-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rq-pass-link.sf-active { border: 1px solid var(--active-border); }
+.rq-pass-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rq-pass-label input { min-width: 0; }
+.review-queue .rq-header-trailing { margin-left: auto; }
+.rq-pass-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rq-pass-status { cursor: pointer; font: inherit; font-size: var(--fs-13); }
+.rq-pass-status:focus-visible, .rq-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rq-menu { position: relative; }
+.rq-menu-list { position: absolute; right: 0; z-index: 5; list-style: none; margin: var(--s1) 0 0; padding: var(--s1); min-width: 140px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-card); }
+.rq-menu-list button { width: 100%; text-align: left; background: none; border: 0; color: var(--text); padding: var(--s1) var(--s2); cursor: pointer; }
+.review-queue .rq-tile .sf-progress { display: block; }
+.review-queue .rq-pass-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s4); margin-bottom: var(--s3); align-items: start; }
+.rq-goals, .rq-chapter-list { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: var(--s2); }
+.rq-goal { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rq-goal-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rq-goal-done { text-decoration: line-through; color: var(--muted); }
+.rq-in-pass { display: block; margin-bottom: var(--s2); }
+.rq-add-pass select { max-width: 200px; }

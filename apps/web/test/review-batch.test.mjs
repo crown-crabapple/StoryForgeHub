@@ -110,8 +110,8 @@ describe('Review queue batch page', () => {
     const boxes = [...walk(list(markup))].filter((n) => n.tag === 'input' && n.attrs.type === 'checkbox');
     assert.deepEqual(boxes.map((b) => b.attrs['aria-label']).sort(), ['Select Suggestion for Arrival', 'Select Suggestion for The Key', 'Select Suggestion for Wall']);
     const buttons = all.filter((n) => n.tag === 'button');
-    assert.deepEqual(buttons.map(text), ['Accept selected', 'Decline selected']);
-    assert.ok(buttons.every((b) => 'disabled' in b.attrs), 'both disabled');
+    assert.deepEqual(buttons.map(text), ['+ New pass', 'Accept selected', 'Decline selected', 'Defer selected']);
+    assert.ok(buttons.filter((b) => text(b).endsWith('selected')).every((b) => 'disabled' in b.attrs), 'all disabled');
     assert.match(markup, /From AI \(qwen3\)/);
     assert.match(markup, /From plugin/);
     assert.match(markup, /0 selected/);

@@ -3,11 +3,15 @@
 // error, and never deletes. Front matter is edited by lines (a scalar through editFrontMatterLine, a list as that key's own block); YAML is
 // never re-serialised and the text (the body) is not touched here.
 import path from 'node:path';
-import { editFrontMatterLine, formatYamlText } from './frontmatter.mjs';
+import { editFrontMatterLine, formatYamlText, removeFrontMatterLine } from './frontmatter.mjs';
 import { flowList, frontOf, prepareCodex, replaceFrontMatterBlock, stale } from './codex.mjs';
 import { fail, finish, guarded, readBytes } from './ops.mjs';
 import { SLUG_RE, slugify, ulid } from './util.mjs';
 import { openStore } from '@storyforge/store';
+
+/** v3 Phase 9 M1: an idea's stage and priority (research notes tagged `idea`). */
+export const IDEA_STAGES = ['idea', 'explore', 'refine', 'decide'];
+export const IDEA_PRIORITIES = ['high', 'medium', 'low'];
 
 const CONTROL_RE = new RegExp(`[\x00-\x1f\x7f\x85${String.fromCharCode(0x2028, 0x2029)}]`);
 const isText = (v) => typeof v === 'string' && !CONTROL_RE.test(v);
@@ -90,6 +94,7 @@ function unknownLinks(docs, { links = [], sources = [] }) {
 
 /**
  * Edit a note's front matter by its id. research: `title`, `canon` (true / false), `tags`, `sources` (cite keys), `links` (entry, thread or event slugs or ids);
+ * v3 Phase 9 M1: research also `stage` (idea, explore, refine, decide) and `priority` (high, medium, low); null removes either line.
  * doc: `title`, `locked`; source: `title` and the text fields (type, author, year, publisher, url, accessed, locator; '' removes nothing, it empties the line).
  * Scalars are their own line, a list is that key's block (a key the file lacks is inserted after the previous one). A block with a comment, anchor or tag:
  * REFUSED_UNSIMPLE_FIELD. A link or source that is not in the book (and was not already in the file): REFUSED_UNKNOWN_LINK / REFUSED_UNKNOWN_SOURCE.
@@ -98,10 +103,12 @@ function unknownLinks(docs, { links = [], sources = [] }) {
  */
 export function setNoteFields(bookRoot, id, args = {}) {
   return guarded(async () => {
-    const { title, canon, locked, tags, sources, links, dryRun = false, baseSha256 } = args ?? {};
+    const { title, canon, locked, tags, sources, links, stage, priority, dryRun = false, baseSha256 } = args ?? {};
     if (typeof id !== 'string' || id === '') return fail('REFUSED_BAD_ARGS', 'the note must be an id');
     const sourceEdits = Object.fromEntries(SOURCE_FIELDS.filter((f) => args?.[f] !== undefined).map((f) => [f, args[f]]));
-    if ([title, canon, locked, tags, sources, links].every((v) => v === undefined) && Object.keys(sourceEdits).length === 0) return fail('REFUSED_BAD_ARGS', 'nothing to change');
+    if ([title, canon, locked, tags, sources, links, stage, priority].every((v) => v === undefined) && Object.keys(sourceEdits).length === 0) return fail('REFUSED_BAD_ARGS', 'nothing to change');
+    if (stage !== undefined && stage !== null && !IDEA_STAGES.includes(stage)) return fail('REFUSED_BAD_ARGS', `stage must be one of ${IDEA_STAGES.join(', ')}, or null`);
+    if (priority !== undefined && priority !== null && !IDEA_PRIORITIES.includes(priority)) return fail('REFUSED_BAD_ARGS', `priority must be one of ${IDEA_PRIORITIES.join(', ')}, or null`);
     if (title !== undefined && (!isText(title) || title.trim() === '' || title.length > 300)) return fail('REFUSED_BAD_ARGS', 'title must be a non-empty string without control characters (max 300)');
     for (const [name, v] of [['canon', canon], ['locked', locked]]) if (v !== undefined && typeof v !== 'boolean') return fail('REFUSED_BAD_ARGS', `${name} must be true or false`);
     const strings = (v, max) => Array.isArray(v) && v.length <= max && v.every((x) => typeof x === 'string' && x.trim() !== '' && isText(x) && x.length <= 300);
@@ -114,8 +121,8 @@ export function setNoteFields(bookRoot, id, args = {}) {
     const { lb, store, docs } = prep;
     const doc = findNote(docs, id, false);
     if (!doc) return fail('REFUSED_UNKNOWN_NOTE', `no note ${id}`);
-    const allowed = { research: ['title', 'canon', 'tags', 'sources', 'links'], doc: ['title', 'locked'], source: ['title', ...SOURCE_FIELDS] };
-    const given = Object.entries({ title, canon, locked, tags, sources, links, ...sourceEdits }).filter(([, v]) => v !== undefined).map(([k]) => k);
+    const allowed = { research: ['title', 'canon', 'tags', 'sources', 'links', 'stage', 'priority'], doc: ['title', 'locked'], source: ['title', ...SOURCE_FIELDS] };
+    const given = Object.entries({ title, canon, locked, tags, sources, links, stage, priority, ...sourceEdits }).filter(([, v]) => v !== undefined).map(([k]) => k);
     const wrong = given.find((k) => !allowed[doc.kind].includes(k));
     if (wrong) return fail('REFUSED_BAD_ARGS', `a ${doc.kind} has no ${wrong}`);
     const had = (key) => (Array.isArray(doc.fm[key]) ? doc.fm[key] : []);
@@ -161,6 +168,12 @@ export function setNoteFields(bookRoot, id, args = {}) {
       if (uniq.length === 0 && !has(key)) continue;
       const b = block(key, flowList(key, uniq), after[key]);
       if (b) return b;
+    }
+    for (const [key, value] of [['stage', stage], ['priority', priority]]) {
+      if (value === undefined) continue;
+      const r = value === null ? removeFrontMatterLine(buf, key) : editFrontMatterLine(buf, key, value, { plain: true, anchors: ['tags', 'title'] });
+      if (!r.ok) return fail(r.code, `${doc.rel}: ${r.message}`, { file: doc.rel, field: key });
+      buf = r.buf;
     }
     let prev = ['title'];
     for (const f of SOURCE_FIELDS) {
@@ -236,8 +249,31 @@ export const ATTACHMENT_TYPES = {
 };
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 export const ATTACHMENT_DIR = 'assets/research';
-/** Where an upload is stored, by what it is for (M09-J01: canvas images go to assets/canvas/). */
-export const ATTACHMENT_DIRS = Object.freeze({ research: ATTACHMENT_DIR, canvas: 'assets/canvas' });
+/** Where an upload is stored, by what it is for (M09-J01: canvas images go to assets/canvas/; v3 Phase 9 M1: covers, inspiration, chapter and entry images). */
+export const ATTACHMENT_DIRS = Object.freeze({
+  research: ATTACHMENT_DIR,
+  canvas: 'assets/canvas',
+  cover: 'assets/covers',
+  inspiration: 'assets/inspiration',
+  chapter: 'assets/chapters',
+  entry: 'assets/entries',
+});
+/** v3 Phase 9 M1: purposes that take images only, at most IMAGE_UPLOAD_MAX_BYTES, whose bytes must start like the image their extension names. */
+export const IMAGE_PURPOSES = Object.freeze(['cover', 'inspiration', 'chapter', 'entry']);
+export const IMAGE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Do the bytes start like an image of this extension? (PNG, JPEG, GIF, WebP signatures.) A renamed file of another type is refused.
+ * @param {Buffer} bytes @param {string} ext lower-case, with the dot
+ */
+export function looksLikeImage(bytes, ext) {
+  const starts = (/** @type {number[]} */ sig, at = 0) => bytes.length >= at + sig.length && sig.every((b, i) => bytes[at + i] === b);
+  if (ext === '.png') return starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (ext === '.jpg' || ext === '.jpeg') return starts([0xff, 0xd8, 0xff]);
+  if (ext === '.gif') return starts([0x47, 0x49, 0x46, 0x38]);
+  if (ext === '.webp') return starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8);
+  return false;
+}
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
 
 /**
@@ -270,8 +306,9 @@ export function attachmentMarkdown(notePath, rel, label) {
 /**
  * Store an uploaded file as assets/research/<safe-name> through the store (no overwrite: a taken name gets -2, -3, ...). The bytes are limited to 25 MB.
  * `notePath` (book-relative, default research/x.md) decides what the returned `markdown` link is relative to.
- * `purpose` 'canvas' stores under assets/canvas/ instead (M09-J01).
- * @param {string} bookRoot @param {{ name: string, bytes: Buffer, notePath?: string, purpose?: 'research' | 'canvas' }} args
+ * `purpose` 'canvas' stores under assets/canvas/ instead (M09-J01); 'cover', 'inspiration', 'chapter', 'entry' (v3 Phase 9 M1) store under their own folder and take
+ * images only (10 MB, checked signature).
+ * @param {string} bookRoot @param {{ name: string, bytes: Buffer, notePath?: string, purpose?: 'research' | 'canvas' | 'cover' | 'inspiration' | 'chapter' | 'entry' }} args
  * @returns {Promise<{ ok: true, code: 'OK', changes: object[], path: string, name: string, markdown: string } | { ok: false, code: string, message: string, changes: [] }>}
  */
 export function uploadAttachment(bookRoot, args = {}) {
@@ -282,6 +319,12 @@ export function uploadAttachment(bookRoot, args = {}) {
     if (bytes.length > MAX_ATTACHMENT_BYTES) return fail('TOO_LARGE', 'attachments can be at most 25 MB');
     const safe = safeAttachmentName(name);
     if (!safe.name) return fail(safe.code, safe.message);
+    if (IMAGE_PURPOSES.includes(purpose)) {
+      const ext = path.posix.extname(safe.name);
+      if (ATTACHMENT_TYPES[ext]?.inline !== true) return fail('UNSUPPORTED_TYPE', 'only images can be uploaded here (png, jpg, jpeg, webp, gif)');
+      if (bytes.length > IMAGE_UPLOAD_MAX_BYTES) return fail('TOO_LARGE', 'images can be at most 10 MB');
+      if (!looksLikeImage(bytes, ext)) return fail('UNSUPPORTED_TYPE', `the file is not a ${ext.slice(1)} image`);
+    }
     if (typeof notePath !== 'string' || !/^[0-9A-Za-z._/-]+\.md$/.test(notePath) || notePath.split('/').some((s) => s === '' || s === '.' || s === '..')) return fail('BAD_ARGS', 'note must be a book-relative .md path');
     const store = await openStore(path.resolve(bookRoot));
     const ext = path.posix.extname(safe.name);

@@ -2,11 +2,12 @@
 import { Link } from '../router.jsx';
 import { canvasHref } from '../canvas/model.js';
 import { questionsModel } from '../home/model.js';
-import { CaptureForm, IdeaLinks } from '../notes/ideas-page.jsx';
+import { CaptureForm, IdeaChips, IdeaLinks, IdeaPrioritySelect, StageTrack } from '../notes/ideas-page.jsx';
 import { ideasHref, isParked, isPromoted, otherTags } from '../notes/ideas-model.js';
 import { NoteProse } from '../notes/NoteProse.jsx';
 import { notesHref, updatedLabel } from '../notes/model.js';
 import { workspaceHref } from '../workspace/model.js';
+import { IdeaDecisions } from './DecisionParts.jsx';
 import { studioHref, tintFor } from './model.js';
 import '../theme/cards.css';
 import './develop.css';
@@ -50,13 +51,14 @@ export function StudioHeader({ bookId, title, links }) {
   );
 }
 
-/** One open idea as a sticky note; clicking it selects it (?idea=), which writes nothing. @param {{ bookId: string, note: any, selected: boolean }} props */
-function StickyIdea({ bookId, note, selected }) {
+/** One open idea as a sticky note; clicking it selects it (?idea=), which writes nothing. @param {{ bookId: string, note: any, selected: boolean, tag?: string | null }} props */
+function StickyIdea({ bookId, note, selected, tag }) {
   const tags = otherTags(note);
   return (
     <li>
-      <Link to={studioHref(bookId, { idea: note.id })} className={selected ? 'dv-sticky sf-active' : 'dv-sticky'} style={{ background: tintFor(note.id).background }} aria-current={selected ? 'true' : undefined}>
+      <Link to={studioHref(bookId, { idea: note.id, tag })} className={selected ? 'dv-sticky sf-active' : 'dv-sticky'} style={{ background: tintFor(note.id).background }} aria-current={selected ? 'true' : undefined}>
         <strong className="dv-sticky-title">{note.title}</strong>
+        <IdeaChips note={note} />
         {tags.length > 0 && (
           <span className="dv-sticky-tags">
             {tags.map((t) => (
@@ -73,15 +75,20 @@ function StickyIdea({ bookId, note, selected }) {
 
 /**
  * The idea inbox: the capture field (the Ideas page's own form and save path) and the open ideas as sticky notes.
- * @param {{ bookId: string, ideas: any[], total: number, selectedId: string | null, busy: boolean, error: string | null, flash: string | null, captureError: string | null, onCapture: (v: { title: string, text: string }) => Promise<boolean> }} props
+ * @param {{ bookId: string, ideas: any[], total: number, selectedId: string | null, busy: boolean, error: string | null, flash: string | null, captureError: string | null, onCapture: (v: { title: string, text: string }) => Promise<boolean>, tag?: string | null }} props `tag`: the development thread the inbox is filtered to
  */
-export function IdeaInbox({ bookId, ideas, total, selectedId, busy, error, flash, captureError, onCapture }) {
+export function IdeaInbox({ bookId, ideas, total, selectedId, busy, error, flash, captureError, onCapture, tag = null }) {
   return (
     <section className="sf-card dv-card" aria-label="Idea inbox">
       <div className="sf-card-head">
         <h2 className="sf-card-title">Idea inbox</h2>
         <span className="sf-count">{ideas.length} open</span>
       </div>
+      {tag && (
+        <p className="sf-card-meta" role="status">
+          Showing ideas tagged <span className="sf-chip">{tag}</span> <Link to={studioHref(bookId)}>Show all</Link>
+        </p>
+      )}
       <CaptureForm compact busy={busy} error={captureError} onSubmit={onCapture} />
       {flash && <p role="status">{flash}</p>}
       {error && (
@@ -90,11 +97,11 @@ export function IdeaInbox({ bookId, ideas, total, selectedId, busy, error, flash
         </p>
       )}
       {ideas.length === 0 ? (
-        <p className="muted">No open ideas. Capture one above.</p>
+        <p className="muted">{tag ? `No open ideas are tagged ${tag}.` : 'No open ideas. Capture one above.'}</p>
       ) : (
         <ul className="dv-sticky-list" aria-label="Open ideas">
           {ideas.map((n) => (
-            <StickyIdea key={n.id} bookId={bookId} note={n} selected={n.id === selectedId} />
+            <StickyIdea key={n.id} bookId={bookId} note={n} selected={n.id === selectedId} tag={tag} />
           ))}
         </ul>
       )}
@@ -218,9 +225,10 @@ export function ResearchCard({ bookId, notes }) {
 /**
  * The selected idea: title, date, state, text, links and the Ideas page's own actions (the same functions, the same Promote dialog).
  * `full` is GET /notes/:id (null while it loads: the list's excerpt shows meanwhile).
- * @param {{ bookId: string, idea: any, full: any | null, busy: boolean, handlers: { onPark: (n: any) => void, onPromote: (n: any) => void, onArchive: (n: any) => void } }} props
+ * @param {{ bookId: string, idea: any, full: any | null, busy: boolean, handlers: { onPark: (n: any) => void, onPromote: (n: any) => void, onArchive: (n: any) => void, onStage?: (n: any, stage: string | null) => void, onPriority?: (n: any, priority: string | null) => void }, decisions?: any[] | null, onNewDecision?: (idea: any) => void }} props
+ * `decisions` (the decisions that link this idea) and `onNewDecision` add the small Decisions section.
  */
-export function IdeaInspector({ bookId, idea, full, busy, handlers }) {
+export function IdeaInspector({ bookId, idea, full, busy, handlers, decisions = null, onNewDecision = undefined }) {
   const parked = isParked(idea);
   const promoted = isPromoted(idea);
   const state = promoted ? 'promoted' : parked ? 'parked' : 'open';
@@ -238,6 +246,13 @@ export function IdeaInspector({ bookId, idea, full, busy, handlers }) {
         idea.excerpt && <p>{idea.excerpt}</p>
       )}
       <IdeaLinks bookId={bookId} links={idea.links ?? []} />
+      {(handlers.onStage || handlers.onPriority) && (
+        <div className="dv-triage">
+          {handlers.onStage && <StageTrack note={idea} busy={busy} onStage={handlers.onStage} />}
+          {handlers.onPriority && <IdeaPrioritySelect note={idea} busy={busy} onPriority={handlers.onPriority} />}
+        </div>
+      )}
+      {decisions && onNewDecision && <IdeaDecisions bookId={bookId} decisions={decisions} busy={busy} onNew={() => onNewDecision(idea)} />}
       <div className="dv-actions">
         <button type="button" className="btn" disabled={busy} onClick={() => handlers.onPark(idea)} aria-label={`${parked ? 'Unpark' : 'Park'} ${idea.title}`}>
           {parked ? 'Unpark' : 'Park'}

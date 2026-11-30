@@ -95,3 +95,8 @@
   margin: 2px 0 0;
   padding-left: var(--s4);
 }
+.ss-usage-series {
+  margin: var(--s3) 0 var(--s2);
+  font-size: var(--fs-14);
+  color: var(--text-2);
+}

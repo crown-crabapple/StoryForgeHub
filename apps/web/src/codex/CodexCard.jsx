@@ -1,7 +1,8 @@
 import { EntryPortrait } from '../platform/EntryPortrait.jsx';
 import { LabelChip } from '../world/LabelChip.jsx';
+import { statementOf } from '../world/entry/canon-model.js';
 import { typeLine } from '../world/entry/entry-model.js';
-import { sharedBadge } from '../world/model.js';
+import { sharedBadge, sharedTitle } from '../world/model.js';
 import { blurbOf, chapterShort, explicitScenes, firstSeen, initialOf, roleLabel, scenesLabel, statusLabel } from './model.js';
 
 /** The round avatar: the entry's image (when it has a usable one) or the initial of its name. @param {{ entry: any, size?: 'card' | 'large' }} props */
@@ -25,7 +26,7 @@ export function StatusChip({ entry }) {
 
 /**
  * One card of the grid: avatar, name, role (or type), a one-line blurb, "First seen Ch N", "N scenes" and the status. The whole card is a
- * button that selects the entry (`aria-pressed`). Presentational.
+ * button that selects the entry (a Rule's Statement, when it has one, is the one-line summary) (`aria-pressed`). Presentational.
  * @param {{ entry: any, chapters?: { chapter: number, scene_ids?: string[] }[], types?: { type: string, name: string }[], selected?: boolean,
  *   tabIndex?: number, onSelect?: (entry: any) => void, labelDefs?: any[] | null, pending?: number }} props
  *   `bookId` (studio): when given the card is drawn as a portrait card: the entry's EntryPortrait, its name, "<Type> · <role>", the one-line summary.
@@ -50,10 +51,10 @@ export function CodexCard({ entry, chapters = [], types = [], selected = false, 
         )}
         <StatusChip entry={entry} />
       </span>
-      <span className="codex-card-blurb">{blurbOf(entry.sections)}</span>
+      <span className="codex-card-blurb">{statementOf(entry) || blurbOf(entry.sections)}</span>
       {(entry.shared || (entry.labels ?? []).length > 0) && (
         <span className="codex-card-tags">
-          {entry.shared && <span className="shared-badge">{sharedBadge(entry)}</span>}
+          {entry.shared && <span className="shared-badge" title={sharedTitle(entry)}>{sharedBadge(entry)}</span>}
           {(entry.labels ?? []).map((n) => (
             <LabelChip key={n} name={n} defs={labelDefs} />
           ))}

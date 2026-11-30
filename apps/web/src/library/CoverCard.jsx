@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { BookCover } from '../platform/BookCover.jsx';
 import { landingHref } from '../platform/landing.js';
 import { useWorkspace } from '../platform/WorkspaceContext.jsx';
+import { addToCollection, collectionsOf, isPinned, removeFromCollection, togglePin } from '../platform/workspace-state.js';
 import { Link } from '../router.jsx';
 import { highlight } from '../SearchBox.jsx';
 import { bookLabel } from './filter.js';
@@ -50,7 +52,65 @@ export function WordProgress({ words, target }) {
 }
 
 /**
- * One book. The whole card is a single link (nothing interactive inside it).
+ * The pin button and the "Add to collection…" menu of a book card. They sit next to the card's link, never inside it. Pins and collections are the author's own (the workspace document).
+ * @param {{ book: any, title: string }} props
+ */
+function CardActions({ book, title }) {
+  const { workspace, update } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const pinned = isPinned(workspace, book.id);
+  const collections = collectionsOf(workspace);
+  return (
+    <div
+      className="card-actions"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          setOpen(false);
+          e.currentTarget.querySelector('.card-more')?.focus();
+        }
+      }}
+    >
+      <button type="button" className="card-action card-pin" aria-pressed={pinned} aria-label={`Pin ${title}`} onClick={() => update((s) => togglePin(s, book.id))}>
+        <span aria-hidden="true">{pinned ? '★' : '☆'}</span>
+      </button>
+      <div className="lp-menu">
+        <button type="button" className="card-action card-more" aria-haspopup="menu" aria-expanded={open} aria-label={`More actions for ${title}`} onClick={() => setOpen((o) => !o)}>
+          <span aria-hidden="true">⋯</span>
+        </button>
+        {open && (
+          <ul className="lp-menu-list" role="menu" aria-label={`Add ${title} to a collection`}>
+            <li role="presentation" className="lp-menu-head">
+              Add to collection…
+            </li>
+            {collections.length === 0 && (
+              <li role="presentation" className="lp-menu-empty secondary">
+                No collections yet. Use + under Collections in the left column.
+              </li>
+            )}
+            {collections.map((c) => {
+              const has = c.books.includes(book.id);
+              return (
+                <li role="none" key={c.id}>
+                  <button type="button" role="menuitemcheckbox" aria-checked={has} onClick={() => update((s) => (has ? removeFromCollection(s, c.id, book.id) : addToCollection(s, c.id, book.id)))}>
+                    <span aria-hidden="true">{has ? '✓ ' : ''}</span>
+                    {c.name}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One book. The card's link holds no controls: the pin button and the collection menu are its siblings.
  * @param {{ book: any, match?: { count: number, snippet: string | null, indexing: boolean } | null, query?: string }} props
  *   `match` is the book's content-search result while a search is active. `recent` (recent.js): when it was last opened or edited in this browser.
  */
@@ -107,6 +167,7 @@ export function CoverCard({ book, match = null, query = '', recent = null }) {
           )}
         </span>
       </Link>
+      <CardActions book={book} title={title} />
     </li>
   );
 }

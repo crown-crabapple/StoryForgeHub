@@ -1,7 +1,7 @@
 // assembleManuscript: the reader's view of a book, built from the canonical files (read-only).
-import { stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { extractDocs, loadDoc, validate } from '@storyforge/format';
+import { editionsOf, extractDocs, loadDoc, pickEdition, validate } from '@storyforge/format';
 import { ExportError, cleanBody, sceneKey } from './text.mjs';
 
 /**
@@ -9,8 +9,12 @@ import { ExportError, cleanBody, sceneKey } from './text.mjs';
  * @typedef {{ id?: string, label: string, title: string, scenes: MScene[] }} MChapter
  * @typedef {{ label: string, chapters: MChapter[], act?: number, title?: string }} MPart
  * @typedef {{ title: string, subtitle: string, author: string, parts: MPart[], excluded: { id: string | null, reason: string }[],
- *             slug: string, bookId: string, language: string, isbn: string, edition: string, modified: string, options: Required<ManuscriptOptions> }} Manuscript
- * @typedef {{ excludeStatuses?: string[], sceneTitles?: boolean, includeActs?: boolean, titlePage?: boolean, page?: 'letter' | 'a4' }} ManuscriptOptions
+ *             slug: string, bookId: string, language: string, isbn: string, edition: string, modified: string, options: Required<ManuscriptOptions>,
+ *             editionInfo: EditionInfo }} Manuscript
+ * @typedef {{ slug: string | null, name: string, format: string, virtual: boolean, include: { front: string[], back: string[], exclude_statuses: string[] },
+ *             cover: string | null, distribution: { bisac: string[], keywords: string[], price: { amount: number, currency: string } | null, publication_date: string | null, publisher: string | null },
+ *             interior: Record<string, unknown> }} EditionInfo
+ * @typedef {{ excludeStatuses?: string[], sceneTitles?: boolean, includeActs?: boolean, titlePage?: boolean, page?: 'letter' | 'a4', edition?: string }} ManuscriptOptions
  */
 
 /** Search keys of the scenes a manuscript left out (used by verification to prove they are absent). @type {WeakMap<object, { id: string | null, markdown: string }[]>} */
@@ -19,10 +23,39 @@ const EXCLUDED_TEXT = new WeakMap();
 /** Text of the excluded scenes of a manuscript built here, if known. @param {object} manuscript */
 export const excludedText = (manuscript) => EXCLUDED_TEXT.get(manuscript) ?? [];
 
+/** Cover image bytes of manuscripts built here (the edition's cover, when a readable image inside the book folder). @type {WeakMap<object, { ext: string, bytes: Buffer }>} */
+const COVER_IMAGE = new WeakMap();
+
+/** The edition's cover image of a manuscript built here: `{ ext, bytes }`, or null. @param {object} manuscript */
+export const coverImageOf = (manuscript) => COVER_IMAGE.get(manuscript) ?? null;
+
+const COVER_TYPES = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
+
+/** Read a cover path (relative to the book folder); null when it is not a readable image inside the folder. @param {string} root @param {string | null} rel */
+async function readCover(root, rel) {
+  if (typeof rel !== 'string' || rel === '') return null;
+  const ext = path.extname(rel).slice(1).toLowerCase();
+  if (!COVER_TYPES.has(ext)) return null;
+  const full = path.resolve(root, ...rel.split('/'));
+  const inside = (base, p) => {
+    const r = path.relative(base, p);
+    return r !== '' && !r.startsWith('..') && !path.isAbsolute(r);
+  };
+  if (!inside(root, full)) return null;
+  try {
+    if (!inside(await realpath(root), await realpath(full))) return null;
+    const bytes = await readFile(full);
+    return bytes.length > 0 ? { ext, bytes } : null;
+  } catch {
+    return null;
+  }
+}
+
 const str = (v) => (typeof v === 'string' ? v : '');
 
 /** Fill in option defaults and reject bad values. @param {ManuscriptOptions | undefined} o @param {number} actCount */
 export function normaliseOptions(o = {}, actCount = 1) {
+  if (o.edition !== undefined && (typeof o.edition !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(o.edition) || o.edition.length > 64)) throw new ExportError('BAD_OPTION', 'edition must be an edition slug');
   const excludeStatuses = o.excludeStatuses ?? [];
   if (!Array.isArray(excludeStatuses) || excludeStatuses.some((s) => typeof s !== 'string')) throw new ExportError('BAD_OPTION', 'excludeStatuses must be a list of strings');
   const page = o.page ?? 'letter';
@@ -70,7 +103,13 @@ export async function assembleManuscript(bookRoot, options = {}) {
     if (d.kind === 'chapter' && Number.isInteger(d.fm.chapter) && !chapterDocs.has(d.fm.chapter)) chapterDocs.set(d.fm.chapter, d);
   }
   const actCount = new Set(book.order.map((s) => s.act)).size;
-  const opts = normaliseOptions(options, actCount);
+  normaliseOptions({ edition: options.edition }); // the slug's syntax
+  const ed = pickEdition(editionsOf(docs, bookDoc.fm), options.edition);
+  if (!ed) throw new ExportError('NO_EDITION', `no edition ${options.edition} in this book`);
+  const opts = normaliseOptions(
+    { ...options, excludeStatuses: options.excludeStatuses ?? ed.include.exclude_statuses, titlePage: options.titlePage ?? ed.include.front.includes('title') },
+    actCount,
+  );
 
   // [[target]] -> display name (entries: name, threads and events: title); slugs, previous slugs and ids all resolve
   /** @type {Map<string, string>} */
@@ -143,11 +182,14 @@ export async function assembleManuscript(bookRoot, options = {}) {
     slug: str(fm.slug) || path.basename(root),
     bookId: str(fm.id),
     language: str(fm.language) || 'en',
-    isbn: str(fm.isbn),
-    edition: str(fm.edition),
+    isbn: str(ed.isbn),
+    edition: str(ed.version),
     modified: new Date((newest || 315532800) * 1000).toISOString().replace(/\.\d+Z$/, 'Z'),
     options: opts,
+    editionInfo: { slug: ed.slug, name: ed.name, format: ed.format, virtual: ed.virtual, include: ed.include, cover: ed.cover, distribution: ed.distribution, interior: ed.interior },
   };
+  const cover = await readCover(root, ed.cover);
+  if (cover) COVER_IMAGE.set(manuscript, cover);
   EXCLUDED_TEXT.set(manuscript, excludedBodies);
   return manuscript;
 }
