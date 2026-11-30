@@ -1,11 +1,14 @@
 import { Link } from '../router.jsx';
+import { AddToPass } from './PassPanels.jsx';
+import { inPass } from './model.js';
 
 /**
  * The actions of the selected item, the same in the detail panel and the inspector: suggestions Accept / Decline (and Compare in the detail, Apply & next in the inspector),
- * findings Dismiss, tasks Mark done, and Open in scene where the item names a scene. Resolved items only keep the links.
- * @param {{ item: any, busy?: boolean, actions: any, compare?: boolean, onCompare?: () => void, inspector?: boolean }} props
+ * findings Dismiss, tasks Mark done, and Open in scene where the item names a scene. Open items also get Defer (deferred ones Reopen) and, with `passCtx`, Add to pass.
+ * Resolved items only keep the links.
+ * @param {{ item: any, busy?: boolean, actions: any, compare?: boolean, onCompare?: () => void, inspector?: boolean, passCtx?: { pass: any | null, active: any[], onAdd: (pass: any, item: any) => void, onRemove: (pass: any, item: any) => void } | null }} props
  */
-export function ReviewActions({ item, busy = false, actions, compare = false, onCompare = undefined, inspector = false }) {
+export function ReviewActions({ item, busy = false, actions, compare = false, onCompare = undefined, inspector = false, passCtx = null }) {
   const open = !item.resolved;
   return (
     <div className="rq-actions" role="group" aria-label={inspector ? 'Inspector actions' : 'Item actions'}>
@@ -39,6 +42,17 @@ export function ReviewActions({ item, busy = false, actions, compare = false, on
           Mark done
         </button>
       )}
+      {open && !item.deferred && (
+        <button type="button" className="btn" disabled={busy} onClick={() => actions.defer(item)}>
+          <span aria-hidden="true">◷</span> Defer
+        </button>
+      )}
+      {open && item.deferred && (
+        <button type="button" className="btn" disabled={busy} onClick={() => actions.reopen(item)}>
+          Reopen
+        </button>
+      )}
+      {open && passCtx && <AddToPass item={item} pass={passCtx.pass} active={passCtx.active} busy={busy} member={inPass(passCtx.pass, item)} onAdd={passCtx.onAdd} onRemove={passCtx.onRemove} />}
       {item.sceneHref && (
         <Link to={item.sceneHref} className="btn">
           Open in scene

@@ -30,6 +30,10 @@ export function checkPlacement(docs, add) {
       add('W201', d.file, 'schema', 'comment is not under comments/');
     } else if (d.kind === 'receipt' && !logical.startsWith('provenance/')) {
       add('W201', d.file, 'schema', 'receipt is not under provenance/');
+    } else if (d.kind === 'pass' && !logical.startsWith('planning/passes/')) {
+      add('W201', d.file, 'schema', 'pass is not under planning/passes/');
+    } else if (d.kind === 'review-state' && logical !== 'planning/review/deferred.md') {
+      add('W201', d.file, 'schema', 'review state is not at planning/review/deferred.md');
     } else if (d.kind === 'task' && !logical.startsWith('planning/tasks/')) {
       add('W201', d.file, 'schema', 'task is not under planning/tasks/');
     } else if (d.kind === 'event' &&!logical.startsWith('planning/timeline/')) {

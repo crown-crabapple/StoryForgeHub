@@ -201,7 +201,7 @@ export { discover } from './library.mjs';
 export { isFile, walkMarkdown, walkSharedMarkdown } from './fs.mjs';
 export { proseLines, REFERENCES, NAMED, WIKI_RE, CITE_RE, MDLINK_RE } from './links.mjs';
 export { ID_PREFIX_RE } from './ids.mjs';
-export { escapesRoot, isValidIsbn, EDITION_MAX, DRAFT_VERSION_MAX, MILESTONE_KEYS } from './schema.mjs';
+export { escapesRoot, isValidIsbn, EDITION_MAX, DRAFT_VERSION_MAX, MILESTONE_KEYS, REVIEW_REF_RE, PASS_LIMITS } from './schema.mjs';
 // Building blocks for the continuity engine (@storyforge/continuity). Re-exports only.
 export { readText } from './fs.mjs';
 export { parseText } from './frontmatter.mjs';

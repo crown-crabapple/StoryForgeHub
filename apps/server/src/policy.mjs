@@ -49,7 +49,7 @@ export const WRITE_CLASSES = Object.freeze({
   'planner-clue-create': 'write', 'planner-clue-update': 'write', 'planner-clue-knowers': 'write', 'planner-clue-archive': 'write', 'planner-clue-restore': 'write',
   'planner-synopsis-create': 'write', 'planner-synopsis-update': 'write', 'planner-synopsis-archive': 'write', 'planner-synopsis-restore': 'write',
   // M07-J02 goals and revision tasks (book files; never prose)
-  'goal-set': 'write', 'goal-remove': 'write', 'task-create': 'write', 'task-status': 'write', 'task-priority': 'write',
+  'goal-set': 'write', 'goal-remove': 'write', 'task-create': 'write', 'task-status': 'write', 'task-priority': 'write', 'pass-create': 'write', 'pass-update': 'write', 'pass-archive': 'write', 'review-defer': 'write', 'review-reopen': 'write',
   // M12 W3: a scene's chapter cast (its `cast` key only), knowledge and state items on a chapter's state event, the AI words of the writing log (never prose)
   'scene-cast': 'write', 'ledger-knowledge-record': 'write', 'ledger-state-record': 'write', 'activity-ai-log': 'write',
   // M12 W6: the body of a scene the AI made and the author has not accepted (origin: ai, status drafting); anything else is refused by the route itself

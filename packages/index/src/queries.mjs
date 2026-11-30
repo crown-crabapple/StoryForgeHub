@@ -119,18 +119,20 @@ export function makeQueries(db) {
     chapters() {
       const out = [];
       const seen = new Set();
-      const titleStmt = db.prepare('SELECT title FROM objects WHERE path = ?');
+      const titleStmt = db.prepare('SELECT id, title FROM objects WHERE path = ?');
       for (const s of all('SELECT act, act_label, chapter, chapter_label, path FROM scenes ORDER BY position')) {
         const key = `${s.act}/${s.chapter}`;
         if (seen.has(key)) continue;
         seen.add(key);
         const dir = path.posix.dirname(s.path);
         let title = null;
+        let id = null;
         if (path.posix.basename(dir).startsWith('ch-')) {
           const row = /** @type {any} */ (titleStmt.get(`${dir}/chapter.md`));
           title = row ? row.title : null;
+          id = row && typeof row.id === 'string' ? row.id : null; // v3 Phase 9 M2: the chapter's own id when it has a chapter.md
         }
-        out.push({ act: s.act, act_label: s.act_label, chapter: s.chapter, label: s.chapter_label, title });
+        out.push({ act: s.act, act_label: s.act_label, chapter: s.chapter, label: s.chapter_label, title, ...(id ? { id } : {}) });
       }
       return out;
     },

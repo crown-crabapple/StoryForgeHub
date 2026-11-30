@@ -144,9 +144,9 @@ function SuggestionExcerpt({ item, suggestion }) {
 /**
  * The left column: the selected item, or an empty state. Reads only; the actions are injected.
  * @param {{ item: any | null, suggestion: { data: any, loading: boolean, error: string | null }, context: any, pager: { n: number, total: number, prev: string | null, next: string | null }, hrefFor: (key: string | null) => string,
- *   busy: boolean, error: string | null, actions: any, compare: boolean, onCompare: () => void }} props
+ *   busy: boolean, error: string | null, actions: any, compare: boolean, onCompare: () => void, passCtx?: any }} props
  */
-export function ItemDetail({ item, suggestion, context, pager, hrefFor, busy, error, actions, compare, onCompare }) {
+export function ItemDetail({ item, suggestion, context, pager, hrefFor, busy, error, actions, compare, onCompare, passCtx = null }) {
   if (!item) {
     return (
       <section className="sf-card rq-detail-card" aria-label="Selected item">
@@ -162,6 +162,7 @@ export function ItemDetail({ item, suggestion, context, pager, hrefFor, busy, er
         <span className="rq-id">{item.label}</span>
         <ItemChip item={item} />
         {item.resolved && <span className="sf-chip rq-outcome">{item.outcome}</span>}
+        {item.deferred && <span className="sf-chip rq-outcome">Deferred</span>}
       </p>
       {item.summary && <p className="rq-summary-text">{item.summary}</p>}
       {error && (
@@ -188,7 +189,7 @@ export function ItemDetail({ item, suggestion, context, pager, hrefFor, busy, er
           ))}
         </>
       )}
-      <ReviewActions item={item} busy={busy} actions={actions} compare={compare} onCompare={onCompare} />
+      <ReviewActions item={item} busy={busy} actions={actions} compare={compare} onCompare={onCompare} passCtx={passCtx} />
     </section>
   );
 }

@@ -185,6 +185,12 @@
  *   createTask(bookId: string, args: Record<string, any>): Promise<WriteResult & Record<string, any>>,
  *   setTaskStatus(bookId: string, ref: string, status: string, opts?: { for?: string }): Promise<WriteResult & Record<string, any>>,
  *   setTaskPriority(bookId: string, ref: string, priority: string | null, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   listPasses(bookId: string): Promise<any[] | null>,  (v3 Phase 9 M2)
+ *   createPass(bookId: string, args: { title?: unknown, goals?: unknown }): Promise<WriteResult & Record<string, any>>,
+ *   updatePass(bookId: string, slug: string, patch: Record<string, unknown>, opts?: { baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   archivePass(bookId: string, slug: string): Promise<WriteResult & Record<string, any>>,
+ *   getDeferred(bookId: string): Promise<{ ref: string, at: string, by?: string }[] | null>,
+ *   setDeferred(bookId: string, ref: string, on: boolean, opts?: { by?: string }): Promise<WriteResult & Record<string, any>>,
  *   getLedger(bookId: string): Promise<{ promises: any[], questions: any[], clues: any[], counts: any } | null>,  (M12 W3)
  *   getCast(bookId: string, opts?: { chapter?: number }): Promise<{ scene: string, title: string | null, chapter: number, cast: any[] }[] | null>,
  *   setSceneCast(bookId: string, sceneId: string, args: { cast: { entry: string, role: string }[], baseSha256?: string, dryRun?: boolean }): Promise<StructureResult>,

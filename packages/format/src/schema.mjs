@@ -220,6 +220,18 @@ export const KINDS = {
     // M12 W2 (additive within v1): a workspace doc (planning/workspace/, planning/state/chapter-NN/, planning/development/) says which kind it is; `chapter` is the state doc's chapter.
     fields: { title: 'str', locked: 'bool', workspace: ['book', 'style', 'state', 'other'], chapter: 'int' },
   },
+  // Added v3 Phase 9 M2 (additive within v1): a named editorial pass, under planning/passes/. `items` are review refs (REVIEW_REF_RE). Never story text or canon.
+  pass: {
+    prefix: 'note',
+    required: ['slug', 'title', 'status'],
+    fields: { slug: 'slug', title: 'str', status: ['active', 'done'], goals: 'list', chapters_reviewed: 'list', items: 'list', created: 'any' },
+  },
+  // Added v3 Phase 9 M2 (additive within v1): the book's deferred review items, one file at planning/review/deferred.md. Never story text or canon.
+  'review-state': {
+    prefix: 'note',
+    required: [],
+    fields: { deferred: 'list' },
+  },
   research: {
     prefix: 'note',
     required: ['title'],
@@ -237,7 +249,7 @@ export const KINDS = {
 };
 
 // Added 2026-11-02, M07-J01 (additive within v1): `labels` on book/series (definitions) and on documents (names).
-for (const k of ['series', 'book', 'act', 'chapter', 'scene', 'entry', 'thread', 'event', 'doc', 'task']) KINDS[k].fields.labels = 'list';
+for (const k of ['series', 'book', 'act', 'chapter', 'scene', 'entry', 'thread', 'event', 'doc', 'task', 'pass']) KINDS[k].fields.labels = 'list';
 
 /** Kinds of a typed field in a codex type file (spec 5.1). */
 export const FIELD_KINDS = ['text', 'number', 'date', 'link', 'choice', 'list'];
@@ -296,6 +308,10 @@ export const EDITION_MAX = 80;
 export const DRAFT_VERSION_MAX = 32;
 /** v3 Phase 9 M1: the fixed milestone stages of a book, in order. */
 export const MILESTONE_KEYS = ['outline', 'first_draft', 'revision', 'beta_read', 'final_edit', 'publish'];
+/** v3 Phase 9 M2: a review item: a suggestion id, a task id or a continuity fingerprint, with its source. */
+export const REVIEW_REF_RE = /^(suggestion|task|continuity):[A-Za-z0-9_-]{1,80}$/;
+/** v3 Phase 9 M2: limits of an editorial pass and of the deferred list. */
+export const PASS_LIMITS = Object.freeze({ title: 120, goals: 30, goalText: 200, chapters: 1000, items: 2000, deferred: 2000 });
 const MILESTONE_FIELDS = ['done', 'done_at', 'target'];
 
 /**
@@ -531,6 +547,47 @@ const isDueDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) 
  * @param {{fm:any, file:string}} doc
  * @param {(code:string,file:string,loc:string,msg:string)=>void} add
  */
+/** v3 Phase 9 M2: goals [{ text, done }], chapters_reviewed [chapter ids], items [review refs], a one-line title within limits. */
+function checkPass(doc, add) {
+  const { fm, file } = doc;
+  if (typeof fm.title === 'string' && (fm.title.length > PASS_LIMITS.title || /[\x00-\x1f\x7f]/.test(fm.title))) add('E102', file, 'title', `title must be one line of at most ${PASS_LIMITS.title} characters`);
+  if (Array.isArray(fm.goals)) {
+    if (fm.goals.length > PASS_LIMITS.goals) add('E102', file, 'goals', `a pass has at most ${PASS_LIMITS.goals} goals`);
+    fm.goals.forEach((g, i) => {
+      if (!isPlainMap(g) || typeof g.text !== 'string' || g.text.trim() === '' || g.text.length > PASS_LIMITS.goalText || /[\x00-\x1f\x7f]/.test(g.text)) add('E102', file, `goals[${i}].text`, `goal text must be one line of 1 to ${PASS_LIMITS.goalText} characters`);
+      else if (typeof g.done !== 'boolean') add('E102', file, `goals[${i}].done`, 'done must be true or false');
+    });
+  }
+  if (Array.isArray(fm.chapters_reviewed)) {
+    if (fm.chapters_reviewed.length > PASS_LIMITS.chapters) add('E102', file, 'chapters_reviewed', `at most ${PASS_LIMITS.chapters} chapters`);
+    fm.chapters_reviewed.forEach((c, i) => {
+      if (!isValidId(c, 'chap')) add('E102', file, `chapters_reviewed[${i}]`, 'must be a chapter id (chap_ and a 26-character ULID)');
+    });
+  }
+  if (Array.isArray(fm.items)) {
+    if (fm.items.length > PASS_LIMITS.items) add('E102', file, 'items', `at most ${PASS_LIMITS.items} items`);
+    fm.items.forEach((r, i) => {
+      if (typeof r !== 'string' || !REVIEW_REF_RE.test(r)) add('E102', file, `items[${i}]`, 'item must look like suggestion:<id>, task:<id> or continuity:<fingerprint>');
+    });
+  }
+}
+
+/** v3 Phase 9 M2: deferred [{ ref, at, by? }]. */
+function checkReviewState(doc, add) {
+  const { fm, file } = doc;
+  if (!Array.isArray(fm.deferred)) return;
+  if (fm.deferred.length > PASS_LIMITS.deferred) add('E102', file, 'deferred', `at most ${PASS_LIMITS.deferred} deferred items`);
+  fm.deferred.forEach((d, i) => {
+    if (!isPlainMap(d)) {
+      add('E102', file, `deferred[${i}]`, 'deferred item must be a mapping with ref and at');
+      return;
+    }
+    if (typeof d.ref !== 'string' || !REVIEW_REF_RE.test(d.ref)) add('E102', file, `deferred[${i}].ref`, 'ref must look like suggestion:<id>, task:<id> or continuity:<fingerprint>');
+    if (typeof d.at !== 'string' || Number.isNaN(Date.parse(d.at))) add('E102', file, `deferred[${i}].at`, 'at must be a date and time');
+    if (!isAbsent(d.by) && typeof d.by !== 'string') add('E102', file, `deferred[${i}].by`, 'by must be a string');
+  });
+}
+
 function checkTask(doc, add) {
   const { fm, file } = doc;
   if (isPlainMap(fm.source)) {
@@ -740,6 +797,8 @@ export function checkFields(doc, ctx, add) {
   if (Object.hasOwn(fm, 'by') && isPlainMap(fm.by) && (doc.kind === 'suggestion' || doc.kind === 'receipt' || doc.kind === 'comment')) checkBy(fm.by, file, add);
   if (doc.kind === 'goals' && Array.isArray(fm.goals)) checkGoals(fm.goals, file, add);
   if (doc.kind === 'task') checkTask(doc, add);
+  if (doc.kind === 'pass') checkPass(doc, add);
+  if (doc.kind === 'review-state') checkReviewState(doc, add);
 
   for (const key of ['cover', 'image']) {
     if (Object.hasOwn(spec.fields, key) && typeof fm[key] === 'string' && escapesRoot(fm[key])) {

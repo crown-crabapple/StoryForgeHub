@@ -22,6 +22,7 @@ import { createWriteMethods } from './fs-writes.mjs';
 import { createWorldMethods, fieldDefsOf, labelDefsOf, labelsOfDoc } from './fs-world.mjs';
 import { createGoalMethods } from './fs-goals.mjs';
 import { createTaskMethods } from './fs-tasks.mjs';
+import { createPassMethods } from './passes.mjs';
 import { createLedgerMethods } from './fs-ledger.mjs';
 import { createContextMethods } from './fs-context.mjs';
 import { createInsightReads } from './fs-insights.mjs';
@@ -528,7 +529,7 @@ export function createFsRepository(libraryRoot, options = {}) {
         act = { act: c.act, label: c.act_label, chapters: [] };
         acts.push(act);
       }
-      act.chapters.push({ chapter: c.chapter, label: c.label, title: c.title, scenes: [] });
+      act.chapters.push({ chapter: c.chapter, label: c.label, title: c.title, ...(c.id ? { id: c.id } : {}), scenes: [] });
     }
     for (const s of q.scenes()) {
       const act = /** @type {any} */ (acts.find((a) => a.act === s.act));
@@ -723,11 +724,13 @@ export function createFsRepository(libraryRoot, options = {}) {
         if (!chapter) {
           const dir = path.posix.dirname(s.path);
           let title = null;
+          let id = null;
           if (path.posix.basename(dir).startsWith('ch-')) {
             const ch = await readParsed(abs(`${dir}/chapter.md`));
             title = ch ? str(ch.fm.title) : null;
+            id = ch && typeof ch.fm.id === 'string' ? ch.fm.id : null; // v3 Phase 9 M2
           }
-          chapter = { chapter: s.chapter, label: s.chapter_label, title, scenes: [] };
+          chapter = { chapter: s.chapter, label: s.chapter_label, title, ...(id ? { id } : {}), scenes: [] };
           act.chapters.push(chapter);
         }
         chapter.scenes.push(scenes[i].summary);
@@ -1420,6 +1423,7 @@ export function createFsRepository(libraryRoot, options = {}) {
   const reconcileBook = (p) => manager.reconcile(p, 'write', { full: true });
   Object.assign(repository, createGoalMethods({ root, activity, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook }));
   Object.assign(repository, createTaskMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock }));
+  Object.assign(repository, createPassMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M2
   Object.assign(repository, createLedgerMethods({ repository, readValidate, activity })); // M12 W3: ledgers, chapter cast, knowledge and state events, AI words
   Object.assign(repository, createContextMethods({ repository })); // M12 W6: the chapter context pack (reads only; every repository method it uses is on `repository` by the time it runs)
   Object.assign(repository, createInsightReads({ root, manager, readValidate, activity, now: options.clock }));
