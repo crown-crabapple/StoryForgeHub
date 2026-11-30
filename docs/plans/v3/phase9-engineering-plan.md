@@ -1,6 +1,6 @@
 # Phase 9: engineering plan (new data)
 
-Status: proposed 2026-11-29, waiting for owner approval. Builds the features the owner decided in [Phase 9 data decisions](phase9-data-decisions.md).
+Status: approved 2026-11-29 with the proposed answers to the open questions. ADRs 0012–0014 stay proposed until their milestones (M4–M6) start. Builds the features the owner decided in [Phase 9 data decisions](phase9-data-decisions.md).
 
 ## Principles
 
@@ -129,8 +129,8 @@ Each milestone ends with a full `npm run ci`, a browser check and a stop for own
 - Golden: v1 and MCP goldens unchanged, except where a contract names a deliberate regeneration.
 - Web: model helpers and render tests as in Phase 8.
 
-## Open questions for the owner
+## Answered (2026-11-29)
 
-1. Pass module gate: tie editorial passes to the `continuity` module, the `suggestions` module, or no module (always on)? Proposed: always on.
-2. Notifications in personal mode (one author, no members): only "AI run finished"? Proposed: yes, and hide the bell when there is nothing to show.
-3. Export log retention: 200 rows per book enough? Proposed: yes.
+1. Editorial passes: no module gate (always on).
+2. Notifications in personal mode: only "AI run finished"; the bell is hidden when there is nothing to show.
+3. Export log: 200 rows per book.
