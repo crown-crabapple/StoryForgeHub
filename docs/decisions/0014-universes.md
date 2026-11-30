@@ -1,6 +1,6 @@
 # ADR 0014 — Universes as library records, not a deeper folder level
 
-**Status:** proposed 2026-11-29 (owner decision 2026-11-29: build universes). Plan: [Phase 9 engineering plan](../plans/v3/phase9-engineering-plan.md). Supersedes the "not built" note in [V3-P6](../contracts/V3-P6-series-studio.md).
+**Status:** accepted 2026-11-30 (owner decision 2026-11-29: build universes). Plan: [Phase 9 engineering plan](../plans/v3/phase9-engineering-plan.md). Supersedes the "not built" note in [V3-P6](../contracts/V3-P6-series-studio.md).
 
 ## Context
 

@@ -2,7 +2,7 @@ import { EntryPortrait } from '../platform/EntryPortrait.jsx';
 import { LabelChip } from '../world/LabelChip.jsx';
 import { statementOf } from '../world/entry/canon-model.js';
 import { typeLine } from '../world/entry/entry-model.js';
-import { sharedBadge } from '../world/model.js';
+import { sharedBadge, sharedTitle } from '../world/model.js';
 import { blurbOf, chapterShort, explicitScenes, firstSeen, initialOf, roleLabel, scenesLabel, statusLabel } from './model.js';
 
 /** The round avatar: the entry's image (when it has a usable one) or the initial of its name. @param {{ entry: any, size?: 'card' | 'large' }} props */
@@ -54,7 +54,7 @@ export function CodexCard({ entry, chapters = [], types = [], selected = false, 
       <span className="codex-card-blurb">{statementOf(entry) || blurbOf(entry.sections)}</span>
       {(entry.shared || (entry.labels ?? []).length > 0) && (
         <span className="codex-card-tags">
-          {entry.shared && <span className="shared-badge">{sharedBadge(entry)}</span>}
+          {entry.shared && <span className="shared-badge" title={sharedTitle(entry)}>{sharedBadge(entry)}</span>}
           {(entry.labels ?? []).map((n) => (
             <LabelChip key={n} name={n} defs={labelDefs} />
           ))}

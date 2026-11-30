@@ -20,7 +20,7 @@
       "decision": 1,
       "doc": 4,
       "edition": 1,
-      "entry": 12,
+      "entry": 13,
       "event": 5,
       "goals": 1,
       "library": 1,
@@ -44,7 +44,8 @@
       "synopsis": 1,
       "task": 1,
       "template": 1,
-      "thread": 2
+      "thread": 2,
+      "universe": 1
     },
     "archived_documents": { "clue": 1, "scene": 1 },
     "variant_scenes": 1,

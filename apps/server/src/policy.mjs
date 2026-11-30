@@ -87,6 +87,8 @@ export const WRITE_CLASSES = Object.freeze({
   'book-title': 'admin', 'series-create': 'admin', 'book-move-to-series': 'admin', 'book-detach-from-series': 'admin',
   // V3-P6: a canon snapshot is a record of the series' shared codex kept in the series folder: taking or trashing one is the owner's
   'canon-create': 'admin', 'canon-delete': 'admin',
+  // v3 Phase 9 M6 (ADR 0014): a universe is a library-level record above series (its codex reaches every book of its series): creating, renaming and moving series in and out is the owner's
+  'universe-create': 'admin', 'universe-update': 'admin', 'universe-series': 'admin',
 });
 
 /**
@@ -110,6 +112,7 @@ export function classifyRead(pathname) {
   if ((a === 'plugins' || a === 'webhooks') && parts.length === 2) return { cls: 'admin' }; // M08-J02: the manifests, grants and subscriptions (never a token or a secret)
   if (a === 'recover' || (a === 'ai' && b === 'profiles') || (a === 'library' && b === 'recent')) return { cls: 'admin' };
   if (a === 'library' && parts.length === 2) return { cls: 'read' };
+  if (a === 'universes' && parts.length === 2) return { cls: 'read' }; // v3 Phase 9 M6 (ADR 0014): the universes (names, series slugs, labels; no book content)
   if (a === 'extensions' && (parts.length === 2 || (b === 'active' && parts.length === 3))) return { cls: 'read' }; // V3-P7: the extensions and what the approved ones contribute (no book content)
   if ((a === 'search' || a === 'templates') && parts.length === 2) return { cls: 'read' };
   // M07-J04: the effective preferences (layers, modules) and the library's prompt components

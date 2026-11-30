@@ -256,6 +256,13 @@
  *     Promise<{ ok: true, bookId: string, path: string } | { ok: false, code: string, field: string | null, message: string, diagnostics?: any[] }>,
  *   createSeries(input: { title: string, slug?: string, status?: 'planned' | 'active' | 'complete' | 'archived' }):
  *     Promise<{ ok: true, seriesId: string, slug: string, path: string } | { ok: false, code: string, field: string | null, message: string, diagnostics?: any[] }>,
+ *   listUniverses(): Promise<{ id: string, slug: string, title: string | null, path: string, sha256: string | null, series: string[], labels: { name: string, color: string | null }[], entries: number }[]>,  (v3 Phase 9 M6, ADR 0014: every universe of the library, by slug; sha256 = universe.md, the base_sha256 of an update)
+ *   createUniverse(input: { title: string, slug?: string }):
+ *     Promise<{ ok: true, code: 'OK', universeId: string, slug: string, path: string } | { ok: false, code: string, field: string | null, message: string, diagnostics?: any[] }>,
+ *   updateUniverse(slug: string, patch: { title?: string, labels?: { name: string, color: string }[], base_sha256?: string }):
+ *     Promise<{ ok: true, code: 'OK', slug: string, changed: string[], sha256: string, unchanged?: true } | { ok: false, code: string, field?: string | null, message?: string, current?: null }>,
+ *   setUniverseSeries(slug: string, args: { add?: string, remove?: string }):
+ *     Promise<{ ok: true, code: 'OK', slug: string, series: string[], moved_from: string | null, changed: boolean, unchanged?: true } | { ok: false, code: string, field?: string | null, message?: string }>,
  *   moveBookToSeries(bookId: string, input: { seriesSlug: string, seriesNumber?: number }):
  *     Promise<{ ok: true, bookId: string, path: string, from: string, seriesSlug: string, seriesNumber: number, warning?: string } | { ok: false, code: string, field: string | null, message: string }>,
  *   detachBookFromSeries(bookId: string, input: { expectSeries: string, dryRun?: boolean, copyShared?: boolean }): Promise<any>,  (v3 Phase 6: detach-book.mjs; preview with dryRun)

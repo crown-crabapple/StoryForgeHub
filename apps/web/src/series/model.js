@@ -140,7 +140,7 @@ export const SCENES_SHOWN = 3;
 /**
  * One row per book of the series for the inspector: how it uses the entry, or that it uses its own version.
  * @param {any} usage
- * @returns {{ id: string, title: string, number: number | null, shadowed: boolean, summary: string, scenes: { id: string, title: string }[], moreScenes: number }[]}
+ * @returns {{ id: string, title: string, number: number | null, series: string | null, shadowed: boolean, summary: string, scenes: { id: string, title: string }[], moreScenes: number }[]}
  */
 export function usageRows(usage) {
   return [...(usage?.books ?? [])].sort(byNumber).map((b) => {
@@ -152,12 +152,39 @@ export function usageRows(usage) {
       id: b.id,
       title: b.title || b.slug || 'Untitled book',
       number: typeof b.series_number === 'number' ? b.series_number : null,
+      series: typeof b.series === 'string' && b.series !== '' ? b.series : null,
       shadowed: b.shadowed === true,
       summary: b.shadowed === true ? 'Uses its own version' : use,
       scenes: scenes.slice(0, SCENES_SHOWN),
       moreScenes: Math.max(0, scenes.length - SCENES_SHOWN),
     };
   });
+}
+
+/** The heading of the usage section: a universe entry is used across the universe, a series entry across the series. @param {any} usage */
+export const usageHeading = (usage) => (usage?.scope === 'universe' ? 'Used across the universe' : 'Used across the series');
+
+/**
+ * The usage rows of a universe entry grouped under their series (the book's own series first, then the others by title); a series entry gives one
+ * group with no title. A series whose title is not known (only the book's own series is named by the answer) is shown by its slug.
+ * @param {any} usage
+ * @returns {{ key: string, title: string | null, rows: ReturnType<typeof usageRows> }[]}
+ */
+export function usageGroups(usage) {
+  const rows = usageRows(usage);
+  if (usage?.scope !== 'universe') return rows.length === 0 ? [] : [{ key: '', title: null, rows }];
+  const own = usage?.series?.slug ?? null;
+  const titleOf = (slug) => (slug === own && usage.series.title ? usage.series.title : (slug ?? 'No series'));
+  /** @type {Map<string, any[]>} */
+  const bySeries = new Map();
+  for (const r of rows) {
+    const key = r.series ?? '';
+    if (!bySeries.has(key)) bySeries.set(key, []);
+    bySeries.get(key).push(r);
+  }
+  return [...bySeries.entries()]
+    .map(([key, list]) => ({ key, title: titleOf(key === '' ? null : key), rows: list }))
+    .sort((a, b) => (a.key === own ? -1 : b.key === own ? 1 : a.title.localeCompare(b.title)));
 }
 
 /**

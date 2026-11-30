@@ -1,6 +1,6 @@
 // IDs, slugs and the uniqueness rules over them (E201, E208).
 
-export const ID_PREFIXES = ['lib', 'series', 'book', 'act', 'chap', 'scene', 'entry', 'thread', 'event', 'note', 'rcpt'];
+export const ID_PREFIXES = ['lib', 'series', 'book', 'act', 'chap', 'scene', 'entry', 'thread', 'event', 'note', 'rcpt', 'universe'];
 const ULID = '[0-9A-HJKMNP-TV-Z]{26}';
 export const ID_RE = new RegExp(`^(${ID_PREFIXES.join('|')})_${ULID}$`);
 export const ID_PREFIX_RE = new RegExp(`^(${ID_PREFIXES.join('|')})_`);

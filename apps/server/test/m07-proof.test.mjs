@@ -256,6 +256,9 @@ const SAMPLES = {
   'book-title': ['POST', `${b}/title`],
   'book-metadata': ['PUT', `${b}/metadata`],
   'series-create': ['POST', '/api/series'],
+  'universe-create': ['POST', '/api/universes'],
+  'universe-update': ['POST', '/api/universes/north-realm'],
+  'universe-series': ['POST', '/api/universes/north-realm/series'],
   'book-move-to-series': ['POST', `${b}/move-to-series`],
   'book-detach-from-series': ['POST', `${b}/detach-from-series`],
   'canon-create': ['POST', `${b}/canon`],
@@ -275,7 +278,7 @@ const bodyFor = (route) => (route === 'body' || route === 'scene-raw' || route =
 /** GET paths per class (the class is what classifyRead says; the sample lists are what the sweep covers). */
 const GET_SAMPLES = {
   read: [
-    '/api/health', '/api/status', '/api/library', '/api/books', '/api/search?q=ferry', '/api/templates', '/api/preferences', '/api/prompts', '/api/index/status', '/api/extensions', '/api/extensions/active',
+    '/api/health', '/api/status', '/api/library', '/api/universes', '/api/books', '/api/search?q=ferry', '/api/templates', '/api/preferences', '/api/prompts', '/api/index/status', '/api/extensions', '/api/extensions/active',
     b, `${b}/cover`, `${S}`, `${b}/diagnostics`, `${b}/continuity`, `${b}/threads`, `${b}/timeline`, `${b}/graph`, `${b}/codex/entries`, `${b}/mentions`,
     // private project data: members only, never a share (DECISIONS 12)
     `${b}/receipts`, `${b}/receipts/verify`, `${b}/suggestions`, `${b}/comments`, `${b}/notes`, `${b}/scene-notes`, `${S}/revisions`, `${b}/activity`,

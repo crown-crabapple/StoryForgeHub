@@ -8,6 +8,7 @@ import { STYLE_RULE_IDS, checkStyle, styleFingerprint } from '@storyforge/style'
 import { ExportError, ExportVerificationError, FORMATS, INCLUDE_MODES, RestoreError, createBackup, exportBook, planningZip, restoreBackup } from '@storyforge/export';
 import pkg from '../package.json' with { type: 'json' };
 import { handleAiRead, handleAiWrite } from './ai-routes.mjs';
+import { universesFor } from './book-scope.mjs';
 import { handleIntegrationsRead, handleIntegrationsWrite } from './plugin-admin.mjs';
 import { handleExtensionsRead, handleExtensionsWrite } from './extension-admin.mjs';
 import { checkModule, handlePreferencesRead, handleProfileWrite, moduleOn, styleChecksOf } from './preferences.mjs';
@@ -96,8 +97,10 @@ export async function handleApi(repository, pathname, state, params = new URLSea
     return { status: 200, body: await repository.indexStatus() };
   }
   if (a === 'library' && b === undefined) {
-    return { status: 200, body: await repository.libraryInfo() };
+    return { status: 200, body: { ...(await repository.libraryInfo()), universes: await repository.listUniverses() } }; // v3 Phase 9 M6 (ADR 0014)
   }
+  // v3 Phase 9 M6 (ADR 0014): [{ id, slug, title, path, sha256, series: [slug], labels: [{ name, color }], entries }] (book-scope.mjs narrows it for a limited member)
+  if (a === 'universes' && b === undefined) return { status: 200, body: await universesFor(who?.principal, repository, await repository.listUniverses()) };
   if (a === 'library' && b === 'recent' && c === undefined) {
     if (!state?.host) return NOT_SUPPORTED;
     return { status: 200, body: await state.host.recent() };
@@ -852,6 +855,10 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'POST' && a === 'index' && b === 'rebuild' && c === undefined) return { route: 'index-rebuild' };
   if (method === 'POST' && a === 'books' && b === undefined) return { route: 'book-create' };
   if (method === 'POST' && a === 'series' && b === undefined) return { route: 'series-create' };
+  // v3 Phase 9 M6 (ADR 0014): universes are library-level records, like series (class admin)
+  if (method === 'POST' && a === 'universes' && b === undefined) return { route: 'universe-create' };
+  if (method === 'POST' && a === 'universes' && b !== undefined && c === undefined) return { route: 'universe-update', slug: b };
+  if (method === 'POST' && a === 'universes' && b !== undefined && c === 'series' && d === undefined) return { route: 'universe-series', slug: b };
   if (method === 'POST' && a === 'library' && b === 'open' && c === undefined) return { route: 'library-open' };
   if (method === 'POST' && a === 'library' && b === 'recent' && c === 'remove' && d === undefined) return { route: 'recent-remove' };
   if (method === 'POST' && a === 'library' && b === 'restore' && c === undefined) return { route: 'backup-restore' };
@@ -1358,6 +1365,31 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
         status: taken ? 409 : mine ? 400 : 500,
         body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '', ...(r.diagnostics?.length ? { diagnostics: r.diagnostics } : {}) },
       };
+    }
+    case 'universe-create': {
+      const r = await repository.createUniverse({ title: body.title, slug: body.slug });
+      if (r.ok) return { status: 201, body: { ok: true, universeId: r.universeId, slug: r.slug, path: r.path } };
+      const taken = ['FOLDER_EXISTS', 'SLUG_TAKEN'].includes(r.code);
+      const mine = ['BAD_TITLE', 'BAD_SLUG', 'OUTSIDE_ROOT'].includes(r.code);
+      return {
+        status: taken ? 409 : mine ? 400 : 500,
+        body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '', ...(r.diagnostics?.length ? { diagnostics: r.diagnostics } : {}) },
+      };
+    }
+    case 'universe-update': {
+      if (body.base_sha256 !== undefined && typeof body.base_sha256 !== 'string') return badRequest('base_sha256 must be a string');
+      const r = await repository.updateUniverse(/** @type {string} */ (match.slug), { title: body.title, labels: body.labels, base_sha256: body.base_sha256 });
+      if (r.ok) return { status: 200, body: { ok: true, slug: r.slug, changed: r.changed, sha256: r.sha256, ...(r.unchanged ? { unchanged: true } : {}) } };
+      if (r.code === 'NOT_FOUND') return NOT_FOUND;
+      if (r.code === 'CONFLICT') return { status: 409, body: { error: 'conflict', code: 'CONFLICT', current: r.current ?? null } };
+      return { status: r.code === 'BAD_ARGS' ? 400 : 500, body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' } };
+    }
+    case 'universe-series': {
+      const r = await repository.setUniverseSeries(/** @type {string} */ (match.slug), { add: body.add, remove: body.remove });
+      if (r.ok) return { status: 200, body: { ok: true, slug: r.slug, series: r.series, moved_from: r.moved_from, changed: r.changed } };
+      if (r.code === 'NOT_FOUND') return NOT_FOUND;
+      if (r.code === 'CONFLICT') return { status: 409, body: { error: 'conflict', code: 'CONFLICT', current: r.current ?? null } };
+      return { status: r.code === 'BAD_ARGS' ? 400 : 500, body: { ok: false, code: r.code, field: r.field ?? null, message: r.message ?? '' } };
     }
     case 'book-title': {
       if (typeof body.title !== 'string') return badRequest('expected { title: string, base_sha256?: string }');

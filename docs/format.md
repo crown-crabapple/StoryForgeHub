@@ -29,7 +29,7 @@ my-library/                  any folder; holds one or more books
     .storyforge/             the index and other working files (disposable)
 ```
 
-A book can also sit one level down, inside a series folder that holds a `series.md`. A library is found by looking, not by a list: every folder with a `book.md` is a book.
+A book can also sit one level down, inside a series folder that holds a `series.md`. A library is found by looking, not by a list: every folder with a `book.md` is a book. A library can also hold universes in `_universes/` (see below); that folder is never a book.
 
 ### Canon snapshots (series)
 
@@ -68,6 +68,47 @@ Optional note.
 - `canon/objects/<first two hex digits>/<sha256>` holds the exact bytes of each of those entry files as they were at snapshot time. An object is named by its hash, so snapshots that share an unchanged entry share the object.
 - `canon/` is outside `codex/` and `archive/`, so the shared-world walk does not see it and the validator ignores it. A snapshot file is read by its own reader: a file that fails the rules above is listed as a problem and does not stop anything else.
 - StoryForge never edits a snapshot file. Deleting a snapshot moves its `.md` to the series trash and leaves the objects in place.
+
+### Universes
+
+A universe (v3 Phase 9, additive within v1) is a shared world above several series. It lives in the library folder, beside the books and series, not above them: books and series stay where they are, so older readers still find every book (they just do not see universe entries).
+
+```text
+my-library/
+  _universes/
+    saltmarsh-world/
+      universe.md             the universe: title and the series in it
+      codex/                  universe-wide entries (same layout as a book's codex/)
+      archive/                archived universe entries
+  saltmarsh/                  a series, unchanged
+    series.md
+```
+
+```text
+---
+schema: storyforge.universe/v1
+id: universe_01H00000000000000000000003
+slug: saltmarsh-world
+title: The Saltmarsh World
+series: [saltmarsh]
+labels:
+  - name: Canon
+    color: "#3A5F7D"
+---
+Optional notes about the universe.
+```
+
+- `universe.md` is only read at `_universes/<slug>/universe.md`, and `slug` must equal the folder name (`E102` otherwise). Required: `schema`, `id` (`universe_` and a 26-character ULID), `slug`, `title`. Optional: `series` (a list of series slugs), `labels` (name and colour, like a series), `previous_slugs`.
+- A series belongs to at most one universe. A series slug listed by two universes is `E213` on both files (at `series[i]`). A listed slug that is no series of the library is `W321`.
+- A book looks an entry up in its own codex, then its series', then its universe's. The nearer entry with the same slug wins. A book entry that shadows a universe entry is `W309` (the message names the universe); a series entry that shadows one is `W322`.
+- Universe entries are checked like a series' shared entries. `_universes` is never read as a book or a series.
+- Standalone books join a universe through a one-book series. Backing up one book does not include universe entries; backing up the library does.
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| `E213` | error | A series is listed by more than one universe |
+| `W321` | warning | A universe lists a slug that is no series of the library |
+| `W322` | warning | A series entry has the same slug as an entry of its universe (the series one wins) |
 
 ## Files
 

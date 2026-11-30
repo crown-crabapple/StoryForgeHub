@@ -13,6 +13,9 @@ import { ALL, SORTS, STANDALONE, STATUS_FILTERS, filterBooks, genreOptions } fro
 import { libraryStats } from './overview.js';
 import { readRecent, recentBooks } from './recent.js';
 import { NewBookFlow, NewSeriesFlow, OpenFolderFlow, RestoreFlow } from './StartFlows.jsx';
+import { TemplatesTab } from './TemplatesTab.jsx';
+import { LIBRARY_TABS } from './templates-model.js';
+import { UniversesTab } from './UniversesTab.jsx';
 import './launchpad.css';
 
 const FILTER_LABEL = 'Filter by title, series or pen name';
@@ -53,18 +56,23 @@ function Hero({ cover, title }) {
  *   loading?: boolean,
  *   onRetry?: () => void,
  *   search?: { query: string, hits: Record<string, any> | null, searching?: boolean, failed?: boolean, onClear?: () => void } | null,
- *   initial?: Partial<typeof DEFAULT_FILTERS> & { layout?: 'grid' | 'list' },
+ *   initial?: Partial<typeof DEFAULT_FILTERS> & { layout?: 'grid' | 'list', tab?: 'books' | 'universes' | 'templates' },
  *   recent?: Record<string, { opened?: string, edited?: string }>,
  * }} props
  *   `search`: the top-bar query and its per-book content matches (see mergeSearchHits); null when no search is active.
  *   `initial`: starting filter state (for tests; the page owns the state). `recent`: when each book was last touched here (tests; default: this browser's).
  */
 export function LibraryPage({ books, library = null, error = null, loading = false, onRetry, search = null, initial, recent: recentProp }) {
-  const { layout: initialLayout, ...initialFilters } = initial ?? {};
+  const { layout: initialLayout, tab: initialTab, ...initialFilters } = initial ?? {};
   const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, ...initialFilters });
   const [layout, setLayoutState] = useState(initialLayout ?? readLayout);
   /** Which Start dialog is open: null, 'new', 'new-series', 'open' or 'restore'. */
   const [dialog, setDialog] = useState(null);
+  /** Books, Universes or Templates (kept in this page's state only). */
+  const [tab, setTab] = useState(initialTab === 'templates' || initialTab === 'universes' ? initialTab : 'books');
+  /** The template the New book dialog opens with (a radio value), or null for the default. */
+  const [newTemplate, setNewTemplate] = useState(null);
+  const booksTab = tab === 'books';
   const [recent] = useState(recentProp ?? readRecent); // when each book was last opened or edited in this browser
   const { workspace, update } = useWorkspace();
   const canSwitch = !useStatus().status?.database; // serve --database serves one library: no "Open folder…"
@@ -91,7 +99,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
   const stats = libraryStats(books ?? [], library?.series ?? []);
   const genres = genreOptions(books ?? []);
   const picks = books ? recentBooks(books, recent, RECENT_LIMIT) : [];
-  const launchpad = filters.view === 'launchpad' && filters.series === ALL && !chosen;
+  const launchpad = booksTab && filters.view === 'launchpad' && filters.series === ALL && !chosen;
   const clear = () => {
     setFilters({ ...DEFAULT_FILTERS });
     search?.onClear?.();
@@ -129,11 +137,30 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
       <div className="lp-center">
         <Hero cover={heroCover} title={viewTitle} />
 
+        <div className="chips lp-tabs" role="group" aria-label="Library view">
+          {LIBRARY_TABS.map((t) => (
+            <button key={t.key} type="button" className="chip" aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'universes' && <UniversesTab series={library?.series ?? []} />}
+
+        {tab === 'templates' && (
+          <TemplatesTab
+            onNewBook={(key) => {
+              setNewTemplate(key);
+              setDialog('new');
+            }}
+          />
+        )}
+
         {launchpad && query === '' && <ResumeRow picks={picks.slice(0, RESUME_LIMIT)} workspace={workspace} />}
 
         {launchpad && query === '' && picks.length > 0 && <LibraryActivity picks={picks} />}
 
-        {error && (
+        {booksTab && error && (
           <div role="alert" className="library-error">
             <p className="error">{error}</p>
             {onRetry && (
@@ -144,7 +171,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
           </div>
         )}
 
-        {loading && !books && !error && (
+        {booksTab && loading && !books && !error && (
           <div role="status" aria-label="Loading the library">
             <ul className="card-grid lp-grid">
               {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -154,7 +181,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
           </div>
         )}
 
-        {books && books.length === 0 && !error && (
+        {booksTab && books && books.length === 0 && !error && (
           <section className="empty-state sf-card" aria-labelledby="empty-heading">
             <h2 id="empty-heading">No books here yet.</h2>
             {library?.root && (
@@ -170,7 +197,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
           </section>
         )}
 
-        {(hasBooks || (books && books.length === 0 && !error)) && (
+        {booksTab && (hasBooks || (books && books.length === 0 && !error)) && (
           <section className="sf-card lp-library" aria-labelledby="mylibrary-heading">
             <div className="sf-card-head lp-library-head">
               <h2 id="mylibrary-heading" className="sf-card-title">My Library</h2>
@@ -184,7 +211,13 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
                   List
                 </button>
               </div>
-              <NewMenu canSwitch={canSwitch} onChoose={setDialog} />
+              <NewMenu
+                canSwitch={canSwitch}
+                onChoose={(what) => {
+                  setNewTemplate(null);
+                  setDialog(what);
+                }}
+              />
             </div>
 
             {hasBooks && (
@@ -280,7 +313,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
         <LibraryOverview stats={stats} picks={picks} workspace={workspace} onPickSeries={(slug) => set({ series: slug, view: 'all', collection: null })} />
       )}
 
-      {dialog === 'new' && <NewBookFlow onClose={() => setDialog(null)} />}
+      {dialog === 'new' && <NewBookFlow initialTemplate={newTemplate} onClose={() => setDialog(null)} />}
       {dialog === 'new-series' && <NewSeriesFlow onClose={() => setDialog(null)} />}
       {dialog === 'open' && <OpenFolderFlow onClose={() => setDialog(null)} />}
       {dialog === 'restore' && <RestoreFlow onClose={() => setDialog(null)} />}

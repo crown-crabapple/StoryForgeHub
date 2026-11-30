@@ -4,7 +4,7 @@
 // key's own lines. YAML is never re-serialised.
 import path from 'node:path';
 import { openStore } from '@storyforge/store';
-import { loadBook, loadSeries } from './book.mjs';
+import { loadBook, loadSeries, loadUniverse } from './book.mjs';
 import { editFrontMatterLine, formatYamlText, frontMatterRange, removeFrontMatterLine } from './frontmatter.mjs';
 import { fail, finish, guarded, readBytes } from './ops.mjs';
 import { sha256, SLUG_RE, slugify, ulid } from './util.mjs';
@@ -141,12 +141,18 @@ export function replaceFrontMatterBlock(bytes, key, newLines, { after = [] } = {
  * Open the store, validate the book. Codex commands do not need a clean manuscript: the post-write check refuses *new* errors.
  * `scope: 'series'` (M07-J01): `bookRoot` is a series folder and the documents are its shared entries and type files (paths relative to the series folder);
  * the check then covers every book of the series, since a shared entry can break a book's link. A book in a series is read together with its series.
- * @param {string} bookRoot @param {'book' | 'series'} [scope]
+ * `scope: 'universe'` (v3 Phase 9 M6): `bookRoot` is a universe folder (<library>/_universes/<slug>); the check covers the whole library.
+ * @param {string} bookRoot @param {'book' | 'series' | 'universe'} [scope]
  */
 export async function prepareCodex(bookRoot, scope = 'book') {
-  if (typeof bookRoot !== 'string' || bookRoot === '') return { result: fail(scope === 'series' ? 'REFUSED_NOT_A_SERIES' : 'REFUSED_NOT_A_BOOK', 'bookRoot must be a path') };
+  if (typeof bookRoot !== 'string' || bookRoot === '') return { result: fail(scope === 'series' ? 'REFUSED_NOT_A_SERIES' : scope === 'universe' ? 'REFUSED_NOT_A_UNIVERSE' : 'REFUSED_NOT_A_BOOK', 'bookRoot must be a path') };
   const root = path.resolve(bookRoot);
   const store = await openStore(root);
+  if (scope === 'universe') {
+    const u = await loadUniverse(root);
+    if ('error' in u) return { result: fail(u.error.code, u.error.message) };
+    return { lb: { root, diagnostics: u.diagnostics, book: null, reload: () => loadUniverse(root) }, store, docs: u.docs, links: u.links, shared: null };
+  }
   if (scope === 'series') {
     const s = await loadSeries(root);
     if ('error' in s) return { result: fail(s.error.code, s.error.message) };

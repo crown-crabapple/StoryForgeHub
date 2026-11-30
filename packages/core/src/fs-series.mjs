@@ -55,6 +55,22 @@ export function createSeriesMethods({ root, readValidate, repository, listDir, r
     });
   }
 
+  /** One book's row of a usage answer: link rows, mention count and the scenes that use the entry; `shadowedBy` is true when a nearer shared entry (the series') has the slug. */
+  async function usageRow(result, b, entryId, slug, shadowedBy = false) {
+    const backlinks = (await repository.getBacklinks(b.id, entryId)) ?? [];
+    const mentionRows = (await repository.getMentions(b.id, { entryId })) ?? [];
+    const live = new Map(b.order.map((/** @type {any} */ s) => [s.id, s]));
+    const linking = backlinks.filter((r) => r.src_id !== entryId);
+    const sceneIds = new Set([...linking.filter((r) => r.src_kind === 'scene').map((r) => r.src_id), ...mentionRows.map((r) => r.scene_id)].filter((id) => live.has(id)));
+    const scenes = [...sceneIds]
+      .map((id) => live.get(id))
+      .sort((x, y) => (x.position ?? Infinity) - (y.position ?? Infinity) || cmp(x.id, y.id))
+      .slice(0, MAX_SCENES)
+      .map((s) => ({ id: s.id, title: s.title ?? null }));
+    const shadowed = shadowedBy || (slug !== null && extractDocs(result, b.path).some((d) => !d.archived && ['entry', 'thread', 'event'].includes(d.kind) && d.fm.slug === slug));
+    return { id: b.id, slug: b.slug, title: b.title, series_number: b.series_number, links: linking.length, mentions: mentionRows.reduce((n, r) => n + (Number.isFinite(r.count) ? r.count : 0), 0), scenes, shadowed };
+  }
+
   const libOf = (series, rel) => (series.path === '' ? rel : `${series.path}/${rel}`);
   const liveEntries = (shared) => shared.docs.filter((d) => d.kind === 'entry' && !d.archived && typeof d.fm.id === 'string' && typeof d.fm.slug === 'string' && d.fm.slug !== '');
 
@@ -87,6 +103,24 @@ export function createSeriesMethods({ root, readValidate, repository, listDir, r
     if (!f) return null;
     const r = parseCanonSnapshot(f.bytes.toString('utf8'), slug);
     return r.ok ? r.snapshot : null;
+  }
+
+  /**
+   * The usage of a universe entry (v3 Phase 9 M6): every book of every series of the universe, series by slug then series_number. `scope: 'universe'` and `universe` tell the
+   * caller which layer the entry is in; each row also names its `series` (slug). `shadowed` is also true when the book's series has an entry with the slug (the nearer one wins).
+   */
+  async function universeUsage(ctx, doc, series) {
+    const universe = ctx.shared.universe;
+    const entryId = doc.fm.id;
+    const slug = str(doc.fm.slug);
+    const memberSeries = [...new Set(ctx.result.books.filter((/** @type {any} */ b) => b.series !== null && extractShared(ctx.result, b.path)?.universe?.path === universe.path).map((/** @type {any} */ b) => b.series))].sort(cmp);
+    const books = [];
+    for (const seriesSlug of memberSeries) {
+      const sharedHere = extractShared(ctx.result, ctx.result.books.find((/** @type {any} */ b) => b.series === seriesSlug).path);
+      const seriesHasSlug = slug !== null && (sharedHere?.docs ?? []).some((d) => d.kind === 'entry' && !d.archived && d.fm.slug === slug);
+      for (const b of seriesBooks(ctx.result, { slug: seriesSlug })) books.push({ ...(await usageRow(ctx.result, b, entryId, slug, seriesHasSlug)), series: seriesSlug });
+    }
+    return { shared: true, scope: 'universe', universe: { id: universe.id, slug: universe.slug, title: universe.title }, series, books, hidden: 0 };
   }
 
   const methods = {
@@ -123,24 +157,15 @@ export function createSeriesMethods({ root, readValidate, repository, listDir, r
       const matches = (d) => d.kind === 'entry' && !d.archived && (d.fm.id === ref || d.fm.slug === ref);
       if (extractDocs(ctx.result, ctx.book.path).some(matches)) return { shared: false, series, books: [], hidden: 0 };
       const doc = ctx.shared.docs.find(matches);
+      if (!doc) {
+        const up = ctx.shared.universe?.docs.find(matches);
+        if (up && typeof up.fm.id === 'string') return universeUsage(ctx, up, series);
+      }
       if (!doc || typeof doc.fm.id !== 'string') return null;
       const entryId = doc.fm.id;
       const slug = str(doc.fm.slug);
       const books = [];
-      for (const b of seriesBooks(ctx.result, ctx.shared.series)) {
-        const backlinks = (await repository.getBacklinks(b.id, entryId)) ?? [];
-        const mentionRows = (await repository.getMentions(b.id, { entryId })) ?? [];
-        const live = new Map(b.order.map((/** @type {any} */ s) => [s.id, s]));
-        const linking = backlinks.filter((r) => r.src_id !== entryId);
-        const sceneIds = new Set([...linking.filter((r) => r.src_kind === 'scene').map((r) => r.src_id), ...mentionRows.map((r) => r.scene_id)].filter((id) => live.has(id)));
-        const scenes = [...sceneIds]
-          .map((id) => live.get(id))
-          .sort((x, y) => (x.position ?? Infinity) - (y.position ?? Infinity) || cmp(x.id, y.id))
-          .slice(0, MAX_SCENES)
-          .map((s) => ({ id: s.id, title: s.title ?? null }));
-        const shadowed = slug !== null && extractDocs(ctx.result, b.path).some((d) => !d.archived && ['entry', 'thread', 'event'].includes(d.kind) && d.fm.slug === slug);
-        books.push({ id: b.id, slug: b.slug, title: b.title, series_number: b.series_number, links: linking.length, mentions: mentionRows.reduce((n, r) => n + (Number.isFinite(r.count) ? r.count : 0), 0), scenes, shadowed });
-      }
+      for (const b of seriesBooks(ctx.result, ctx.shared.series)) books.push(await usageRow(ctx.result, b, entryId, slug));
       return { shared: true, series, books, hidden: 0 };
     },
 

@@ -36,6 +36,7 @@ import { createRefMethods } from './resolve-ref.mjs';
 import { createWorkspaceMethods } from './fs-workspace.mjs';
 import { createPlannerMethods } from './fs-planner.mjs';
 import { createSeriesMethods } from './fs-series.mjs';
+import { createUniverseMethods } from './fs-universe.mjs';
 import { countWords } from './word-count.mjs';
 
 /** @typedef {import('./repository.mjs').FileRepository} FileRepository */
@@ -845,9 +846,11 @@ export function createFsRepository(libraryRoot, options = {}) {
       const book = await bookById(bookId);
       const shared = book ? extractShared(await readValidate(), book.path) : null;
       const slugs = new Set(own.filter((o) => o.kind === 'entry').map((o) => o.slug));
-      const extra = (shared?.docs ?? [])
-        .filter((doc) => doc.kind === 'entry' && !doc.archived && typeof doc.fm.id === 'string' && !slugs.has(str(doc.fm.slug)))
-        .map((doc) => ({ id: doc.fm.id, kind: 'entry', slug: str(doc.fm.slug), title: str(doc.fm.name) ?? str(doc.fm.title), type: str(doc.fm.type), shared: true }));
+      const live = (docs) => docs.filter((doc) => doc.kind === 'entry' && !doc.archived && typeof doc.fm.id === 'string' && !slugs.has(str(doc.fm.slug)));
+      const row = (doc, scope) => ({ id: doc.fm.id, kind: 'entry', slug: str(doc.fm.slug), title: str(doc.fm.name) ?? str(doc.fm.title), type: str(doc.fm.type), shared: true, scope });
+      const seriesRows = live(shared?.docs ?? []).map((doc) => row(doc, 'series'));
+      for (const r of seriesRows) slugs.add(r.slug);
+      const extra = [...seriesRows, ...live(shared?.universe?.docs ?? []).map((doc) => row(doc, 'universe'))];
       if (extra.length === 0) return own;
       const key = (o) => (o.title ?? '').toLowerCase();
       return [...own, ...extra].sort((a, b) => cmp(a.kind, b.kind) || cmp(key(a), key(b)) || cmp(a.id, b.id));
@@ -1058,7 +1061,7 @@ export function createFsRepository(libraryRoot, options = {}) {
       }
       // the series' shared world (M07-J01): its type files apply to every book unless the book has a type file of its own; its entries count too
       const shared = extractShared(await readValidate(), book.path);
-      for (const doc of shared?.docs ?? []) {
+      for (const doc of [...(shared?.docs ?? []), ...(shared?.universe?.docs ?? [])]) {
         if (doc.archived) continue;
         if (doc.kind === 'codex-type' && typeof doc.fm.type === 'string' && /^[a-z]+$/.test(doc.fm.type) && !defs.has(doc.fm.type)) {
           defs.set(doc.fm.type, doc);
@@ -1105,10 +1108,15 @@ export function createFsRepository(libraryRoot, options = {}) {
         }
       }
       if (candidates.length === 0 && sharedDocs) {
-        const doc = sharedDocs.docs.find((d) => d.kind === 'entry' && !d.archived && (d.fm.id === ref || d.fm.slug === ref));
-        if (doc) candidates.push({ doc, abs: abs(doc.file), shared: true });
+        const isRef = (d) => d.kind === 'entry' && !d.archived && (d.fm.id === ref || d.fm.slug === ref);
+        const doc = sharedDocs.docs.find(isRef);
+        if (doc) candidates.push({ doc, abs: abs(doc.file), shared: true, scope: 'series' });
+        else {
+          const up = sharedDocs.universe?.docs.find(isRef);
+          if (up) candidates.push({ doc: up, abs: abs(up.file), shared: true, scope: 'universe' });
+        }
       }
-      for (const { doc, abs: file0, shared } of candidates) {
+      for (const { doc, abs: file0, shared, scope } of candidates) {
         const id = str(doc.fm.id);
         const links = id ? await graphOf(bookId) : null;
         const appearsIn = [];
@@ -1138,7 +1146,8 @@ export function createFsRepository(libraryRoot, options = {}) {
           sections: entrySections(doc.body),
           appears_in: appearsIn,
           related,
-          ...(shared && sharedDocs ? { shared: true, series: { slug: sharedDocs.series.slug, title: sharedDocs.series.title, path: sharedDocs.series.path } } : {}),
+          ...(shared && sharedDocs && scope === 'universe' && sharedDocs.universe ? { shared: true, scope, universe: { slug: sharedDocs.universe.slug, title: sharedDocs.universe.title, path: sharedDocs.universe.path } } : {}),
+          ...(shared && sharedDocs && scope === 'series' ? { shared: true, scope, series: { slug: sharedDocs.series.slug, title: sharedDocs.series.title, path: sharedDocs.series.path } } : {}),
         };
       }
       return null;
@@ -1171,9 +1180,12 @@ export function createFsRepository(libraryRoot, options = {}) {
       const sharedWorld = extractShared(result, book.path);
       const series = sharedWorld ? { id: sharedWorld.series.id, slug: sharedWorld.series.slug, title: sharedWorld.series.title, path: sharedWorld.series.path } : null;
       const seriesDocs = new Set(sharedWorld?.docs ?? []);
-      for (const doc of [...extractDocs(result, book.path), ...(sharedWorld?.docs ?? [])]) {
+      const universe = sharedWorld?.universe ? { id: sharedWorld.universe.id, slug: sharedWorld.universe.slug, title: sharedWorld.universe.title, path: sharedWorld.universe.path } : null;
+      const universeDocs = new Set(sharedWorld?.universe?.docs ?? []);
+      for (const doc of [...extractDocs(result, book.path), ...(sharedWorld?.docs ?? []), ...(sharedWorld?.universe?.docs ?? [])]) {
         if (doc.kind !== 'entry' || typeof doc.fm.id !== 'string') continue;
-        const isShared = seriesDocs.has(doc);
+        const inUniverse = universeDocs.has(doc);
+        const isShared = seriesDocs.has(doc) || inUniverse;
         const id = doc.fm.id;
         /** @type {Map<string, any>} */
         const byScene = new Map();
@@ -1196,7 +1208,8 @@ export function createFsRepository(libraryRoot, options = {}) {
         const c = isShared ? { state: 'none' } : await resolveCover(book.path, image);
         const st = await stat(abs(doc.file)).catch(() => null);
         entries.push({
-          ...(isShared && series ? { shared: true, series: { slug: series.slug, title: series.title } } : {}),
+          ...(isShared && !inUniverse && series ? { shared: true, scope: 'series', series: { slug: series.slug, title: series.title } } : {}),
+          ...(inUniverse && universe ? { shared: true, scope: 'universe', universe: { slug: universe.slug, title: universe.title } } : {}),
           ...(labelsOfDoc(doc.fm).length > 0 ? { labels: labelsOfDoc(doc.fm) } : {}),
           id,
           slug: str(doc.fm.slug),
@@ -1223,7 +1236,7 @@ export function createFsRepository(libraryRoot, options = {}) {
         });
       }
       entries.sort((a, b) => cmp((a.name ?? '').toLowerCase(), (b.name ?? '').toLowerCase()) || cmp(a.id, b.id));
-      return { entries, chapters, ...(series ? { series } : {}) };
+      return { entries, chapters, ...(series ? { series } : {}), ...(universe ? { universe } : {}) };
     },
 
     /**
@@ -1322,13 +1335,20 @@ export function createFsRepository(libraryRoot, options = {}) {
       if (!book) return [];
       const own = forBook(result.diagnostics, book.path);
       // the shared entries' own problems (M07-J01): shown in the problems list of every book of the series, badged "Series"
-      const series = extractShared(result, book.path)?.series;
+      const world = extractShared(result, book.path);
+      const series = world?.series;
       if (!series) return own;
       const at = series.path === '' ? '' : `${series.path}/`;
       const shared = result.diagnostics
         .filter((d) => d.file === `${at}series.md` || d.file.startsWith(`${at}codex/`) || d.file.startsWith(`${at}archive/`))
         .map((d) => ({ ...d, scope: 'series', series: series.slug }));
-      return [...own, ...shared];
+      // v3 Phase 9 M6: the universe's own problems, badged "Universe", in every book of every member series
+      const up = world.universe;
+      const uat = up ? `${up.path}/` : null;
+      const fromUniverse = uat === null ? [] : result.diagnostics
+        .filter((d) => d.file === `${uat}universe.md` || d.file.startsWith(`${uat}codex/`) || d.file.startsWith(`${uat}archive/`))
+        .map((d) => ({ ...d, scope: 'universe', universe: up.slug }));
+      return [...own, ...shared, ...fromUniverse];
     },
   };
   // Act titles and scene-less acts / chapters come from act.md / chapter.md (FORMAT-v1 4.5: metadata without
@@ -1425,6 +1445,19 @@ export function createFsRepository(libraryRoot, options = {}) {
         const { doc } = await loadDoc(abs(libRel), libRel, libRel, noop);
         return doc ?? null;
       },
+    }),
+  );
+  // v3 Phase 9 M6 (ADR 0014): universes (list, create, retitle, which series belong). Universe entry writes are in the world methods above.
+  Object.assign(
+    repository,
+    createUniverseMethods({
+      root,
+      readValidate,
+      reconcile: (p) => manager.reconcile(p, 'write', { full: true }),
+      afterWrite: (p) => manager.afterWrite(p),
+      libraryKind: () => createProbe.libraryKind(),
+      seriesSlugs: async () => (await seriesList()).map((s) => s.slug),
+      rescan: () => watcher.rescan(),
     }),
   );
   // M07-J02: goals and session rows, revision tasks, the Insights numbers

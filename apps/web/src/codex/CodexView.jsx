@@ -14,7 +14,7 @@ import { RailSuggestions } from '../suggestions/RailSuggestions.jsx';
 import { suggestionsUrl } from '../suggestions/model.js';
 import { impactOf, usageUrl } from '../series/model.js';
 import { Dialog } from '../shell/Dialog.jsx';
-import { SHARED_NOTICE, crossBookTarget } from '../world/model.js';
+import { crossBookTarget, sharedNotice } from '../world/model.js';
 import { CodexPage } from './CodexPage.jsx';
 import { ChangeSlugDialog, EditFieldsDialog, NewEntryDialog, NewTypeDialog } from './dialogs.jsx';
 import { EntryBodyEditor } from './EntryBodyEditor.jsx';
@@ -67,6 +67,7 @@ export function CodexView({ bookId, search = '', places = false }) {
   const entries = useMemo(() => list?.entries ?? [], [list]);
   const chapters = list?.chapters ?? [];
   const series = list?.series ?? null;
+  const universe = list?.universe ?? null; // the book's series is in a universe (ADR 0014)
   const labelDefs = useMemo(
     () => (labelData ? [...labelData.book.labels.map((l) => ({ ...l, scope: 'book' })), ...(labelData.series?.labels ?? []).map((l) => ({ ...l, scope: 'series' }))] : null),
     [labelData],
@@ -99,7 +100,8 @@ export function CodexView({ bookId, search = '', places = false }) {
     return e ? { id: e.id, name: e.name } : null;
   };
   const takenSlugs = new Set((objects ?? []).map((o) => o.slug).filter(Boolean));
-  const sharedSlugs = new Set(entries.filter((e) => e.shared).map((e) => e.slug).filter(Boolean));
+  const sharedSlugs = new Set(entries.filter((e) => e.shared && e.scope !== 'universe').map((e) => e.slug).filter(Boolean));
+  const universeSlugs = new Set(entries.filter((e) => e.scope === 'universe').map((e) => e.slug).filter(Boolean));
   const linkOf = (ref) => crossBookTarget(ref, targets, bookId, (b, id) => codexHref(b, { entry: id }));
   const go = (next) => navigate(places ? placesHref(bookId, { entry: next.entry ?? null }) : codexHref(bookId, next));
 
@@ -114,7 +116,7 @@ export function CodexView({ bookId, search = '', places = false }) {
   }
 
   /** Dry-run every request, then show the preview. `entryId` (with `shared`): the shared entry changed, whose impact on the other books is said first. */
-  async function startPreview(title, requests, then = {}, { shared = false, entryId = null } = {}) {
+  async function startPreview(title, requests, then = {}, { shared = false, entryId = null, scope = null } = {}) {
     setBusy(true);
     const impact = shared && entryId ? await impactText(entryId) : null;
     const changes = [];
@@ -138,7 +140,7 @@ export function CodexView({ bookId, search = '', places = false }) {
       changes,
       notes: sources.length > 0 ? [{ heading: 'These scenes and entries link to it. They keep working, but will show a warning (W303):', items: sources }] : [],
       error: failure,
-      notice: shared ? (impact ? `${SHARED_NOTICE} ${impact}` : SHARED_NOTICE) : null,
+      notice: shared ? (impact ? `${sharedNotice({ scope })} ${impact}` : sharedNotice({ scope })) : null,
       warnings,
       then,
     });
@@ -233,8 +235,8 @@ export function CodexView({ bookId, search = '', places = false }) {
           setBump((n) => n + 1);
           return res.status >= 200 && res.status < 300 ? null : explainCodexFailure(res.status, res.json);
         },
-    onArchive: () => startPreview(`Archive ${entry.name}`, [archiveRequest(bookId, entry.id)], { entry: null, type: typeKey }, { shared: entry.shared, entryId: entry.id }),
-    onRestore: () => startPreview(`Restore ${entry.name}`, [restoreRequest(bookId, entry.id)], { entry: entry.id, type: entry.type }, { shared: entry.shared, entryId: entry.id }),
+    onArchive: () => startPreview(`Archive ${entry.name}`, [archiveRequest(bookId, entry.id)], { entry: null, type: typeKey }, { shared: entry.shared, entryId: entry.id, scope: entry.scope }),
+    onRestore: () => startPreview(`Restore ${entry.name}`, [restoreRequest(bookId, entry.id)], { entry: entry.id, type: entry.type }, { shared: entry.shared, entryId: entry.id, scope: entry.scope }),
     // a book's own entry can move into its series' codex; a shared one can be copied into the book (it then shadows the shared entry, W309)
     onMoveToSeries: series && !entry.shared ? () => startPreview(`Move ${entry.name} to the series`, [moveToSeriesRequest(bookId, entry.id)], { entry: entry.id, type: entry.type }) : undefined,
     onCopyIntoBook: entry.shared ? () => startPreview(`Copy ${entry.name} into this book`, [copyToBookRequest(bookId, entry.id)], { entry: 'result', type: entry.type }) : undefined,
@@ -319,9 +321,11 @@ export function CodexView({ bookId, search = '', places = false }) {
           takenSlugs={takenSlugs}
           series={series}
           sharedSlugs={sharedSlugs}
+          universe={universe}
+          universeSlugs={universeSlugs}
           defaultType={typeKey !== 'all' && typeKey !== 'archived' ? typeKey : null}
           onClose={() => setDialog(null)}
-          onPreview={(title, requests, then) => startPreview(title, requests, { entry: 'result', type: null, ...then }, { shared: then?.where === 'series' })}
+          onPreview={(title, requests, then) => startPreview(title, requests, { entry: 'result', type: null, ...then }, { shared: then?.where === 'series' || then?.where === 'universe', scope: then?.where })}
         />
       )}
       {dialog?.kind === 'type' && <NewTypeDialog bookId={bookId} types={typeList} onClose={() => setDialog(null)} onPreview={(title, requests) => startPreview(title, requests, {})} />}
@@ -333,23 +337,23 @@ export function CodexView({ bookId, search = '', places = false }) {
           types={typeList}
           labelDefs={labelDefs}
           onClose={() => setDialog(null)}
-          onPreview={(title, requests) => startPreview(title, requests, {}, { shared: dialog.entry.shared, entryId: dialog.entry.id })}
+          onPreview={(title, requests) => startPreview(title, requests, {}, { shared: dialog.entry.shared, entryId: dialog.entry.id, scope: dialog.entry.scope })}
         />
       )}
       {dialog?.kind === 'slug' && (
         <ChangeSlugDialog
           bookId={bookId}
           entry={dialog.entry}
-          takenSlugs={dialog.entry.shared ? sharedSlugs : takenSlugs}
+          takenSlugs={dialog.entry.scope === 'universe' ? universeSlugs : dialog.entry.shared ? sharedSlugs : takenSlugs}
           onClose={() => setDialog(null)}
-          onPreview={(title, requests) => startPreview(title, requests, {}, { shared: dialog.entry.shared, entryId: dialog.entry.id })}
+          onPreview={(title, requests) => startPreview(title, requests, {}, { shared: dialog.entry.shared, entryId: dialog.entry.id, scope: dialog.entry.scope })}
         />
       )}
       {impactAsk && (
         <Dialog label={`Change the text of ${impactAsk.entry.name}`} onClose={() => setImpactAsk(null)} className="series-dialog">
           <h2>{`Change the text of ${impactAsk.entry.name}?`}</h2>
           <p className="shared-notice" role="note">
-            {`${SHARED_NOTICE} ${impactAsk.text}`}
+            {`${sharedNotice(impactAsk.entry)} ${impactAsk.text}`}
           </p>
           <p className="muted">The text saves automatically while you type, and each save can be undone.</p>
           <div className="dialog-actions">

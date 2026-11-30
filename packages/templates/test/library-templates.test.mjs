@@ -144,6 +144,35 @@ test('templateFromBook keeps labels, _types and planning docs and threads, drops
   assert.deepEqual(result.diagnostics, [], 'the saved template.md is valid');
 });
 
+test('templateFromBook keeps preferences.interior and drops every other preferences key; no interior means no preferences', async () => {
+  const withPrefs = async (prefs) => {
+    const src = await copyFixture('valid/salt-orchard');
+    const file = path.join(src, 'book.md');
+    const text = (await fs.readFile(file, 'utf8')).replace(/\r\n/g, '\n').replace(/^preferences:\n(?: .*\n)*/m, '');
+    await fs.writeFile(file, text.replace(/^---\n/, `---\n${prefs}\n`), 'utf8');
+    return src;
+  };
+  const both = 'preferences:\n  ai:\n    level: planner\n  interior:\n    version: 1\n    trim: "5.5x8.5"\n    fontSize: 11\n  checks:\n    grammar:\n      enabled: true';
+  const files = await templateFromBook(await withPrefs(both), { name: 'with-interior', title: 'With interior' });
+  const book = files.get('book/book.md').toString('utf8');
+  assert.match(book, /^preferences:\n {2}interior:\n {4}version: 1\n {4}trim: "5\.5x8\.5"\n {4}fontSize: 11$/m);
+  assert.doesNotMatch(book, /level: planner|^ {2}ai:|^ {2}checks:|grammar/m);
+
+  const noInterior = await templateFromBook(await withPrefs('preferences:\n  ai:\n    level: planner'), { name: 'no-interior', title: 'No interior' });
+  assert.doesNotMatch(noInterior.get('book/book.md').toString('utf8'), /^preferences:/m);
+  const none = await templateFromBook(await copyFixture('valid/salt-orchard'), { name: 'none', title: 'None' });
+  assert.doesNotMatch(none.get('book/book.md').toString('utf8'), /^preferences:/m);
+
+  // a book made from it carries the interior
+  const lib = await tmp();
+  await writeTree(path.join(lib, '_templates', 'with-interior'), files);
+  const rendered = await renderTemplate('with-interior', VARS, { libraryRoot: lib });
+  assert.match(rendered.get('book.md').toString('utf8'), /^ {2}interior:$/m);
+  const out = path.join(await tmp(), 'a-new-book');
+  await writeTree(out, rendered);
+  assert.deepEqual((await validate(out)).diagnostics.filter((d) => d.severity === 'error'), []);
+});
+
 test('templateFromBook refuses a bad name, and is deterministic', async () => {
   const src = await copyFixture('valid/salt-orchard');
   await assert.rejects(templateFromBook(src, { name: 'Bad Name', title: 'x' }), { code: 'BAD_TEMPLATE_NAME' });

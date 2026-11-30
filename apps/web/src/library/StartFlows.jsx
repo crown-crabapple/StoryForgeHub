@@ -28,8 +28,8 @@ function Waiting({ label, error, onClose }) {
   );
 }
 
-/** The New book dialog with its data (templates, series, pen names) loaded. On success it opens the new book. */
-export function NewBookFlow({ onClose }) {
+/** The New book dialog with its data (templates, series, pen names) loaded. `initialTemplate` preselects a template (radio value). On success it opens the new book. */
+export function NewBookFlow({ onClose, initialTemplate = null }) {
   const templates = useApi('/api/templates');
   const library = useApi('/api/library');
   const error = templates.error ?? library.error;
@@ -41,6 +41,7 @@ export function NewBookFlow({ onClose }) {
       templates={templates.data}
       series={library.data.series ?? []}
       penNames={library.data.pen_names ?? []}
+      initialTemplate={initialTemplate}
       onClose={onClose}
       onCreated={(r) => window.location.assign(`/books/${encodeURIComponent(r.bookId)}`)}
     />

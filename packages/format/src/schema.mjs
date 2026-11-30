@@ -19,6 +19,12 @@ export const KINDS = {
     required: ['slug', 'title', 'status'],
     fields: { slug: 'slug', title: 'str', status: ['planned', 'active', 'complete', 'archived'], previous_slugs: 'list' },
   },
+  // v3 Phase 9 M6 (ADR 0014, additive within v1): a library-level record above series, at _universes/<slug>/universe.md
+  universe: {
+    prefix: 'universe',
+    required: ['slug', 'title'],
+    fields: { slug: 'slug', title: 'str', series: 'list', previous_slugs: 'list' },
+  },
   book: {
     prefix: 'book',
     required: ['slug', 'title', 'profile', 'status'],
@@ -265,7 +271,7 @@ export const KINDS = {
 };
 
 // Added 2026-11-02, M07-J01 (additive within v1): `labels` on book/series (definitions) and on documents (names).
-for (const k of ['series', 'book', 'act', 'chapter', 'scene', 'entry', 'thread', 'event', 'doc', 'task', 'pass', 'decision']) KINDS[k].fields.labels = 'list';
+for (const k of ['series', 'universe', 'book', 'act', 'chapter', 'scene', 'entry', 'thread', 'event', 'doc', 'task', 'pass', 'decision']) KINDS[k].fields.labels = 'list';
 
 /** Kinds of a typed field in a codex type file (spec 5.1). */
 export const FIELD_KINDS = ['text', 'number', 'date', 'link', 'choice', 'list'];
@@ -486,7 +492,7 @@ function checkCast(cast, file, add) {
  */
 function checkLabels(doc, add) {
   const { fm, file } = doc;
-  if (doc.kind === 'book' || doc.kind === 'series') {
+  if (doc.kind === 'book' || doc.kind === 'series' || doc.kind === 'universe') {
     const seen = new Set();
     fm.labels.forEach((l, i) => {
       if (!isPlainMap(l)) {
@@ -881,6 +887,11 @@ export function checkFields(doc, ctx, add) {
     fm.pen_names.forEach((p, i) => {
       if (!isPlainMap(p)) add('E102', file, `pen_names[${i}]`, 'pen name must be a mapping with name and slug');
       else if (!isValidSlug(p.slug)) add('E102', file, `pen_names[${i}].slug`, 'pen name slug must be a valid slug');
+    });
+  }
+  if (doc.kind === 'universe' && Array.isArray(fm.series)) {
+    fm.series.forEach((s, i) => {
+      if (!isValidSlug(s)) add('E102', file, `series[${i}]`, 'list item must be a series slug');
     });
   }
   if (doc.kind === 'entry' && Array.isArray(fm.related)) {

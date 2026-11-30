@@ -213,7 +213,7 @@ const render = (blocks, body) => `---\n${blocks.flatMap((b) => b.lines).join('\n
 
 /** Front matter keys a template keeps, per kind. Everything else (story text, canon, per-book state) is dropped. */
 const KEEP = {
-  book: ['schema', 'id', 'slug', 'title', 'series_number', 'pen_name', 'profile', 'status', 'genre', 'word_target', 'daily_word_goal', 'cover_color', 'language', 'labels'],
+  book: ['schema', 'id', 'slug', 'title', 'series_number', 'pen_name', 'profile', 'status', 'genre', 'word_target', 'daily_word_goal', 'cover_color', 'language', 'labels', 'preferences'],
   act: ['schema', 'id', 'act', 'title', 'labels'],
   chapter: ['schema', 'id', 'chapter', 'label', 'title', 'labels'],
   scene: ['schema', 'id', 'title', 'act', 'chapter', 'sequence', 'status', 'labels'],
@@ -223,8 +223,30 @@ const KEEP = {
 };
 
 /**
+ * The lines of a `preferences:` block cut down to its `interior:` sub-key, or null when the book has no interior preferences.
+ * Block style is copied byte for byte; any other style is rewritten from the parsed value as flow YAML.
+ * @param {string[]} lines the block's lines (the `preferences:` line first) @param {any} value the parsed `preferences`
+ * @returns {string[] | null}
+ */
+function interiorLines(lines, value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !value.interior || typeof value.interior !== 'object') return null;
+  if (/^preferences:\s*(#.*)?$/.test(lines[0])) {
+    const indentOf = (l) => /^ */.exec(l)[0].length;
+    const body = lines.slice(1).filter((l) => l.trim() !== '');
+    const base = body.length > 0 ? indentOf(body[0]) : 0;
+    const start = body.findIndex((l) => indentOf(l) === base && /^interior\s*:/.test(l.trim()));
+    if (base > 0 && start >= 0) {
+      let end = start + 1;
+      while (end < body.length && indentOf(body[end]) > base) end++;
+      return ['preferences:', ...body.slice(start, end)];
+    }
+  }
+  return ['preferences:', `  interior: ${JSON.stringify(value.interior)}`];
+}
+
+/**
  * A reusable template from a book (spec: "Save book as template"). It keeps the acts, chapters, scene titles, sequence and
- * status, the codex `_types`, labels (in book.md), planning docs and plot threads. It drops scene, entry and thread bodies, codex entries
+ * status, the codex `_types`, labels and the interior preferences (in book.md), planning docs and plot threads. It drops scene, entry and thread bodies, codex entries
  * and their fields, timeline events, continuity exceptions, research, receipts, suggestions, AI records, activity, `legacy/`,
  * `provenance/`, `assets/` and `archive/`. Every ID becomes a `{{id:<key>}}` placeholder, so each book made from the template
  * gets fresh IDs; the book's slug, title, series number and pen name become the usual placeholders.
@@ -309,6 +331,15 @@ export async function templateFromBook(bookRoot, meta) {
   for (const { rel, kind, fm, parsed } of kept) {
     const wanted = new Set(KEEP[kind]);
     const blocks = parsed.blocks.filter((b) => wanted.has(b.key));
+    if (kind === 'book') {
+      // preferences: only the interior rules are kept (the rest is per-author or per-book state)
+      const at = blocks.findIndex((b) => b.key === 'preferences');
+      if (at >= 0) {
+        const lines = interiorLines(blocks[at].lines, fm.preferences);
+        if (lines) blocks[at].lines = lines;
+        else blocks.splice(at, 1);
+      }
+    }
     const set = (key, line) => {
       const b = blocks.find((x) => x.key === key);
       if (b) b.lines = [line];
