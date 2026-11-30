@@ -215,3 +215,17 @@ test('a preferred term may set caseSensitive (true or false) and nothing else ex
   assert.ok(at({ use: 'Grey', avoid: ['Gray'], caseSensitive: 'yes' }).some((p) => p.location.endsWith('caseSensitive')));
   assert.ok(at({ use: 'Grey', avoid: ['Gray'], other: 1 }).some((p) => p.location.endsWith('other')));
 });
+
+test('typography.paper is cream (the built-in) or dark; anything else is a problem at typography.paper, and a layer can set it alone', () => {
+  assert.equal(BUILTIN.typography.paper, 'cream');
+  assert.deepEqual(preferenceProblems('typography', { paper: 'dark' }), []);
+  assert.deepEqual(preferenceProblems('typography', { paper: 'cream' }), []);
+  for (const bad of ['white', '', 1, null]) {
+    const [p] = preferenceProblems('typography', { paper: bad });
+    assert.equal(p.location, 'typography.paper', String(bad));
+    assert.match(p.message, /cream, dark/);
+  }
+  const { values } = resolvePreferences({ profile: { typography: { paper: 'dark' } }, library: { typography: { size: 20 } } });
+  assert.equal(values.typography.paper, 'dark');
+  assert.equal(values.typography.size, 20);
+});

@@ -134,6 +134,37 @@ export const HIGH_CONTRAST_EXTRA = Object.freeze({
   '--shadow-3': '0 0 0 2px var(--text)',
 });
 
+/**
+ * The dark paper (`typography.paper: dark`): every paper colour, marks included, for a dark sheet behind the manuscript. High contrast keeps black and white; every other
+ * theme (light and custom ones too) gets the warm dark sheet. Pairs: text and muted text 4.5:1 on the paper, text 4.5:1 on the selection, the focus ring 3:1, and the marks
+ * (danger, warning, ok) 4.5:1 (test/paper-color.test.mjs).
+ */
+export const DARK_PAPER = Object.freeze({
+  warm: Object.freeze({
+    '--paper-bg': '#1C1611',
+    '--paper-text': '#EDE3D4',
+    '--paper-muted': '#B8A892',
+    '--paper-selection': '#5A3A1D',
+    '--paper-focus': '#E3A466',
+    '--paper-danger': '#F2948A',
+    '--paper-warning': '#E6B85C',
+    '--paper-ok': '#86CF98',
+  }),
+  'high-contrast': Object.freeze({
+    '--paper-bg': '#000000',
+    '--paper-text': '#FFFFFF',
+    '--paper-muted': '#D6D6D6',
+    '--paper-selection': '#0033B3',
+    '--paper-focus': '#FFD400',
+    '--paper-danger': '#FF8A80',
+    '--paper-warning': '#FFD400',
+    '--paper-ok': '#7CFC9A',
+  }),
+});
+
+/** The dark paper's colours for a theme (its resolved name). @param {string} themeName @returns {Record<string, string>} */
+export const darkPaper = (themeName) => ({ ...(themeName === 'high-contrast' ? DARK_PAPER['high-contrast'] : DARK_PAPER.warm) });
+
 /** The built-in themes by name, with their label and the `color-scheme` the browser should assume. `extra` is the per-theme v3 tokens beyond `tokens`. */
 export const BUILTIN_THEMES = [
   { name: 'dark', label: 'Dark (reference)', scheme: 'dark', tokens: DARK, extra: DARK_EXTRA },
