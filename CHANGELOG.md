@@ -6,6 +6,7 @@ All notable changes to StoryForge are listed here. The format follows [Keep a Ch
 
 ### Added
 
+- **`--app`: StoryForge in its own window.** `serve --app` opens Edge or Chrome in app mode (own profile per port, no tabs); closing the window stops the server. `StoryForge.cmd` and `storyforge.sh` now use it instead of `--open`, which still opens a browser tab. Without Edge or Chrome it falls back to a tab; in shared mode it is ignored.
 - **Library sync.** A personal-mode StoryForge can sync chosen books both ways with a shared-mode host, by hand (**Sync now**), using a device sync key made under **Settings, Sync keys** (`/api/sync/v1`, `sync-keys.json`). Conflicts are shown and never overwritten. See [docs/sync.md](docs/sync.md) and [ADR 0016](docs/decisions/0016-library-sync.md).
 
 ## [0.3.0] - 2026-12-01

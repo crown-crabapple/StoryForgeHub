@@ -11,7 +11,7 @@ import { REPO_ROOT, copyFixture } from './helpers.mjs';
 import { makeHome } from './ai-helpers.mjs';
 import { MAIN, killAll, waitFor } from './proc-helpers.mjs';
 import { HELP, HELP_COMMANDS } from '../src/help.mjs';
-import { openerCommand } from '../src/open-browser.mjs';
+import { appBrowserPath, appWindowArgs, appWindowCommand, openerCommand } from '../src/open-browser.mjs';
 
 after(killAll);
 
@@ -187,6 +187,117 @@ test('the system opener is the right program on each platform and nothing but lo
   assert.deepEqual(openerCommand(url, { platform: 'linux', env: { STORYFORGE_OPENER: '["node","x.mjs"]' } }), { command: 'node', args: ['x.mjs', url] });
 });
 
+test('appBrowserPath: the env override first, then Edge before Chrome per platform, null when nothing is installed', async () => {
+  const none = () => false;
+  const only = (...files) => (f) => files.includes(f);
+  assert.equal(await appBrowserPath({ platform: 'win32', env: { STORYFORGE_APP_BROWSER: 'X:\\fake.exe' }, exists: none }), 'X:\\fake.exe');
+  const win = { 'ProgramFiles(x86)': 'C:\\PF86', ProgramFiles: 'C:\\PF', LOCALAPPDATA: 'C:\\Local' };
+  const edge86 = 'C:\\PF86\\Microsoft\\Edge\\Application\\msedge.exe';
+  const edge = 'C:\\PF\\Microsoft\\Edge\\Application\\msedge.exe';
+  const chrome = 'C:\\PF\\Google\\Chrome\\Application\\chrome.exe';
+  const chrome86 = 'C:\\PF86\\Google\\Chrome\\Application\\chrome.exe';
+  const chromeLocal = 'C:\\Local\\Google\\Chrome\\Application\\chrome.exe';
+  assert.equal(await appBrowserPath({ platform: 'win32', env: win, exists: only(edge86, edge, chrome) }), edge86);
+  assert.equal(await appBrowserPath({ platform: 'win32', env: win, exists: only(edge, chrome) }), edge);
+  assert.equal(await appBrowserPath({ platform: 'win32', env: win, exists: only(chrome, chrome86, chromeLocal) }), chrome);
+  assert.equal(await appBrowserPath({ platform: 'win32', env: win, exists: only(chrome86, chromeLocal) }), chrome86);
+  assert.equal(await appBrowserPath({ platform: 'win32', env: win, exists: only(chromeLocal) }), chromeLocal);
+  assert.equal(await appBrowserPath({ platform: 'win32', env: win, exists: none }), null);
+  assert.equal(await appBrowserPath({ platform: 'win32', env: {}, exists: () => true }), null, 'no program folders known');
+  const mac = ['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'];
+  assert.equal(await appBrowserPath({ platform: 'darwin', env: {}, exists: only(...mac) }), mac[0]);
+  assert.equal(await appBrowserPath({ platform: 'darwin', env: {}, exists: only(mac[1], mac[2]) }), mac[1]);
+  assert.equal(await appBrowserPath({ platform: 'darwin', env: {}, exists: only(mac[2]) }), mac[2]);
+  assert.equal(await appBrowserPath({ platform: 'darwin', env: {}, exists: none }), null);
+  const env = { PATH: '/usr/local/bin:/usr/bin' };
+  assert.equal(await appBrowserPath({ platform: 'linux', env, exists: only('/usr/bin/chromium', '/usr/bin/google-chrome', '/usr/local/bin/chromium-browser') }), '/usr/bin/google-chrome');
+  assert.equal(await appBrowserPath({ platform: 'linux', env, exists: only('/usr/bin/chromium', '/usr/local/bin/chromium-browser') }), '/usr/bin/chromium');
+  assert.equal(await appBrowserPath({ platform: 'linux', env, exists: only('/usr/bin/microsoft-edge', '/usr/bin/google-chrome') }), '/usr/bin/microsoft-edge');
+  assert.equal(await appBrowserPath({ platform: 'linux', env, exists: only('/usr/local/bin/google-chrome-stable') }), '/usr/local/bin/google-chrome-stable');
+  assert.equal(await appBrowserPath({ platform: 'linux', env, exists: none }), null);
+  assert.equal(await appBrowserPath({ platform: 'linux', env: {}, exists: () => true }), null, 'no PATH');
+});
+
+test('the app window arguments: --app=<url>, a profile per port under the config folder, no first-run pages, a fixed size', async () => {
+  const url = 'http://127.0.0.1:4317/';
+  assert.deepEqual(appWindowArgs(url, 4317, { configDir: path.join('cfg', 'StoryForge') }), [
+    `--app=${url}`,
+    `--user-data-dir=${path.join('cfg', 'StoryForge', 'app-window', '4317')}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--window-size=1400,900',
+  ]);
+  assert.notEqual(appWindowArgs(url, 1, { configDir: 'c' })[1], appWindowArgs(url, 2, { configDir: 'c' })[1]);
+  assert.match(appWindowArgs(url, 7)[1], /app-window[\\/]7$/);
+  const cmd = await appWindowCommand(url, 4317, { platform: 'win32', env: { ProgramFiles: 'C:\\PF' }, exists: () => true, configDir: 'c' });
+  assert.equal(cmd?.command, 'C:\\PF\\Microsoft\\Edge\\Application\\msedge.exe');
+  assert.equal(cmd?.args[0], `--app=${url}`);
+  assert.equal(await appWindowCommand(url, 4317, { platform: 'win32', env: {}, exists: () => false }), null);
+  assert.deepEqual(await appWindowCommand(url, 1, { env: { STORYFORGE_APP_BROWSER: '["node","x.mjs","a"]' }, configDir: 'c' }), { command: 'node', args: ['x.mjs', 'a', ...appWindowArgs(url, 1, { configDir: 'c' })] });
+});
+
+/** A fake browser: records its arguments, stays alive `ms` milliseconds, then exits. Started as [node, fake.mjs, log, ms] (the JSON form of STORYFORGE_APP_BROWSER). */
+async function fakeBrowser(home, ms) {
+  const log = path.join(home.home, 'app-args.json');
+  const fake = path.join(home.home, 'fake-browser.mjs');
+  await fs.writeFile(fake, `import fs from 'node:fs'; fs.writeFileSync(process.argv[2], JSON.stringify(process.argv.slice(4))); setTimeout(() => {}, Number(process.argv[3]));\n`);
+  return { log, env: { STORYFORGE_APP_BROWSER: JSON.stringify([process.execPath, fake, log, String(ms)]) } };
+}
+
+test('--app starts the app window on the printed address, and closing it after the minimum time stops the server with exit 0', async () => {
+  const home = await makeHome();
+  const lib = await copyFixture('valid/salt-orchard');
+  const fb = await fakeBrowser(home, 1500);
+  const child = spawn(process.execPath, [MAIN, '--port', '0', '--library', lib, '--app'], { cwd: REPO_ROOT, env: { ...process.env, ...home.env, ...fb.env, STORYFORGE_APP_MIN_MS: '500' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  const exited = new Promise((r) => child.once('exit', (code) => r(code)));
+  try {
+    const args = JSON.parse(await waitFor(async () => (await fs.readFile(fb.log, 'utf8').catch(() => '')) || null, { what: 'the fake browser to be called' }));
+    const port = /http:\/\/127\.0\.0\.1:(\d+)\//.exec(out)?.[1];
+    assert.equal(args[0], `--app=http://127.0.0.1:${port}/`);
+    assert.equal(args[1], `--user-data-dir=${path.join(home.configDir, 'app-window', port)}`);
+    assert.deepEqual(args.slice(2), ['--no-first-run', '--no-default-browser-check', '--window-size=1400,900']);
+    assert.equal(await Promise.race([exited, new Promise((r) => setTimeout(() => r('timeout'), 20000))]), 0, out);
+    assert.match(out, /StoryForge: the window was closed; stopping\./);
+  } finally {
+    child.kill();
+    child.stdout.destroy();
+    child.stderr.destroy();
+  }
+});
+
+test('--app: a window that closes at once (a browser that handed off) does not stop the server', async () => {
+  const home = await makeHome();
+  const lib = await copyFixture('valid/salt-orchard');
+  const fb = await fakeBrowser(home, 0);
+  const s = await serve(home, ['--library', lib, '--app'], fb.env);
+  try {
+    await waitFor(() => /the app window closed at once; StoryForge keeps running at http:\/\/127\.0\.0\.1:\d+\//.test(s.output()), { what: 'the hint' });
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal((await s.get('/api/health')).status, 200);
+    assert.doesNotMatch(s.output(), /the window was closed/);
+  } finally {
+    await s.stop();
+  }
+});
+
+test('--app without a browser falls back to a tab, and says so', async () => {
+  const home = await makeHome();
+  const lib = await copyFixture('valid/salt-orchard');
+  const log = path.join(home.home, 'opened.txt');
+  const opener = path.join(home.home, 'opener.mjs');
+  await fs.writeFile(opener, `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(log)}, process.argv[2] + '\\n');\n`);
+  const s = await serve(home, ['--library', lib, '--app'], { STORYFORGE_APP_BROWSER: path.join(home.home, 'no-such-browser'), STORYFORGE_OPENER: JSON.stringify([process.execPath, opener]) });
+  try {
+    await waitFor(() => /no Edge or Chrome found; opened a browser tab instead/.test(s.output()), { what: 'the fallback note' });
+    assert.equal(await waitFor(async () => (await fs.readFile(log, 'utf8').catch(() => '')).trim(), { what: 'the opener to be called' }), `http://127.0.0.1:${s.port}/`);
+  } finally {
+    await s.stop();
+  }
+});
+
 // ---- the launchers ----------------------------------------------------------------------------------------------------------------------
 
 const { planSetup, nodeMajor } = await import(pathToFileURL(path.join(REPO_ROOT, 'scripts', 'launch.mjs')).href);
@@ -217,7 +328,8 @@ test('launcher: both files exist, check for Node, run scripts/launch.mjs with th
   assert.match(sh, /Node\.js 22 or newer/);
   assert.match(sh, /exec node scripts\/launch\.mjs "\$@"/);
   const launch = await fs.readFile(path.join(REPO_ROOT, 'scripts', 'launch.mjs'), 'utf8');
-  assert.match(launch, /'--open'/);
+  assert.match(launch, /'--app'/);
+  assert.doesNotMatch(launch, /'--open'/);
   assert.match(launch, /'ci'/);
   assert.equal(fileURLToPath(new URL('../../../scripts/launch.mjs', import.meta.url)), path.join(REPO_ROOT, 'scripts', 'launch.mjs'));
 });

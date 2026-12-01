@@ -1,5 +1,5 @@
 // M08-J01 contract section 5.4 and 5.5: the same sample project through both deployment paths, and no telemetry in either.
-//   personal: the launcher's start command (`node apps/server/src/main.mjs --library <folder>`; the launcher only adds --open, which starts a browser and is left out here)
+//   personal: the launcher's start command (`node apps/server/src/main.mjs --library <folder>`; the launcher only adds --app, which starts a browser window and is left out here)
 //   shared:   deploy/entrypoint.mjs with the container's environment (host 127.0.0.1)
 // Each gets its own copy of salt-orchard.
 import { test, after } from 'node:test';

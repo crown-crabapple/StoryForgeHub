@@ -1,5 +1,5 @@
 // CLI entry:
-//   node apps/server/src/main.mjs [--library <path>] [--port <n>] [--profile <name>] [--open]   serve the library (without --library: the last one used, else a StoryForge folder in the home folder)
+//   node apps/server/src/main.mjs [--library <path>] [--port <n>] [--profile <name>] [--open | --app]   serve the library (without --library: the last one used, else a StoryForge folder in the home folder)
 //   node apps/server/src/main.mjs --help                                lists every command and flag (help.mjs)
 //   node apps/server/src/main.mjs serve --library <empty folder> --database <url> [--library-id <id>]   the database is the source of truth; the folder is its private on-disk copy (STORYFORGE_DATABASE works too)
 //   node apps/server/src/main.mjs serve --shared [--shared-data <dir>] [--host <addr>] [--public-url <https://...>]   optional shared mode: accounts, roles, invites, share links, audit (M07-J03a)
@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { ConfigError, LOCK_FILE, acquireLock, createFsRepository, createLibraryHost, releaseLock, releaseLockSync, resolveConfig, updateLock, writeNewTree } from '@storyforge/core';
 import { FILE_COMMANDS, runFileCommand } from './export-cli.mjs';
 import { HELP } from './help.mjs';
-import { openBrowser } from './open-browser.mjs';
+import { openAppWindow, openBrowser } from './open-browser.mjs';
 import { LEGACY_COMMANDS, runLegacyCommand } from './legacy-cli.mjs';
 import { runMcpCommand } from './mcp-cli.mjs';
 import { profileNameFrom } from './preferences.mjs';
@@ -395,6 +395,31 @@ async function runServer() {
     if (port !== config.port) await updateLock(lockPath, { port }).catch(() => {});
     process.stdout.write(`StoryForge serving ${config.libraryRoot}\nhttp://${shownHost}:${port}/\n`);
     if (argv.includes('--open') && !(await openBrowser(`http://${shownHost}:${port}/`))) process.stderr.write(`storyforge: could not open a browser; open http://${shownHost}:${port}/ yourself\n`);
+    if (argv.includes('--app')) {
+      const url = `http://${shownHost}:${port}/`;
+      if (sharedState) {
+        process.stderr.write('storyforge: --app is ignored in shared mode; a server never starts a browser\n');
+      } else {
+        const win = await openAppWindow(url, port);
+        if (win) {
+          // A window that stays open for MIN_MS or more is one the author closed: stop. A sooner exit means the browser handed off to another process or failed: keep serving.
+          // STORYFORGE_APP_MIN_MS shortens the 5 seconds for tests only.
+          const minMs = Number(process.env.STORYFORGE_APP_MIN_MS) || 5000;
+          const startedAt = Date.now();
+          win.once('exit', () => {
+            if (Date.now() - startedAt >= minMs) {
+              process.stdout.write('StoryForge: the window was closed; stopping.\n');
+              stop();
+            } else {
+              process.stderr.write(`storyforge: the app window closed at once; StoryForge keeps running at ${url}\n`);
+            }
+          });
+        } else {
+          process.stderr.write('storyforge: no Edge or Chrome found; opened a browser tab instead\n');
+          if (!(await openBrowser(url))) process.stderr.write(`storyforge: could not open a browser; open ${url} yourself\n`);
+        }
+      }
+    }
     // Indexes are built after the server is up; reads answer from the files until they are ready.
     host?.repository.ensureIndexes().then(
       (r) => {

@@ -15,7 +15,11 @@ StoryForge runs on your own computer. You start a small program, and your browse
 2. **Windows:** double-click `StoryForge.cmd`. **macOS or Linux:** open a terminal in the folder and run `./storyforge.sh`.
 3. The first time, the launcher installs what StoryForge needs and builds the app. This takes a few minutes and prints a lot of text; that is normal. Later runs skip this
    and start in a few seconds. (It runs again by itself if the dependency list changed, for example after you update StoryForge.)
-4. Your browser opens on StoryForge. Leave the terminal window open while you write; closing it stops StoryForge. Your work is saved in your files as you go.
+4. StoryForge opens in its own window. Leave the terminal window open while you write; closing it stops StoryForge. Your work is saved in your files as you go.
+
+The launcher opens StoryForge in its own app window (Microsoft Edge or Google Chrome, without tabs or an address bar). **Closing that window stops StoryForge.** If neither
+Edge nor Chrome is found, it opens a browser tab instead, and then you stop StoryForge by closing the terminal window. To always get a browser tab, start it without the
+launcher and use `--open` (see below).
 
 Which books you see:
 
@@ -30,7 +34,7 @@ Other options go the same way: `--port 5000` uses another port. Everything the c
 node apps/server/src/main.mjs --help
 ```
 
-You can also start it without the launcher: `npm ci`, `npm run build`, then `npm start -- --open`.
+You can also start it without the launcher: `npm ci`, `npm run build`, then `npm start -- --open` (a browser tab) or `npm start -- --app` (its own window; closing it stops StoryForge).
 
 ## Where your data lives
 
