@@ -1,6 +1,6 @@
 {
   "name": "@storyforge/receipts",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "StoryForge provenance receipts: build, parse, line diff, chain verification, lineage and blame (pure, no filesystem)",
   "license": "AGPL-3.0-only",
@@ -13,7 +13,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@storyforge/suggestions": "0.1.0",
+    "@storyforge/suggestions": "0.3.0",
     "yaml": "2.9.1"
   }
 }
