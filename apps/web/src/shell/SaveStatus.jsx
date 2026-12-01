@@ -25,7 +25,7 @@ export function SaveStatusView({ view, live = true }) {
       break;
     case 'offline':
       icon = <AlertIcon />;
-      text = "Can't reach StoryForge — retrying";
+      text = "Can't reach Larry — retrying";
       break;
     case 'changed-outside':
       icon = <AlertIcon />;

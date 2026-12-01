@@ -116,7 +116,7 @@ export function NewBookDialog({ templates, series = [], penNames = [], onClose, 
       }
       setApiError(json && typeof json === 'object' ? json : { message: 'The book could not be created.' });
     } catch {
-      setApiError({ message: 'StoryForge could not be reached. Try again in a moment.' });
+      setApiError({ message: 'Larry could not be reached. Try again in a moment.' });
     }
     setBusy(false);
   }

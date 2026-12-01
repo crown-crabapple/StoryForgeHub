@@ -260,7 +260,7 @@ export function ClaudeView({ data, loadError = null, moduleOff = false, mode = n
       {serverAddress && mode === 'shared' && (
         <p className="muted">
           claude.ai, ChatGPT and Claude Code can sign in instead of using a key: add a custom connector (in Claude Code, <code>claude mcp add --transport http storyforge {serverAddress}</code>) with the address{' '}
-          <code>{serverAddress}</code>. The app opens a StoryForge page where you choose its name, books and permissions, and the connection then shows in the list below like any other.
+          <code>{serverAddress}</code>. The app opens a Larry page where you choose its name, books and permissions, and the connection then shows in the list below like any other.
         </p>
       )}
       {moduleOff && <p className="field-warning">The Integrations module is off, so no AI client can reach your books. Turn it on under Modules above.</p>}

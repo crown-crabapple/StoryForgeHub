@@ -36,7 +36,7 @@ export const SECURE_CHOICE = { value: 'secure', label: 'Keep the key in secure s
 
 export const KEY_STORAGE_CHOICES = [
   { value: 'none', label: 'No key (typical for a server on this computer)' },
-  { value: 'session', label: 'Keep the key for this session only (forgotten when StoryForge restarts)' },
+  { value: 'session', label: 'Keep the key for this session only (forgotten when Larry restarts)' },
   { value: 'config', label: 'Save the key in the settings file, as plain text' },
 ];
 

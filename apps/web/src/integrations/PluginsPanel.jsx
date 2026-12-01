@@ -158,7 +158,7 @@ export function PluginsView({ data, loadError = null, moduleOff = false, ask = n
     <section aria-labelledby="plugins-heading" className="pref-section">
       <h2 id="plugins-heading">Plugins</h2>
       <p className="muted">
-        A plugin is a separate program you start yourself; StoryForge never runs it. With an access token you grant here it can read what you allow and propose changes as suggestions. It can never write a file of your
+        A plugin is a separate program you start yourself; Larry never runs it. With an access token you grant here it can read what you allow and propose changes as suggestions. It can never write a file of your
         book: a proposal changes nothing until you accept it in the normal review.
       </p>
       {moduleOff && <p className="field-warning">The Integrations module is off, so no plugin can reach your books and no webhook is sent. Turn it on under Modules above.</p>}
@@ -186,7 +186,7 @@ export function PluginsView({ data, loadError = null, moduleOff = false, ask = n
                 </p>
                 {m.problems.map((p) => (
                   <p key={`${p.code}-${p.location}`} className={p.code.startsWith('E') ? 'field-error' : 'field-warning'}>
-                    {p.code === 'W315' ? 'This plugin needs a newer StoryForge.' : `${p.code} ${p.location}: ${p.message}`}
+                    {p.code === 'W315' ? 'This plugin needs a newer Larry.' : `${p.code} ${p.location}: ${p.message}`}
                   </p>
                 ))}
                 <button

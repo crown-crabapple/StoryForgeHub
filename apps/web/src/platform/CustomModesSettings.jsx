@@ -56,7 +56,7 @@ export function CustomModesEditor({ initial, onSave, canSave = true }) {
     <section aria-labelledby={`${id}-h`} className="pref-section">
       <h2 id={`${id}-h`}>Custom modes</h2>
       <p className="muted">
-        A custom mode is a set of the pages StoryForge already has, such as Manuscript, Continuity and Tasks together. It appears after the built-in modes, only for you. A page whose feature is turned off is left out, and a mode with no page left is hidden.
+        A custom mode is a set of the pages Larry already has, such as Manuscript, Continuity and Tasks together. It appears after the built-in modes, only for you. A page whose feature is turned off is left out, and a mode with no page left is hidden.
       </p>
       {!canSave && <p className="field-warning">Your saved workspace could not be read, so changes here are kept only until you close the page.</p>}
       {modes.length === 0 && <p className="muted">You have no custom modes yet.</p>}

@@ -18,7 +18,7 @@ export const verifyUrl = (bookId) => `/api/books/${enc(bookId)}/receipts/verify`
 /** @param {string} bookId @param {string} sceneId */
 export const flushRequest = (bookId, sceneId) => ({ method: 'POST', url: `/api/books/${enc(bookId)}/receipts/flush`, body: { sceneId } });
 
-const ACTORS = { author: 'Author', ai: 'AI', external: 'Outside StoryForge', system: 'StoryForge' };
+const ACTORS = { author: 'Author', ai: 'AI', external: 'Outside Larry', system: 'Larry' };
 
 /** @param {string | undefined} actor */
 export const actorLabel = (actor) => ACTORS[actor ?? ''] ?? (actor || 'Unknown');
@@ -31,7 +31,7 @@ const BLAME_WORDS = {
   'ai-proposal': 'AI-generated proposal',
   'ai-assisted': 'Author text edited with AI',
   'author-ai': 'Author text edited with AI',
-  external: 'Changed outside StoryForge',
+  external: 'Changed outside Larry',
 };
 
 /** @param {{ label?: string, actor?: string } | null | undefined} entry */
@@ -112,7 +112,7 @@ const PROBLEM_WORDS = {
   RCPT_OBJECT_ALTERED: 'A saved state does not match its recorded fingerprint.',
   RCPT_DIFF_MISMATCH: 'A receipt’s recorded change does not match its before and after states.',
   RCPT_CHAIN_GAP: 'A receipt does not start where the previous one ended.',
-  RCPT_UNRECORDED: 'The scene has changes that are not in a receipt yet (unsaved edits or an edit made while StoryForge was closed).',
+  RCPT_UNRECORDED: 'The scene has changes that are not in a receipt yet (unsaved edits or an edit made while Larry was closed).',
   RCPT_MALFORMED: 'A receipt file could not be read.',
 };
 

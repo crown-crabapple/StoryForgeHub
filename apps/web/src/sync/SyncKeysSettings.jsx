@@ -19,7 +19,7 @@ export function SyncKeysView({ data, loadError = null, busy = false, error = nul
   return (
     <section aria-labelledby="synckeys-heading" className="pref-section">
       <h2 id="synckeys-heading">Sync keys</h2>
-      <p className="muted">A sync key lets StoryForge on your computer sync your books with this server, as you. Make one for each computer and paste it into Settings, Sync with a server. Revoke a key to stop that computer at once.</p>
+      <p className="muted">A sync key lets Larry on your computer sync your books with this server, as you. Make one for each computer and paste it into Settings, Sync with a server. Revoke a key to stop that computer at once.</p>
       {loadError && (
         <p role="alert" className="field-error">
           {loadError}

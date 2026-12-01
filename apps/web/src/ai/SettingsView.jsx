@@ -154,7 +154,7 @@ export function ProfileForm({ initial, hasKey, configFile, secureBackend = null,
             The key is kept by {backendText(secureBackend)}, outside your books. It is never put in a book, a backup, an export or the settings file.
           </p>
         )}
-        {f.keyStorage === 'session' && <p className="muted">The key stays in memory until StoryForge restarts, then it is forgotten. It is never saved to disk.</p>}
+        {f.keyStorage === 'session' && <p className="muted">The key stays in memory until Larry restarts, then it is forgotten. It is never saved to disk.</p>}
       </fieldset>
       </>
       )}
@@ -405,7 +405,7 @@ function AiProvidersSection() {
       <section aria-labelledby="ai-setup-heading" className="pref-section">
         <h2 id="ai-setup-heading">Set up AI (optional)</h2>
         <p className="placeholder-text">
-          StoryForge works fully without AI, and nothing is ever sent anywhere unless you add a provider here, turn it on for a book and click Send. You can use a model on this computer (for example a local
+          Larry works fully without AI, and nothing is ever sent anywhere unless you add a provider here, turn it on for a book and click Send. You can use a model on this computer (for example a local
           server that speaks the OpenAI chat format) or a cloud provider. Every request is shown to you before it is sent, and nothing a model writes changes your book until you click Apply.
         </p>
         {loadError && <p className="error">{loadError}</p>}

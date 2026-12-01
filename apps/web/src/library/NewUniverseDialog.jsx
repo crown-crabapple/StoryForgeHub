@@ -79,7 +79,7 @@ export function NewUniverseDialog({ onClose, onCreated, error = null }) {
       }
       setApiError(json && typeof json === 'object' ? { ...json, message: explainUniverseFailure(status, json, 'The universe could not be created.') } : { message: 'The universe could not be created.' });
     } catch {
-      setApiError({ message: 'StoryForge could not be reached. Try again in a moment.' });
+      setApiError({ message: 'Larry could not be reached. Try again in a moment.' });
     }
     setBusy(false);
   }

@@ -61,7 +61,7 @@ function RecoverBanner() {
   const label = (item) => `${item.op ?? 'operation'} ${item.opId}${item.files?.length ? ` (${item.files.join(', ')})` : ''}`;
   return (
     <aside role="alert" className="banner banner-warning">
-      <strong>StoryForge recovered from an interrupted save.</strong>
+      <strong>Larry recovered from an interrupted save.</strong>
       {rolledBack.length > 0 && (
         <>
           <p>Rolled back to the previous version (nothing was lost):</p>

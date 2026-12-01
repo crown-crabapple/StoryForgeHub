@@ -105,7 +105,7 @@ export const validationUrls = (bookId) => {
 
 /** @param {number} status @param {any} json */
 export function explainValidationFailure(status, json) {
-  if (status === 0) return 'StoryForge could not be reached. Try again in a moment.';
+  if (status === 0) return 'Larry could not be reached. Try again in a moment.';
   if (status === 404) return 'That book, or that check, is not there any more.';
   if (status === 403) return 'Checking an EPUB is not allowed from this page.';
   if (status === 409) return 'A check of this book is already running. Wait for it to finish or cancel it.';
@@ -173,7 +173,7 @@ export async function pollValidation(bookId, id, { fetchImpl = defaultFetch, sle
 export async function saveValidateChoice(bookId, validate, fetchImpl = defaultFetch) {
   const r = await call(`/api/books/${enc(bookId)}/checks/epub`, { method: 'POST', headers: WRITE_HEADERS, body: JSON.stringify({ validate }) }, fetchImpl);
   if (r.status === 200) return { ok: true };
-  return { ok: false, message: r.status === 0 ? 'StoryForge could not be reached, so the choice was not remembered.' : `The choice was not remembered (${r.status}).` };
+  return { ok: false, message: r.status === 0 ? 'Larry could not be reached, so the choice was not remembered.' : `The choice was not remembered (${r.status}).` };
 }
 
 /** The remembered choice from the answer of GET /api/preferences?book=. @param {any} prefs */

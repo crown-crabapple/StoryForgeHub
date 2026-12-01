@@ -30,6 +30,7 @@ export function AuthFrame({ title, children }) {
   return (
     <main id="main" tabIndex={-1} className="page auth-page">
       <h1>{title}</h1>
+      <p className="auth-tagline muted">A novel writing app I made.<br />Write your book. Keep its world, characters, and notes in one place.</p>
       {children}
     </main>
   );

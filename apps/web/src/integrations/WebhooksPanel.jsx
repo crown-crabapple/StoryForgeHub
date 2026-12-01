@@ -195,7 +195,7 @@ export function WebhooksView({ data, loadError = null, moduleOff = false, create
       {created && <SecretNotice secret={created.secret} url={created.url} onDone={onDone} />}
       <h3 id="webhooks-list-heading">Your webhooks</h3>
       {hooks.length === 0 ? (
-        <p className="muted">None. StoryForge sends nothing anywhere.</p>
+        <p className="muted">None. Larry sends nothing anywhere.</p>
       ) : (
         <ul className="ai-profile-list" aria-labelledby="webhooks-list-heading">
           {hooks.map((w) => (

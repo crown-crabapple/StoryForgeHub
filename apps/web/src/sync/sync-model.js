@@ -128,7 +128,7 @@ export const selectedCount = (selected, plan) => {
 export function errorText(status, json) {
   switch (json?.code) {
     case 'BAD_URL':
-      return 'That server address is not valid. Use the address of a StoryForge server.';
+      return 'That server address is not valid. Use the address of a Larry server.';
     case 'BAD_KEY':
       return 'That is not a sync key. A sync key starts with sfs_.';
     case 'TOKEN':

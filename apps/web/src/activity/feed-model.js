@@ -27,7 +27,7 @@ export function whoText(row) {
   if (name) return name;
   if (row?.actor === 'ai') return 'AI';
   if (row?.actor === 'external') return 'Outside change';
-  if (row?.actor === 'system') return 'StoryForge';
+  if (row?.actor === 'system') return 'Larry';
   return 'Someone';
 }
 
