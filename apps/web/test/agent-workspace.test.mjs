@@ -1,6 +1,7 @@
 // The AI Workspace as a 3-column agent page: the pipeline column, the live agent chat and the reader. Pure helpers (stage groups, the event reducer, tool names, quick
 // actions, request shapes), the chat controller driven against a mocked fetch (send, poll, stream, done, refetch), and render tests of every state. No browser, no network.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createElement as h } from 'react';
@@ -599,4 +600,13 @@ describe('render: the reader', () => {
     assert.deepEqual(m['model.js'].modelOptions(['opus', { id: 'sonnet', label: 'Sonnet' }, { name: 'haiku' }, {}]), [{ id: 'opus', label: 'opus' }, { id: 'sonnet', label: 'Sonnet' }, { id: 'haiku', label: 'haiku' }]);
     assert.deepEqual(m['model.js'].modelOptions(null), []);
   });
+});
+
+test('the chat follows new text only while the reader is at the bottom', () => {
+  const near = am().isNearBottom;
+  assert.equal(near({ scrollTop: 600, scrollHeight: 1000, clientHeight: 400 }), true, 'at the bottom');
+  assert.equal(near({ scrollTop: 560, scrollHeight: 1000, clientHeight: 400 }), true, 'within the slack');
+  assert.equal(near({ scrollTop: 200, scrollHeight: 1000, clientHeight: 400 }), false, 'scrolled up to read');
+  const src = readFileSync(new URL('../src/workspace/AgentChat.jsx', import.meta.url), 'utf8');
+  assert.ok(!src.includes('scrollIntoView'), 'no forced jump to the end on every refresh');
 });
