@@ -35,7 +35,7 @@ export function SetupPage({ token: given, onDone }) {
 
   if (!token) {
     return (
-      <AuthFrame title="Set up StoryForge">
+      <AuthFrame title="Set up Larry">
         <p className="field-error" role="alert">
           This page needs the setup link that &quot;shared init&quot; printed. Open that whole link, including the part after the # sign.
         </p>

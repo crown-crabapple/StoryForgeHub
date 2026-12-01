@@ -116,7 +116,7 @@ export function NoteView({ bookId, note, sources, handlers = {} }) {
         {note.kind === 'doc' && (
           <div>
             <dt>Locked</dt>
-            <dd>{note.locked ? 'Yes: StoryForge asks before editing it.' : 'No'}</dd>
+            <dd>{note.locked ? 'Yes: Larry asks before editing it.' : 'No'}</dd>
           </div>
         )}
         {note.kind === 'source' && (

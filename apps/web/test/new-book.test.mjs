@@ -296,7 +296,7 @@ test('Open folder dialog: no recents -> no Remove buttons and no "not found"', (
 test('Open folder dialog: errors are in plain words, never raw codes', () => {
   for (const [code, words] of [
     ['NO_BOOKS', /That folder has no books in it/],
-    ['LOCKED', /Another StoryForge window is using that folder/],
+    ['LOCKED', /Another Larry window is using that folder/],
   ]) {
     const err = { ok: false, code, message: code };
     const html = openFolder({ error: err, initialError: err, serverError: err, apiError: err, result: err });

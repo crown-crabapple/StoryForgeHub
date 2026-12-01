@@ -117,7 +117,7 @@ export function GrammarSettingsView({ books, status = null, rev = 0, onSave = ()
     <section aria-labelledby="grammar-checks-heading" className="pref-section">
       <h2 id="grammar-checks-heading">Grammar checks</h2>
       <p className="muted">
-        Checks run on this computer and nothing is sent anywhere. The checker is a part of StoryForge (there is nothing to download) of about 20 MB, and it is loaded only when checks are on. Suggestions never change your text until you
+        Checks run on this computer and nothing is sent anywhere. The checker is a part of Larry (there is nothing to download) of about 20 MB, and it is loaded only when checks are on. Suggestions never change your text until you
         choose one. They are saved per book, in the book (book.md).
       </p>
       {books.length === 0 ? <p className="muted">No books yet.</p> : books.map((b) => <BookGrammar key={b.id} book={b} rev={rev} onSave={onSave} />)}

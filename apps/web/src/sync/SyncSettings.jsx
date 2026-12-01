@@ -20,7 +20,7 @@ export function SyncSettingsView({ config, loadError = null, busy = false, error
     <section aria-labelledby="sync-heading" className="pref-section">
       <h2 id="sync-heading">Sync with a server</h2>
       <p className="muted">
-        Keep this library and a hosted StoryForge in step, one book at a time. Nothing is sent until you press Connect, and after that only when you press Sync now in the Library. Conflicts are shown to you and never overwritten. Make a sync key on the server in Settings, Sync keys.
+        Keep this library and a hosted Larry in step, one book at a time. Nothing is sent until you press Connect, and after that only when you press Sync now in the Library. Conflicts are shown to you and never overwritten. Make a sync key on the server in Settings, Sync keys.
       </p>
       {loadError && (
         <p role="alert" className="field-error">

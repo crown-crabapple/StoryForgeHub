@@ -100,7 +100,7 @@ export function RawEditorDialog({ book, scene, onClose, onSaved }) {
       <p className="muted">
         <code>{relPath}</code>
       </p>
-      <p className="raw-warning">You are editing the whole file, including its front matter. StoryForge checks the book before keeping your change; if it would add problems, nothing is saved.</p>
+      <p className="raw-warning">You are editing the whole file, including its front matter. Larry checks the book before keeping your change; if it would add problems, nothing is saved.</p>
       {loadError && <p className="error">{loadError}</p>}
       {!loaded && !loadError && <p className="muted">Loading…</p>}
       {mixed && <p className="error">This file mixes line endings, so it is read-only here. Normalise it from the scene editor first.</p>}

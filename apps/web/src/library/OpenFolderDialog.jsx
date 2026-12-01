@@ -5,9 +5,9 @@ import { Dialog } from '../shell/Dialog.jsx';
 /** Plain-words messages for the codes POST /api/library/open can answer with. */
 const WORDS = {
   NOT_FOUND: 'We could not find that folder. Type the full path, for example C:\\Books or /home/me/books.',
-  NOT_A_FOLDER: 'That path is not a folder StoryForge can open. Choose the folder that holds your books.',
+  NOT_A_FOLDER: 'That path is not a folder Larry can open. Choose the folder that holds your books.',
   NO_BOOKS: 'That folder has no books in it.',
-  LOCKED: 'Another StoryForge window is using that folder.',
+  LOCKED: 'Another Larry window is using that folder.',
   OPEN_FAILED: 'That folder could not be opened.',
 };
 
@@ -52,7 +52,7 @@ export function OpenFolderDialog({ recent = [], onClose, onOpened, onRemove, err
       }
       setProblem(json && typeof json === 'object' ? json : { code: 'OPEN_FAILED' });
     } catch {
-      setProblem({ message: 'StoryForge could not be reached. Try again in a moment.' });
+      setProblem({ message: 'Larry could not be reached. Try again in a moment.' });
     }
     setBusy(false);
   }

@@ -1009,7 +1009,7 @@ export function SceneEditorPage({ book, scene, chapterLabel = null, objects = nu
         )}
         {state === 'offline' && (
           <p className="editor-offline" role="status">
-            Can't reach StoryForge — retrying. Keep writing; your text is kept in this browser.{' '}
+            Can't reach Larry — retrying. Keep writing; your text is kept in this browser.{' '}
             <button type="button" className="btn row-button" onClick={() => ctlRef.current?.saveNow()}>
               Retry now
             </button>

@@ -26,7 +26,7 @@ function BookAiSection({ book }) {
       {error && <p className="error">{error}</p>}
       {data && profiles.length === 0 ? (
         <p className="muted">
-          No AI providers are set up, so AI is off for this book. <Link to={settingsHref('ai')}>Set one up in Settings, AI</Link>; StoryForge works fully without it.
+          No AI providers are set up, so AI is off for this book. <Link to={settingsHref('ai')}>Set one up in Settings, AI</Link>; Larry works fully without it.
         </p>
       ) : (
         <>

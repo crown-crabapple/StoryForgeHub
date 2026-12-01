@@ -229,7 +229,7 @@ export function EditNoteDialog({ note, objects, sources, onSubmit, onClose }) {
         )}
         {note.kind === 'doc' && (
           <label className="form-check">
-            <input type="checkbox" name="locked" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Locked (StoryForge asks before editing it)
+            <input type="checkbox" name="locked" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Locked (Larry asks before editing it)
           </label>
         )}
         {note.kind === 'source' &&

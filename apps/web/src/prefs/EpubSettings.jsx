@@ -14,7 +14,7 @@ export function toolLine(name, tool) {
 }
 
 /** @param {string} what */
-const unreachable = (what) => `StoryForge could not be reached, so ${what}.`;
+const unreachable = (what) => `Larry could not be reached, so ${what}.`;
 
 /**
  * The section from what the server answered (also used by tests).
@@ -29,8 +29,8 @@ export function EpubSettingsView({ java, epubcheckJar, status = null, message = 
     <section aria-labelledby="epub-validation-heading" className="pref-section">
       <h2 id="epub-validation-heading">EPUB validation (optional)</h2>
       <p className="muted">
-        StoryForge can check an exported EPUB with EPUBCheck, a free tool that tests a file against the EPUB standard. It needs two things you install yourself: Java 8 or newer, and EPUBCheck 5 (tested
-        with 5.4.0). StoryForge never downloads or installs them, and the check runs on this computer only. The StoryForge guide (Editing and publishing) says where to get them. Then enter where they
+        Larry can check an exported EPUB with EPUBCheck, a free tool that tests a file against the EPUB standard. It needs two things you install yourself: Java 8 or newer, and EPUBCheck 5 (tested
+        with 5.4.0). Larry never downloads or installs them, and the check runs on this computer only. The Larry guide (Editing and publishing) says where to get them. Then enter where they
         are below: the whole path to the java program (java.exe on Windows) and to the file epubcheck.jar.
       </p>
       <form
@@ -48,7 +48,7 @@ export function EpubSettingsView({ java, epubcheckJar, status = null, message = 
           <input id={`${id}-jar`} type="text" value={epubcheckJar} onChange={(e) => onJar(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby={`${id}-hint`} />
         </div>
         <p className="secondary field-hint" id={`${id}-hint`}>
-          Leave a field empty to let StoryForge look for it: first the STORYFORGE_JAVA and STORYFORGE_EPUBCHECK_JAR settings of your computer, then JAVA_HOME, then the Java on your PATH. EPUBCheck is
+          Leave a field empty to let Larry look for it: first the STORYFORGE_JAVA and STORYFORGE_EPUBCHECK_JAR settings of your computer, then JAVA_HOME, then the Java on your PATH. EPUBCheck is
           only found if you name it.
         </p>
         <div className="dialog-actions">

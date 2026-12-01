@@ -19,7 +19,7 @@ function ProfileSection() {
     <section aria-labelledby="pref-profile-heading" className="pref-section">
       <h2 id="pref-profile-heading">Profile</h2>
       <p className="muted">
-        A profile keeps your theme, type, layout, shortcuts and module choices on this computer. It never changes a book. Start StoryForge with <code>--profile &lt;name&gt;</code> or the STORYFORGE_PROFILE variable to pick one at launch.
+        A profile keeps your theme, type, layout, shortcuts and module choices on this computer. It never changes a book. Start Larry with <code>--profile &lt;name&gt;</code> or the STORYFORGE_PROFILE variable to pick one at launch.
       </p>
       <div className="field">
         <label htmlFor="pref-profile-select">Profile in use</label>

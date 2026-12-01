@@ -4795,6 +4795,9 @@ label.form-check {
 .auth-page {
   max-width: 440px;
 }
+.auth-tagline {
+  margin: 0 0 var(--s4);
+}
 .auth-form .btn {
   align-self: flex-start;
 }

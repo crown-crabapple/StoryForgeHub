@@ -209,7 +209,7 @@ describe('the Sync panel', () => {
     assert.match(text(open), /On this computer/);
     assert.match(text(open), /On the server/);
     const bin = html(h(m.ConflictItem, { book: PLAN.books[0], path: 'a.png', open: true, detail: { text: false, mine: null, server: null } }));
-    assert.match(text(bin), /This file is not text; compare it outside StoryForge/);
+    assert.match(text(bin), /This file is not text; compare it outside Larry/);
     assert.match(text(bin), /Keep mine/);
     assert.deepEqual(audit(html(h('ul', null, h(m.ConflictItem, { book: PLAN.books[0], path: 'a.md', open: true, detail: { text: true, mine: 'a', server: 'b' } })))), []);
   });

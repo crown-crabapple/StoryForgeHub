@@ -67,7 +67,7 @@ export function MoveToSeriesDialog({ book, series, onClose, onMoved, error = nul
       }
       setApiError(json && typeof json === 'object' ? { ...json, message: json.message || 'The book could not be moved.' } : { message: 'The book could not be moved.' });
     } catch {
-      setApiError({ message: 'StoryForge could not be reached. Try again in a moment.' });
+      setApiError({ message: 'Larry could not be reached. Try again in a moment.' });
     }
     setBusy(false);
   }

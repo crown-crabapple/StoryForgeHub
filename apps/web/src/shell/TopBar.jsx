@@ -20,11 +20,11 @@ export function TopBar({ books, bookId, onOpenPalette }) {
   const hint = onOpenPalette ? keys.display('palette.open') : '';
   return (
     <header className="topbar">
-      <Link to="/" className="logo" aria-label="StoryForge home">
+      <Link to="/" className="logo" aria-label="Larry home">
         <span className="logo-mark">
           <BookIcon width={18} height={18} />
         </span>
-        <span className="logo-word">StoryForge</span>
+        <span className="logo-word">Larry</span>
       </Link>
       <BookSwitcher books={books} current={current} />
       <SaveStatus bookId={bookId && (books === null || current) ? bookId : null} />

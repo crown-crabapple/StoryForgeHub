@@ -47,7 +47,7 @@ export function PreviewTable({ rows, selected, onToggle }) {
 /** The two versions of a conflicted file, from GET /api/sync/conflict. @param {{ detail: { text?: any, mine?: string | null, server?: string | null } }} props */
 export function ConflictCompare({ detail }) {
   const isText = detail.text !== false && (typeof detail.mine === 'string' || typeof detail.server === 'string');
-  if (!isText) return <p className="muted">This file is not text; compare it outside StoryForge.</p>;
+  if (!isText) return <p className="muted">This file is not text; compare it outside Larry.</p>;
   return <CompareView mine={detail.mine ?? ''} theirs={detail.server ?? ''} leftLabel="On this computer" rightLabel="On the server" />;
 }
 

@@ -56,7 +56,7 @@ export function ConsentForm({ info, busy = false, error = null, onAllow, onDeny 
       }}
     >
       <p id={`${id}-h`} className="oauth-consent-who">
-        <strong>{info.client.name}</strong> wants to connect to your StoryForge. When you allow it, you go back to <strong>{info.client.redirect_host}</strong>.
+        <strong>{info.client.name}</strong> wants to connect to your Larry. When you allow it, you go back to <strong>{info.client.redirect_host}</strong>.
       </p>
       <p className="muted">It can always read the books you pick. An AI never changes your prose: a suggestion changes nothing until you accept it.</p>
       <div className="field">
@@ -142,7 +142,7 @@ export function ConsentView({ state, busy = false, error = null, onAllow = () =>
 
 /** The message for a refused consent request. @param {number} status @param {any} json */
 function refusal(status, json) {
-  if (status === 403) return 'Only the owner of this StoryForge can connect an AI app. Ask the owner to connect it.';
+  if (status === 403) return 'Only the owner of this Larry can connect an AI app. Ask the owner to connect it.';
   if (status === 401) return 'Sign in first, then start the connection again from the app.';
   return typeof json?.message === 'string' ? json.message : `This request cannot be answered (${status}).`;
 }

@@ -31,7 +31,7 @@ const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").rep
 test('the form names the app and where it returns, suggests the name and ticks read and propose only', () => {
   const html = renderToStaticMarkup(h(m.ConsentView, { state: { kind: 'ready', info: INFO } }));
   const t = text(html);
-  assert.ok(t.includes('Claude wants to connect to your StoryForge'), t);
+  assert.ok(t.includes('Claude wants to connect to your Larry'), t);
   assert.ok(t.includes('you go back to claude.ai'), t);
   assert.match(html, /<input id="[^"]*-name" type="text"[^>]*value="claude"/);
   const boxes = [...html.matchAll(/<input type="checkbox"([^>]*)\/><span>([^<]*)<\/span>/g)].map((x) => [x[2].split(' ')[0], x[1].includes('checked')]);
@@ -41,7 +41,7 @@ test('the form names the app and where it returns, suggests the name and ticks r
 });
 
 test('a refused request explains itself, and offers the way back only when the server gave one', () => {
-  const owner = renderToStaticMarkup(h(m.ConsentView, { state: { kind: 'error', message: 'Only the owner of this StoryForge can connect an AI app.' } }));
+  const owner = renderToStaticMarkup(h(m.ConsentView, { state: { kind: 'error', message: 'Only the owner of this Larry can connect an AI app.' } }));
   assert.ok(text(owner).includes('Only the owner'));
   assert.ok(!owner.includes('Return to the app'));
   const back = renderToStaticMarkup(h(m.ConsentView, { state: { kind: 'error', message: 'a PKCE code_challenge is required', redirect: 'https://claude.ai/cb?error=invalid_request' } }));

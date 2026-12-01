@@ -288,7 +288,7 @@ export function StyleSettingsView({ books, status = null, rev = 0, onSave = () =
     <section aria-labelledby="style-checks-heading" className="pref-section">
       <h2 id="style-checks-heading">Style checks</h2>
       <p className="muted">
-        Style checks run on this computer and nothing is sent anywhere. They give advice and never change your text until you choose a replacement. The rules are part of StoryForge: a book&apos;s settings can
+        Style checks run on this computer and nothing is sent anywhere. They give advice and never change your text until you choose a replacement. The rules are part of Larry: a book&apos;s settings can
         switch them on and off and change their options, but cannot add rules. Settings are saved per book, in the book (book.md).
       </p>
       {books.length === 0 ? <p className="muted">No books yet.</p> : books.map((b) => <BookStyle key={b.id} book={b} rev={rev} onSave={onSave} />)}

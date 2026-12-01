@@ -222,11 +222,11 @@ describe('selected passage: "Where did this come from?"', () => {
   test('the four labels of the contract render as written: AI-generated proposal and Changed outside StoryForge too', () => {
     const synthetic = mod.model.readBlame([
       { line: 3, receiptId: chain[2].fm.id, actor: 'ai', label: 'AI-generated proposal' },
-      { line: 4, receiptId: chain[0].fm.id, actor: 'external', label: 'Changed outside StoryForge' },
+      { line: 4, receiptId: chain[0].fm.id, actor: 'external', label: 'Changed outside Larry' },
     ]);
     const t = text(panel({ lines: { from: 3, to: 4 }, rows: synthetic }));
     assert.match(t, /AI-generated proposal/);
-    assert.match(t, /Changed outside StoryForge/);
+    assert.match(t, /Changed outside Larry/);
     assert.match(t, /Lines? 3/);
     assert.match(t, /Lines? 4/);
   });
