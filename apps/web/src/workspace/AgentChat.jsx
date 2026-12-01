@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { MarkdownView } from '../MarkdownView.jsx';
 import { Link } from '../router.jsx';
 import { AgentDot } from './AgentPipeline.jsx';
-import { PATH_TOOLS, formatCost, thinkingTokens, toolLabel, toolTree } from './agent-model.js';
+import { PATH_TOOLS, formatCost, isNearBottom, thinkingTokens, toolLabel, toolTree } from './agent-model.js';
 import { workspaceHref } from './model.js';
 import { limitsText, outcomeText } from './studio-model.js';
 
@@ -115,12 +115,29 @@ export function AgentMessage({ message, agent }) {
 
 /** @param {{ messages: any[], agent: string }} props */
 export function MessageList({ messages, agent }) {
-  const end = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const box = useRef(/** @type {HTMLDivElement | null} */ (null));
+  // Follow new text only while the reader is at the bottom; scrolling up to read stops it until they scroll back down or send a message.
+  const follow = useRef(true);
+  const count = useRef(0);
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: 'end' });
+    const el = box.current;
+    const sent = messages.length > count.current && messages[messages.length - 1]?.role === 'user';
+    count.current = messages.length;
+    if (sent) follow.current = true;
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
   return (
-    <div className="aw-messages" role="log" aria-label="Conversation" aria-live="polite" tabIndex={0}>
+    <div
+      ref={box}
+      className="aw-messages"
+      role="log"
+      aria-label="Conversation"
+      aria-live="polite"
+      tabIndex={0}
+      onScroll={(e) => {
+        follow.current = isNearBottom(e.currentTarget);
+      }}
+    >
       {messages.length === 0 && <p className="muted aw-empty">Nothing here yet. Ask for the next step, or use Quick actions.</p>}
       {messages.map((m) =>
         m.role === 'user' ? (
@@ -131,7 +148,6 @@ export function MessageList({ messages, agent }) {
           <AgentMessage key={m.id} message={m} agent={agent} />
         ),
       )}
-      <div ref={end} />
     </div>
   );
 }

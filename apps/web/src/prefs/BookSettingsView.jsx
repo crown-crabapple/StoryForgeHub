@@ -7,6 +7,7 @@ import { aiUrl } from '../ai/requests.js';
 import { Link } from '../router.jsx';
 import { BOOK_SETTINGS_SECTIONS, bookSettingsHref, settingsHref, tabHref } from '../routes.js';
 import { useSession } from '../shared/session.jsx';
+import { CoverCard } from '../publish/studio/Parts.jsx';
 import { AiLevelSettings } from './AiLevelSettings.jsx';
 import { BookAdminSettings } from './BookAdminSettings.jsx';
 import { GrammarSettings } from './GrammarSettings.jsx';
@@ -76,7 +77,13 @@ export function BookSettingsView({ bookId, section = 'general', books = null }) 
         {admin && <AiLevelSettings bookId={bookId} />}
       </>
     );
-  else body = admin ? <BookAdminSettings bookId={bookId} /> : OWNER_ONLY;
+  else
+    body = (
+      <>
+        {book && <CoverCard book={book} />}
+        {admin ? <BookAdminSettings bookId={bookId} /> : OWNER_ONLY}
+      </>
+    );
   return (
     <main id="main" tabIndex={-1} className="page settings-page">
       <h1>Book settings</h1>

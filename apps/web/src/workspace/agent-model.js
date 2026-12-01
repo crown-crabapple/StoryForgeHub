@@ -209,3 +209,11 @@ export function statusText({ running, live }) {
 export function visibleMessages({ session, pendingUser, live }) {
   return [...(session?.messages ?? []), ...(pendingUser ? [pendingUser] : []), ...(live ? [live] : [])];
 }
+
+/**
+ * Is a scrolled box at (or within `slack` px of) its bottom? The chat follows new text only then, so a reader who scrolled up is left where they are.
+ * @param {{ scrollTop: number, scrollHeight: number, clientHeight: number }} el @param {number} [slack]
+ */
+export function isNearBottom(el, slack = 48) {
+  return el.scrollHeight - el.scrollTop - el.clientHeight <= slack;
+}
