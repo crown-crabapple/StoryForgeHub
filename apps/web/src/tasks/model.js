@@ -73,7 +73,7 @@ export function parseSelect(search = '') {
 
 /** The sentence a page shows when it was opened with a `notice`. @param {string} search */
 export function noticeText(search = '') {
-  return new URLSearchParams(search).get('notice') === 'quote-not-found' ? 'The text this task points at can no longer be found in this scene. It was probably reworded, or it now occurs in more than one place, so StoryForge did not guess. The scene is open.' : null;
+  return new URLSearchParams(search).get('notice') === 'quote-not-found' ? 'The text this task points at can no longer be found in this scene. It was probably reworded, or it now occurs in more than one place, so Larry did not guess. The scene is open.' : null;
 }
 
 /** The next status buttons for a task: what the author can do from its status. @param {string} status */

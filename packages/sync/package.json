@@ -1,0 +1,17 @@
+{
+  "name": "@storyforge/sync",
+  "version": "0.3.0",
+  "private": true,
+  "description": "StoryForge library sync (ADR 0016): the three-way planner, the run engine, the host HTTP client and the one outbound transport (src/sync-transport.mjs).",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "scripts": {
+    "test": "node --import ../../scripts/test-isolate-config.mjs --test \"test/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

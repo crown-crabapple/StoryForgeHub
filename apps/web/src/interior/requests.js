@@ -126,11 +126,11 @@ export function patchOf(layout, saved) {
 
 /** @param {number} status @param {any} json @param {string} what */
 export function explainFailure(status, json, what) {
-  if (status === 0) return 'StoryForge could not be reached. Try again in a moment.';
+  if (status === 0) return 'Larry could not be reached. Try again in a moment.';
   if (status === 404) return 'That book is not in the library any more.';
   if (status === 403) return `${what} is not allowed from this page.`;
   if (status === 400 && typeof json?.message === 'string') return json.message;
-  if (status === 501) return 'This build of StoryForge cannot lay out a book interior.';
+  if (status === 501) return 'This build of Larry cannot lay out a book interior.';
   if (status === 500 && json?.error === 'export_failed') return 'The book could not be prepared for the preview. Nothing in your book was changed.';
   return `${what} did not work (${status}). Nothing in your book was changed.`;
 }

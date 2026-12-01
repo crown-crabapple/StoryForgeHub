@@ -79,7 +79,7 @@ export function ReviewDialog({ item, busy, error, onApprove, onCancel }) {
           )}
         </>
       )}
-      <p className="muted">An extension only arranges or restyles what StoryForge already has. It cannot run code or read your writing.</p>
+      <p className="muted">An extension only arranges or restyles what Larry already has. It cannot run code or read your writing.</p>
       {error && (
         <p role="alert" className="field-error">
           {error}
@@ -109,7 +109,7 @@ export function ExtensionsView({ data, loadError = null, owner = false, reviewin
     <section aria-labelledby="extensions-heading" className="pref-section">
       <h2 id="extensions-heading">Extensions</h2>
       <p className="muted">
-        An extension is a folder in your library (<code>_extensions/&lt;name&gt;/extension.md</code>) that can add modes, colour themes and layouts made from what StoryForge already has. It never runs code. It adds nothing until the owner approves it, and if its file changes it is switched off until it is approved again.
+        An extension is a folder in your library (<code>_extensions/&lt;name&gt;/extension.md</code>) that can add modes, colour themes and layouts made from what Larry already has. It never runs code. It adds nothing until the owner approves it, and if its file changes it is switched off until it is approved again.
       </p>
       {safe && <p className="field-warning">Safe mode is on: extensions are turned off, whatever you approve.</p>}
       {!owner && <p className="muted">Only the owner of this library can approve or revoke extensions.</p>}
@@ -137,7 +137,7 @@ export function ExtensionsView({ data, loadError = null, owner = false, reviewin
                 <p>{statusText(x)}</p>
                 {problems.map((p, i) => (
                   <p key={`${p.code}-${p.location}-${i}`} className="field-error">
-                    {p.code === 'W316' ? 'This extension needs a newer StoryForge.' : `${p.code ?? ''} ${p.location ?? ''}: ${p.message ?? ''}`.trim()}
+                    {p.code === 'W316' ? 'This extension needs a newer Larry.' : `${p.code ?? ''} ${p.location ?? ''}: ${p.message ?? ''}`.trim()}
                   </p>
                 ))}
                 {owner && (

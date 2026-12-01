@@ -18,7 +18,7 @@ export function ShareReaderPage({ share, book = null, scene = null, sceneId = nu
   return (
     <div className="app">
       <header className="topbar">
-        <span className="logo-word">StoryForge</span>
+        <span className="logo-word">Larry</span>
         <span className="share-badge">Shared with you, read only</span>
         <nav aria-label="Application" className="topbar-nav">
           <button type="button" className="btn btn-small" onClick={onLeave}>

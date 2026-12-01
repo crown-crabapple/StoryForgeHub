@@ -203,7 +203,7 @@ export function patchOf(saved, values) {
 
 /** The sentence for a refused or failed save. @param {number} status @param {any} json */
 export function explainSaveFailure(status, json) {
-  if (status === 0) return 'StoryForge could not be reached. Your changes are still here; try saving again in a moment.';
+  if (status === 0) return 'Larry could not be reached. Your changes are still here; try saving again in a moment.';
   if (status === 409) return 'The book details were changed somewhere else since you opened this page. Nothing was saved.';
   if (status === 403 || status === 401) return 'You are not allowed to change this book’s details. Nothing was saved.';
   if (status === 404) return 'That book is not in the library any more. Nothing was saved.';

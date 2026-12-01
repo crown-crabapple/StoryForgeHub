@@ -8,7 +8,7 @@ import { checkContinuity, readSettings } from '@storyforge/continuity';
 import { discover, escapesRoot, extractDocs, extractShared, isFile, loadDoc, loadPrompts, validate, walkMarkdown } from '@storyforge/format';
 import { bookFacts, buildGraph, subGraph } from '@storyforge/index';
 import { MAX_ATTACHMENT_BYTES, applyRepair, fieldLabels, planRepair } from '@storyforge/manuscript';
-import { onWrite } from '@storyforge/store';
+import { createTree, onWrite } from '@storyforge/store';
 import { listTemplates } from '@storyforge/templates';
 import { createBookMethod } from './create-book.mjs';
 import { moveBookToSeriesMethod } from './move-book.mjs';
@@ -952,6 +952,23 @@ export function createFsRepository(libraryRoot, options = {}) {
         await watcher.rescan();
       },
     }),
+
+    /**
+     * ADR 0016: put a whole book that arrived by sync into the library as a new folder `relDir` (library-relative), staged and validated by createTree,
+     * then indexed like a created book. `files` maps book-relative paths to bytes. Resolves with { ok, bookId, path } or createTree's refusal.
+     * @param {string} relDir @param {Map<string, Buffer>} files
+     */
+    async createBookFromFiles(relDir, files) {
+      // a library whose root folder is itself one book cannot hold a second book (it would be nested inside the first and never listed)
+      if ((await repository.listBooks()).some((/** @type {any} */ b) => b.path === '')) return { ok: false, code: 'LIBRARY_IS_BOOK', message: 'this library folder is a single book; open a library folder to add another book' };
+      const made = await createTree(root, relDir, files);
+      if (!made.ok) return made;
+      const bookId = /^id: (book_[0-9A-HJKMNP-TV-Z]{26})$/m.exec(files.get('book.md')?.toString('utf8') ?? '')?.[1];
+      if (bookId) manager.learn(relDir, bookId);
+      await manager.reconcile(relDir, 'create');
+      await watcher.rescan();
+      return { ok: true, bookId: bookId ?? null, path: relDir };
+    },
 
     /** Create a series folder with a series.md: see create-series.mjs. Resolves with { ok, seriesId, slug, path } or { ok: false, code, field, message }. */
     createSeries: createSeriesMethod({

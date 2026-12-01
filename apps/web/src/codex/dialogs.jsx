@@ -440,7 +440,7 @@ export function ChangeSlugDialog({ bookId, entry, takenSlugs, onClose, onPreview
     <Dialog label={`Change the slug of ${entry.name}`} onClose={onClose}>
       <h2>Change slug</h2>
       <form onSubmit={submit}>
-        <Row label="New slug" hint={`The current slug "${entry.slug}" is kept as a previous slug, so existing [[links]] still work. StoryForge warns (W301) where old links remain so you can update them.`}>
+        <Row label="New slug" hint={`The current slug "${entry.slug}" is kept as a previous slug, so existing [[links]] still work. Larry warns (W301) where old links remain so you can update them.`}>
           <input type="text" className="form-input" value={slug} onChange={(e) => setSlug(e.target.value)} autoComplete="off" required />
         </Row>
         {error && (

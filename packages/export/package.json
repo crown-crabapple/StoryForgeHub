@@ -1,6 +1,6 @@
 {
   "name": "@storyforge/export",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "StoryForge manuscript export (Markdown, DOCX, EPUB, PDF) and portable backup / restore",
   "license": "AGPL-3.0-only",
@@ -13,7 +13,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@storyforge/format": "0.1.0",
-    "@storyforge/store": "0.1.0"
+    "@storyforge/format": "0.3.0",
+    "@storyforge/store": "0.3.0"
   }
 }

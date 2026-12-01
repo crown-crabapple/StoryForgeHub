@@ -180,7 +180,7 @@ export function SceneBreakView({ node }) {
       )}
       {state === 'offline' && (
         <p className="editor-offline" role="status">
-          Can't reach StoryForge — retrying. Keep writing; your text is kept in this browser.{' '}
+          Can't reach Larry — retrying. Keep writing; your text is kept in this browser.{' '}
           <button type="button" className="btn row-button" onClick={() => actions.retry(sceneId)}>
             Retry now
           </button>

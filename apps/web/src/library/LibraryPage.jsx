@@ -4,6 +4,7 @@ import { useWorkspace } from '../platform/WorkspaceContext.jsx';
 import { collectionsOf, createCollection, deleteCollection, pinnedBooks, renameCollection } from '../platform/workspace-state.js';
 import { LibraryActivity } from '../activity/LibraryActivity.jsx';
 import { useStatus } from '../status.jsx';
+import { SyncNowButton } from '../sync/SyncDialog.jsx';
 import { CoverCard, SkeletonCard } from './CoverCard.jsx';
 import { LaunchpadNav } from './LaunchpadNav.jsx';
 import { LibraryOverview } from './LibraryOverview.jsx';
@@ -211,6 +212,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
                   List
                 </button>
               </div>
+              <SyncNowButton onClosed={onRetry} />
               <NewMenu
                 canSwitch={canSwitch}
                 onChoose={(what) => {

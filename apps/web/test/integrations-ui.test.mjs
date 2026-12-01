@@ -55,7 +55,7 @@ describe('Settings -> Plugins', () => {
 
   test('a manifest that needs a newer StoryForge, or is broken, cannot be granted', () => {
     const out = html(h(m.PluginsView, { data: { manifests: [MANIFEST({ api: 2, problems: [{ code: 'W315', location: 'api', message: 'x' }] }), MANIFEST({ plugin: null, name: null, path: '_plugins/b/plugin.md', problems: [{ code: 'E102', location: 'schema', message: 'schema must be storyforge.plugin/v1' }] })], grants: [], books: BOOKS } }));
-    assert.match(text(out), /needs a newer StoryForge/);
+    assert.match(text(out), /needs a newer Larry/);
     assert.match(text(out), /E102 schema: schema must be storyforge\.plugin\/v1/);
     assert.equal((out.match(/<button[^>]*disabled=""[^>]*>Grant access<\/button>/g) ?? []).length, 2);
   });
@@ -99,7 +99,7 @@ describe('Settings -> Webhooks', () => {
     assert.ok(box, 'the include-text checkbox has aria-describedby');
     assert.ok(out.includes(`id="${box[1]}"`));
     assert.doesNotMatch(/<input type="checkbox"[^>]*>(?=<span>Include the scene text)/.exec(out)?.[0] ?? '', /checked/);
-    assert.match(t, /None\. StoryForge sends nothing anywhere\./);
+    assert.match(t, /None\. Larry sends nothing anywhere\./);
   });
 
   test('every event can be chosen, with its plain name; scene.saved is the default', () => {

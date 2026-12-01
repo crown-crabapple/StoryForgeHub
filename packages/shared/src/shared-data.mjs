@@ -307,6 +307,14 @@ export async function openSharedData(dir, { now = Date.now } = {}) {
       return principalOf(userById(r.user));
     },
 
+    /**
+     * ADR 0016: who a member id is now (their current role and book list), or null (unknown, disabled or no longer a member). A sync key acts as this.
+     * @param {unknown} userId @returns {Principal | null}
+     */
+    principalById(userId) {
+      return typeof userId === 'string' ? principalOf(userById(userId)) : null;
+    },
+
     /** @param {unknown} token */
     async logout(token) {
       if (sessions.revoke(token)) await save('sessions.json');

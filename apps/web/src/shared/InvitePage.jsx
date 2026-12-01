@@ -69,7 +69,7 @@ export function InvitePage({ token: given, peek: givenPeek, onDone }) {
     );
   }
   return (
-    <AuthFrame title="Join StoryForge">
+    <AuthFrame title="Join Larry">
       <p>
         You are invited as <strong>{ROLE_WORDS[peek.role] ?? peek.role}</strong>.
       </p>

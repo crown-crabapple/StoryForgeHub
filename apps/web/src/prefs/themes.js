@@ -319,7 +319,7 @@ export function importTheme(text) {
   } catch {
     return { ok: false, message: 'That file is not valid JSON.' };
   }
-  if (v === null || typeof v !== 'object' || v.schema !== 'storyforge.theme/v1') return { ok: false, message: 'That file is not a StoryForge theme (schema storyforge.theme/v1).' };
+  if (v === null || typeof v !== 'object' || v.schema !== 'storyforge.theme/v1') return { ok: false, message: 'That file is not a Larry theme (schema storyforge.theme/v1).' };
   if (typeof v.name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$/.test(v.name)) return { ok: false, message: 'The theme needs a name of 1 to 40 letters, digits, spaces, hyphens or underscores.' };
   if (v.tokens === null || typeof v.tokens !== 'object' || Array.isArray(v.tokens)) return { ok: false, message: 'The theme needs a "tokens" object.' };
   const checked = checkCustomTheme(v.tokens);

@@ -71,7 +71,7 @@ export function filenameFrom(header, fallback) {
 
 /** @param {number} status @param {any} json */
 export function explainDownloadFailure(status, json) {
-  if (status === 0) return 'StoryForge could not be reached. Try again in a moment.';
+  if (status === 0) return 'Larry could not be reached. Try again in a moment.';
   if (status === 404) return 'That book is not in the library any more.';
   if (status === 400) return 'Those options are not allowed. Change them and try again.';
   if (status === 500 && json?.error === 'export_failed') {
@@ -117,13 +117,13 @@ export function suggestFolder(fileName) {
 
 /** @param {number} status @param {any} json */
 export function explainRestoreFailure(status, json) {
-  if (status === 0) return 'StoryForge could not be reached. Try again in a moment.';
+  if (status === 0) return 'Larry could not be reached. Try again in a moment.';
   if (status === 403) return 'The restore was not allowed from this page.';
-  if (status === 413) return 'That backup is larger than 512 MB, which is more than StoryForge restores.';
+  if (status === 413) return 'That backup is larger than 512 MB, which is more than Larry restores.';
   if (status === 409) return 'A folder with that name already exists and is not empty. Choose a different folder name.';
   if (status === 400 && json?.error === 'bad_request') return 'The folder name can only use a-z, 0-9 and hyphens (up to 60 characters).';
-  if (status === 400 && json?.code === 'BACKUP_CORRUPT') return 'That file is not a complete StoryForge backup (it may be damaged or cut short). Nothing was restored.';
-  if (status === 400) return 'That file was refused because it is not a safe StoryForge backup. Nothing was restored.';
+  if (status === 400 && json?.code === 'BACKUP_CORRUPT') return 'That file is not a complete Larry backup (it may be damaged or cut short). Nothing was restored.';
+  if (status === 400) return 'That file was refused because it is not a safe Larry backup. Nothing was restored.';
   return `The backup could not be restored (${status}). Nothing was restored.`;
 }
 

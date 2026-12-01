@@ -30,7 +30,7 @@ export function LoginPage({ needsOwner = false, onSignedIn }) {
   }
 
   return (
-    <AuthFrame title="Sign in to StoryForge">
+    <AuthFrame title="Sign in to Larry">
       {needsOwner && (
         <p role="status" className="banner banner-warning">
           The owner has not finished setting up yet. Open the setup link that &quot;shared init&quot; printed.

@@ -11,7 +11,7 @@ function LinkOnce({ link, onDismiss }) {
   return (
     <section className="members-link" aria-label={`New ${link.kind} link`}>
       <p>
-        Copy this {link.kind} link now. It is shown only once; StoryForge keeps only a fingerprint of it.
+        Copy this {link.kind} link now. It is shown only once; Larry keeps only a fingerprint of it.
       </p>
       <label htmlFor="members-link-url" className="sr-only">
         {link.kind} link

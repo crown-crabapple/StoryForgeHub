@@ -41,7 +41,7 @@ export function explainImageFailure(status, json) {
   if (status === 0) return 'The server could not be reached. The image was not uploaded.';
   if (status === 403) return 'The server refused the upload.';
   if (status === 413) return 'That image is too large. Images can be at most 10 MB.';
-  if (status === 415) return 'That file is not an image StoryForge can use. Choose a PNG, JPEG, WebP or GIF.';
+  if (status === 415) return 'That file is not an image Larry can use. Choose a PNG, JPEG, WebP or GIF.';
   return typeof json?.message === 'string' ? json.message : `The image was not uploaded (${json?.code ?? status}).`;
 }
 

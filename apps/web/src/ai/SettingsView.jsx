@@ -15,6 +15,8 @@ import { CustomModesSettings } from '../platform/CustomModesSettings.jsx';
 import { Link } from '../router.jsx';
 import { SETTINGS_SECTIONS, bookSettingsHref, settingsHref } from '../routes.js';
 import { useSession } from '../shared/session.jsx';
+import { SyncKeysSettings } from '../sync/SyncKeysSettings.jsx';
+import { SyncSettings } from '../sync/SyncSettings.jsx';
 import { backendText, hostOf, isInsecureCloud, keyStorageChoices, localityOf } from './model.js';
 import { factsLine } from './p5-model.js';
 import { LocalityBadge } from './parts.jsx';
@@ -152,7 +154,7 @@ export function ProfileForm({ initial, hasKey, configFile, secureBackend = null,
             The key is kept by {backendText(secureBackend)}, outside your books. It is never put in a book, a backup, an export or the settings file.
           </p>
         )}
-        {f.keyStorage === 'session' && <p className="muted">The key stays in memory until StoryForge restarts, then it is forgotten. It is never saved to disk.</p>}
+        {f.keyStorage === 'session' && <p className="muted">The key stays in memory until Larry restarts, then it is forgotten. It is never saved to disk.</p>}
       </fieldset>
       </>
       )}
@@ -341,6 +343,8 @@ export function settingsSections(user, mode) {
   const admin = mode !== 'shared' || user?.role === 'owner';
   return SETTINGS_SECTIONS.filter((s) => {
     if (s.key === 'members') return user?.role === 'owner';
+    if (s.key === 'sync') return mode !== 'shared'; // the local app syncs with a server; a server has no server to sync with
+    if (s.key === 'sync-keys') return mode === 'shared' && Boolean(user); // any signed-in member makes keys for their own computers
     if (s.key === 'integrations' || s.key === 'export') return admin;
     return true;
   });
@@ -401,7 +405,7 @@ function AiProvidersSection() {
       <section aria-labelledby="ai-setup-heading" className="pref-section">
         <h2 id="ai-setup-heading">Set up AI (optional)</h2>
         <p className="placeholder-text">
-          StoryForge works fully without AI, and nothing is ever sent anywhere unless you add a provider here, turn it on for a book and click Send. You can use a model on this computer (for example a local
+          Larry works fully without AI, and nothing is ever sent anywhere unless you add a provider here, turn it on for a book and click Send. You can use a model on this computer (for example a local
           server that speaks the OpenAI chat format) or a cloud provider. Every request is shown to you before it is sent, and nothing a model writes changes your book until you click Apply.
         </p>
         {loadError && <p className="error">{loadError}</p>}
@@ -509,6 +513,8 @@ export function SettingsView({ section = 'general' } = {}) {
   else if (section === 'appearance') body = <PreferencesSettings part="appearance" />;
   else if (section === 'workspace') body = <CustomModesSettings />;
   else if (section === 'extensions') body = <ExtensionsSettings />;
+  else if (section === 'sync') body = <SyncSettings />;
+  else if (section === 'sync-keys') body = <SyncKeysSettings />;
   else if (section === 'ai')
     body = (
       <>

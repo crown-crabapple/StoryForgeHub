@@ -313,7 +313,7 @@ describe('Settings -> Style checks', () => {
     }
     const view = text(html(h(settings.StyleSettingsView, { books: [] })));
     assert.match(view, /Style checks/);
-    assert.match(view, /part of StoryForge/);
+    assert.match(view, /part of Larry/);
     assert.match(view, /cannot add rules/);
   });
 

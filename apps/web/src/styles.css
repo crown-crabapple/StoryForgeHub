@@ -4795,6 +4795,9 @@ label.form-check {
 .auth-page {
   max-width: 440px;
 }
+.auth-tagline {
+  margin: 0 0 var(--s4);
+}
 .auth-form .btn {
   align-self: flex-start;
 }
@@ -7094,4 +7097,63 @@ kbd {
   color: var(--text-2);
   font-size: var(--fs-13);
   white-space: nowrap;
+}
+
+/* ADR 0016: the Sync panel (Library, Sync now) */
+.dialog.sync-dialog {
+  width: min(960px, 100%);
+}
+.sync-facts {
+  margin: 0 0 var(--s3);
+  color: var(--text-3);
+  font-size: var(--fs-13);
+}
+.sync-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--s3) 0;
+}
+.sync-table th,
+.sync-table td {
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+  vertical-align: middle;
+}
+.sync-table th {
+  color: var(--text-3);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.sync-conflicts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: var(--s3) 0;
+  padding: 0;
+  list-style: none;
+}
+.sync-conflict {
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--warning);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+}
+.sync-made {
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.sync-results {
+  margin: var(--s3) 0;
+  padding-left: var(--s4);
+}
+@media (max-width: 640px) {
+  .sync-table th,
+  .sync-table td {
+    padding: var(--s2);
+  }
 }

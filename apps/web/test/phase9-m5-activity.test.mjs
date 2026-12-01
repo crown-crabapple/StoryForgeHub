@@ -132,7 +132,7 @@ describe('activity feed model', () => {
     const none = { id: null, name: null };
     assert.equal(m.whoText(row({ who: none, actor: 'ai' })), 'AI');
     assert.equal(m.whoText(row({ who: none, actor: 'external' })), 'Outside change');
-    assert.equal(m.whoText(row({ who: none, actor: 'system' })), 'StoryForge');
+    assert.equal(m.whoText(row({ who: none, actor: 'system' })), 'Larry');
     assert.equal(m.whoText(row({ who: none, actor: 'author' })), 'Someone');
     assert.equal(m.whoText(row({ who: { id: 'u', name: 'Bo' }, actor: 'ai' })), 'Bo');
   });

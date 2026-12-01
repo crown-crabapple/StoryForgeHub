@@ -1,6 +1,6 @@
 {
   "name": "@storyforge/web",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "StoryForge web UI (React + Vite)",
   "license": "AGPL-3.0-only",
@@ -26,7 +26,7 @@
     "@lezer/highlight": "1.2.5",
     "@lezer/lr": "1.4.11",
     "@lezer/markdown": "1.8.0",
-    "@storyforge/format": "0.1.0",
+    "@storyforge/format": "0.3.0",
     "@tiptap/core": "3.33.0",
     "@tiptap/pm": "3.33.0",
     "@tiptap/react": "3.33.0",
