@@ -43,6 +43,7 @@ Options
                               Without it STORYFORGE_PROFILE, then the profile called default.
   --safe-mode                 serve: start with no extension contributions at all (extensions stay listed, nothing they add is used; STORYFORGE_SAFE_MODE=1 works too).
   --open                      serve: open the browser on the running app (no network; uses the system's opener).
+  --app                       serve: open StoryForge in its own Edge or Chrome window; closing that window stops StoryForge (a tab is opened if neither is found; ignored with --shared).
   --book <slug>               continuity, export, backup, receipts verify, import-legacy: which book.
   --json [file]               continuity, receipts verify: machine-readable output; import-legacy: write the plan (or the reconciliation) as JSON to this new file.
   --apply                     repair: write the plan (without it nothing is changed).

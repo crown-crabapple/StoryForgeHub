@@ -67,7 +67,7 @@ The bridge is `storyforge mcp`. It reads JSON-RPC lines on stdin and forwards ea
 STORYFORGE_TOKEN=<token> node <install>/apps/server/src/main.mjs mcp [--library <path>] [--port <n>]
 ```
 
-Run it through `node ... main.mjs`. `StoryForge.cmd` and `storyforge.sh` always start the server (they put `--open` before your arguments), so they cannot run `mcp`.
+Run it through `node ... main.mjs`. `StoryForge.cmd` and `storyforge.sh` always start the server (they put `--app` before your arguments), so they cannot run `mcp`.
 
 The bridge picks the port in this order:
 

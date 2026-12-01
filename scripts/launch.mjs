@@ -1,5 +1,5 @@
 // What StoryForge.cmd and storyforge.sh run (M06-J03): check Node, install and build on the first run (or when package-lock.json changed), then start the
-// server with --open. Everything after the launcher's own name goes to the server (for example --library D:\Books or --port 5000).
+// server with --app (its own Edge or Chrome window; closing the window stops the server; a browser tab if neither is found). Everything after the launcher's own name goes to the server (for example --library D:\Books or --port 5000).
 // Written to start on any Node that can read an ES module, so the version check can speak before anything newer is used.
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
@@ -71,7 +71,7 @@ function main() {
       return 1;
     }
   }
-  const server = spawnSync(process.execPath, [at('../apps/server/src/main.mjs'), '--open', ...process.argv.slice(2)], { cwd: root, stdio: 'inherit' });
+  const server = spawnSync(process.execPath, [at('../apps/server/src/main.mjs'), '--app', ...process.argv.slice(2)], { cwd: root, stdio: 'inherit' });
   return server.status ?? 1;
 }
 
