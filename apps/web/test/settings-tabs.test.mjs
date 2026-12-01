@@ -43,11 +43,11 @@ test('addresses: /settings is General, each other section has its own; a book\'s
   assert.deepEqual(parseRoute('/books/b/settings/'), { name: 'bookSettings', bookId: 'b', section: 'general' });
 });
 
-test('who sees which tab: personal mode has all but Members; in shared mode a member has no admin tabs and the owner has all', () => {
+test('who sees which tab: personal mode has all but Members and Sync keys; in shared mode a member has no admin tabs, everyone signed in has Sync keys, and Sync with a server is personal only', () => {
   const keys = (user, mode) => S.settingsSections(user, mode).map((s) => s.key);
-  assert.deepEqual(keys(null, 'personal'), ['general', 'appearance', 'workspace', 'ai', 'integrations', 'export', 'books', 'extensions']);
-  assert.deepEqual(keys({ role: 'editor' }, 'shared'), ['general', 'appearance', 'workspace', 'ai', 'books', 'extensions']);
-  assert.deepEqual(keys({ role: 'owner' }, 'shared'), SETTINGS_SECTIONS.map((s) => s.key));
+  assert.deepEqual(keys(null, 'personal'), ['general', 'appearance', 'workspace', 'ai', 'integrations', 'export', 'books', 'extensions', 'sync']);
+  assert.deepEqual(keys({ role: 'editor' }, 'shared'), ['general', 'appearance', 'workspace', 'ai', 'books', 'extensions', 'sync-keys']);
+  assert.deepEqual(keys({ role: 'owner' }, 'shared'), SETTINGS_SECTIONS.map((s) => s.key).filter((k) => k !== 'sync'));
 });
 
 test('each Settings tab: real links with the open one marked, and only its own sections', () => {
