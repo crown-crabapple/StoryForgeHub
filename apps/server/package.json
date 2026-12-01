@@ -28,6 +28,7 @@
     "@storyforge/shared": "0.3.0",
     "@storyforge/store": "0.3.0",
     "@storyforge/style": "0.3.0",
+    "@storyforge/sync": "0.3.0",
     "pagedjs": "0.4.3"
   }
 }

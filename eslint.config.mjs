@@ -9,10 +9,10 @@ const fsPaths = FS_MODULES.map((name) => ({
     'Filesystem access is restricted: writes only in packages/store/src; reads in packages/format, packages/templates/src (its own template folder), packages/core/src/fs-repository.mjs, apps/server/src/static.mjs, and packages/db/src/{import,export,materialize,migrate}.mjs (the database importer, exporter and on-disk copy).',
 }));
 
-// M05-J04 / M08-J02: outbound network I/O exists in THREE places, packages/ai/src/transport.mjs (the AI provider), packages/integrations/src/webhook-transport.mjs (webhooks) and packages/mcp/src/bridge-transport.mjs (the stdio MCP bridge, 127.0.0.1 only). Everywhere else in packages/** and apps/server/** these are errors:
+// M05-J04 / M08-J02: outbound network I/O exists in FOUR places, packages/ai/src/transport.mjs (the AI provider), packages/integrations/src/webhook-transport.mjs (webhooks), packages/mcp/src/bridge-transport.mjs (the stdio MCP bridge, 127.0.0.1 only) and packages/sync/src/sync-transport.mjs (library sync, ADR 0016). Everywhere else in packages/** and apps/server/** these are errors:
 // the globals fetch / WebSocket (also as globalThis.x), node:https, node:net, node:tls, node:dgram, node:http2, undici, and node:http except
 // http.createServer in apps/server/src/server.mjs. Tests are exempt (they start mock servers and call the API under test).
-const NET_MESSAGE = 'Outbound network I/O is only allowed in packages/ai/src/transport.mjs (use postJson from @storyforge/ai), packages/integrations/src/webhook-transport.mjs (use the webhook dispatcher from @storyforge/integrations) and packages/mcp/src/bridge-transport.mjs (the stdio MCP bridge, 127.0.0.1 only).';
+const NET_MESSAGE = 'Outbound network I/O is only allowed in packages/ai/src/transport.mjs (use postJson from @storyforge/ai), packages/integrations/src/webhook-transport.mjs (use the webhook dispatcher from @storyforge/integrations) packages/mcp/src/bridge-transport.mjs (the stdio MCP bridge, 127.0.0.1 only) and packages/sync/src/sync-transport.mjs (library sync, use @storyforge/sync).';
 const NET_MODULE_RE = '^((node:)?(https|http2|net|tls|dgram)|undici)$';
 const HTTP_MODULE_RE = '^(node:)?http$';
 const moduleSelectors = (re, message) => [
@@ -40,7 +40,7 @@ const NET_PROPERTIES = ['fetch', 'WebSocket', 'XMLHttpRequest', 'EventSource'].f
 const FS_WRITE_FNS = '^(write[A-Za-z]*|append[A-Za-z]*|mkdir[A-Za-z]*|rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rename|renameSync|copyFile|copyFileSync|cp|cpSync|createWriteStream|open|openSync|truncate|truncateSync|symlink|symlinkSync|link|linkSync|chmod|chmodSync|utimes|utimesSync)$';
 const NET_SCOPE =['packages/**/*.mjs', 'apps/server/**/*.mjs'];
 // packages/mcp/src/bridge-transport.mjs (the `storyforge mcp` stdio bridge) is the third: it posts only to 127.0.0.1:<port>/mcp, and the block below keeps it to node:http.
-const NET_IGNORES = ['**/test/**', 'packages/ai/src/transport.mjs', 'packages/integrations/src/webhook-transport.mjs', 'packages/mcp/src/bridge-transport.mjs', 'apps/server/src/server.mjs'];
+const NET_IGNORES = ['**/test/**', 'packages/ai/src/transport.mjs', 'packages/integrations/src/webhook-transport.mjs', 'packages/mcp/src/bridge-transport.mjs', 'packages/sync/src/sync-transport.mjs', 'apps/server/src/server.mjs'];
 const networkPaths = ['node:http', 'node:https', 'node:http2', 'node:net', 'node:tls', 'node:dgram', 'node:dns', 'http', 'https', 'net', 'tls', 'dns'].map((name) => ({
   name,
   message: 'The Claude-Book adapter is local only: no network.',
@@ -178,6 +178,12 @@ export default [
   {
     files: ['packages/integrations/src/**/*.mjs'],
     rules: { 'no-restricted-imports': ['error', { paths: fsPaths }] },
+  },
+  // packages/sync (ADR 0016): pure planner, run engine and host client; no filesystem access and no child processes. Only src/sync-transport.mjs touches the network.
+  {
+    files: ['packages/sync/**/*.mjs'],
+    ignores: ['packages/sync/test/**'],
+    rules: { 'no-restricted-imports': ['error', { paths: [...fsPaths, ...processBan('packages/sync starts no process.')] }] },
   },
   // packages/shared (M07-J03): no direct filesystem access; the shared-data files go through the store's shared-file functions.
   {

@@ -8,6 +8,8 @@ A proposal is a suggestion; nothing in your book changes until you accept it in 
 
 The other `/api/*` routes are the app's own and are not part of this API. A token cannot reach them.
 
+`/api/sync/v1` is a separate surface, also not part of this API. It is for library sync between a personal-mode StoryForge and a shared-mode host. It is signed with a device sync key (`Authorization: Bearer sfs_...`), made by a member under **Settings**, **Sync keys**, not with a plugin token. A plugin token is refused there (`401 TOKEN`). The key acts as that member, with their role. See [ADR 0016](decisions/0016-library-sync.md) and [sync.md](sync.md).
+
 ## Access tokens
 
 You grant access in **Settings, then Plugins**: choose a plugin (or name one), tick the permissions and books, confirm. StoryForge shows the token once. Only its

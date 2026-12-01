@@ -254,6 +254,7 @@
  *   setModuleGate(fn: ((moduleId: string, ctx: { bookPath: string }) => boolean | Promise<boolean>) | null): void,  (M07-J04: receipts on or off per book)
  *   createBook(input: { title: string, slug?: string, template: string, seriesSlug?: string, seriesNumber?: number, penName?: string }):
  *     Promise<{ ok: true, bookId: string, path: string } | { ok: false, code: string, field: string | null, message: string, diagnostics?: any[] }>,
+ *   createBookFromFiles(relDir: string, files: Map<string, Buffer>): Promise<{ ok: true, bookId: string | null, path: string } | { ok: false, code: string, message?: string, diagnostics?: any[] }>,  (ADR 0016: a book that arrived by sync)
  *   createSeries(input: { title: string, slug?: string, status?: 'planned' | 'active' | 'complete' | 'archived' }):
  *     Promise<{ ok: true, seriesId: string, slug: string, path: string } | { ok: false, code: string, field: string | null, message: string, diagnostics?: any[] }>,
  *   listUniverses(): Promise<{ id: string, slug: string, title: string | null, path: string, sha256: string | null, series: string[], labels: { name: string, color: string | null }[], entries: number }[]>,  (v3 Phase 9 M6, ADR 0014: every universe of the library, by slug; sha256 = universe.md, the base_sha256 of an update)

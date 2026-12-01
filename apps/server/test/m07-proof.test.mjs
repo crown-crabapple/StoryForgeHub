@@ -272,6 +272,12 @@ const SAMPLES = {
   // v3 ADR 0007: a member's own workspace state (class `self`: every signed-in member, never a share)
   'me-workspace-save': ['PUT', '/api/me/workspace'],
   'me-notifications-read': ['POST', '/api/me/notifications/read'],
+  'me-sync-key-create': ['POST', '/api/me/sync-keys'],
+  'me-sync-key-revoke': ['POST', '/api/me/sync-keys/syk_01S5000000000000000000000A/revoke'],
+  'sync-connect': ['PUT', '/api/sync/config'],
+  'sync-disconnect': ['POST', '/api/sync/disconnect'],
+  'sync-plan': ['POST', '/api/sync/plan'],
+  'sync-run': ['POST', '/api/sync/run'],
 };
 const matchOf = (method, url) => {
   const p = url.split('?')[0];
@@ -294,9 +300,9 @@ const GET_SAMPLES = {
     `/api/books/${OTHER_BOOK}`, `/api/books/${OTHER_BOOK}/scenes/${SCENE}`,
   ],
   export: [`${b}/export?format=markdown`, `/api/books/${OTHER_BOOK}/export?format=markdown`],
-  admin: ['/api/shared/members', '/api/shared/invites', '/api/shared/shares', '/api/shared/settings', '/api/plugins', '/api/webhooks', '/api/oauth/request', '/api/ai/profiles', '/api/tools', '/api/tools/status', '/api/recover/last', '/api/library/recent', `${b}/backup`, `${b}/repair/plan`],
+  admin: ['/api/shared/members', '/api/shared/invites', '/api/shared/shares', '/api/shared/settings', '/api/plugins', '/api/webhooks', '/api/oauth/request', '/api/ai/profiles', '/api/tools', '/api/tools/status', '/api/recover/last', '/api/library/recent', `${b}/backup`, `${b}/repair/plan`, '/api/sync/config', '/api/sync/conflict?book=x&path=y'],
   auth: ['/api/auth/me'],
-  self: ['/api/me/workspace'],
+  self: ['/api/me/workspace', '/api/me/sync-keys'],
 };
 const PRIVATE_READS = ['receipts', 'receipts/verify', `outlinks/${SCENE}`, `refs?ids=scene:${SCENE}`, 'suggestions', 'comments', 'notes', 'scene-notes', `scenes/${SCENE}/revisions`, 'activity', 'raw?path=book.md', 'presence', 'ai/status', 'links', 'flow', `scene-plans/${SCENE}`, 'story-plan', 'plan-overview', 'arcs', 'structures', 'relationships', 'plan-badges', 'synopses', 'synopses/one-page/extract', 'clues', 'series-plan', 'series-timeline', 'entries/entry_X/series-usage', 'canon', 'canon/first', 'canon/first/diff/entry_X', 'export/planning', 'ai-activity', 'context?chapter=1', 'checks/style/dismissals', 'checks/style/scans/scan_X', 'export/validations/val_X', 'export/validations/val_X/file', 'export/validations/val_X/report', 'interior/fingerprint', 'interior/snapshots/snap_X/preview.html'].map((x) => `${b}/${x}`);
 

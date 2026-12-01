@@ -181,6 +181,8 @@ To let Claude Code or another MCP client use the shared server, use **AI connect
 - the `shared-data/` folder: accounts, invites, share links, the audit log and `secrets.json` (AI keys and webhook secrets, encrypted; see "Secrets" below). If the key lives in
   `shared-data/secrets-key.json`, a copy of the folder holds both the lock and its key: set `STORYFORGE_SECRETS_KEY` instead and back the key up somewhere else.
 
+`shared-data/sync-keys.json` holds the sha256 of each member's library sync keys (in database mode it is stored with the shared documents). It is part of the shared data, so it is in the backup like the other files. Members make and revoke their own keys under **Settings**, **Sync keys**; see [sync.md](sync.md).
+
 **Do not back up** `.storyforge/` inside the books: it is a cache.
 
 **In the app**, the owner can make a per-book Markdown backup: open the book and use **Back up book...** (a `.zip`, byte-for-byte the book's files). From a terminal:

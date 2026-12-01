@@ -2,8 +2,12 @@
 
 ## Without AI
 
-StoryForge sends nothing anywhere. The app listens on `127.0.0.1` only, has no account, no tracking and no update check, and works fully with no AI provider set up. With
+StoryForge sends nothing anywhere unless you turn on an optional feature that you set up yourself (an AI provider, below, or [library sync](sync.md)). The app listens on `127.0.0.1` only, has no account, no tracking and no update check, and works fully with no AI provider set up. With
 none set up, the only AI control you see is one entry, **Set up AI (optional)**, in Settings.
+
+### Library sync (optional)
+
+Sync is off until you connect a server in **Settings**, **Sync with a server**. After that, StoryForge sends something only when you press **Connect**, **Sync now** or open a conflict. It sends to the address you gave and nowhere else, and it never sends receipts, restore points or your settings. See [sync.md](sync.md).
 
 ## With AI
 

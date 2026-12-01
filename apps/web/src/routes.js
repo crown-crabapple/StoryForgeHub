@@ -83,6 +83,8 @@ export const SETTINGS_SECTIONS = [
   { key: 'export', label: 'Export tools' },
   { key: 'books', label: 'Books' },
   { key: 'extensions', label: 'Extensions' },
+  { key: 'sync', label: 'Sync with a server' },
+  { key: 'sync-keys', label: 'Sync keys' },
   { key: 'members', label: 'Members' },
 ];
 
