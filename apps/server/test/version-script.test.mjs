@@ -43,7 +43,7 @@ test('setVersion moves the root, every workspace, the internal pins and the lock
     assert.equal(lock.packages['apps/server'].version, '1.2.3');
     assert.equal(lock.packages['apps/server'].dependencies['@storyforge/core'], '1.2.3');
     // every other byte stays: going back gives the original files
-    await setVersion(tmp, '0.1.0');
+    await setVersion(tmp, JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version);
     for (const p of listPackages(REPO_ROOT)) assert.equal(fs.readFileSync(path.join(tmp, p.dir, 'package.json'), 'utf8'), fs.readFileSync(p.file, 'utf8'), p.dir || 'root');
     assert.equal(fs.readFileSync(path.join(tmp, 'package-lock.json'), 'utf8'), fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8'));
   } finally {

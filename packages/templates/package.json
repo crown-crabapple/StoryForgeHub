@@ -1,6 +1,6 @@
 {
   "name": "@storyforge/templates",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "StoryForge book templates: documented files in templates/<name>/ and the code that lists and renders them",
   "license": "AGPL-3.0-only",
@@ -13,7 +13,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@storyforge/manuscript": "0.1.0",
+    "@storyforge/manuscript": "0.3.0",
     "yaml": "2.9.1"
   }
 }
