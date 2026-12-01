@@ -4,6 +4,10 @@ All notable changes to StoryForge are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **Library sync.** A personal-mode StoryForge can sync chosen books both ways with a shared-mode host, by hand (**Sync now**), using a device sync key made under **Settings, Sync keys** (`/api/sync/v1`, `sync-keys.json`). Conflicts are shown and never overwritten. See [docs/sync.md](docs/sync.md) and [ADR 0016](docs/decisions/0016-library-sync.md).
+
 ## [0.3.0] - 2026-12-01
 
 The first release of the v3 line (there was no 0.2.0). It carries everything added since 0.1.0: the v2 work (Story Planner, the Plan canvas, MCP and OAuth, the M12 AI workspace, M13 local checks, the rich-text chapter editor and the optional PostgreSQL database) and the v3 studio redesign with its data additions. Known limits and upgrade notes are in [docs/release-notes/0.3.0.md](docs/release-notes/0.3.0.md).

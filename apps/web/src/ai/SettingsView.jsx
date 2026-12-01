@@ -15,6 +15,8 @@ import { CustomModesSettings } from '../platform/CustomModesSettings.jsx';
 import { Link } from '../router.jsx';
 import { SETTINGS_SECTIONS, bookSettingsHref, settingsHref } from '../routes.js';
 import { useSession } from '../shared/session.jsx';
+import { SyncKeysSettings } from '../sync/SyncKeysSettings.jsx';
+import { SyncSettings } from '../sync/SyncSettings.jsx';
 import { backendText, hostOf, isInsecureCloud, keyStorageChoices, localityOf } from './model.js';
 import { factsLine } from './p5-model.js';
 import { LocalityBadge } from './parts.jsx';
@@ -341,6 +343,8 @@ export function settingsSections(user, mode) {
   const admin = mode !== 'shared' || user?.role === 'owner';
   return SETTINGS_SECTIONS.filter((s) => {
     if (s.key === 'members') return user?.role === 'owner';
+    if (s.key === 'sync') return mode !== 'shared'; // the local app syncs with a server; a server has no server to sync with
+    if (s.key === 'sync-keys') return mode === 'shared' && Boolean(user); // any signed-in member makes keys for their own computers
     if (s.key === 'integrations' || s.key === 'export') return admin;
     return true;
   });
@@ -509,6 +513,8 @@ export function SettingsView({ section = 'general' } = {}) {
   else if (section === 'appearance') body = <PreferencesSettings part="appearance" />;
   else if (section === 'workspace') body = <CustomModesSettings />;
   else if (section === 'extensions') body = <ExtensionsSettings />;
+  else if (section === 'sync') body = <SyncSettings />;
+  else if (section === 'sync-keys') body = <SyncKeysSettings />;
   else if (section === 'ai')
     body = (
       <>

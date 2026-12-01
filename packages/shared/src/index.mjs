@@ -14,4 +14,5 @@ export { openAgentRuns, agentRunRowProblem, AGENT_RUNS_MAX_PER_BOOK, AGENT_RUN_S
 export { openNotifications, notificationProblem, NOTIFICATIONS_MAX_PER_USER, NOTIFICATION_KINDS } from './notifications.mjs';
 export { openPluginTokens, PLUGIN_PERMISSIONS } from './plugin-tokens.mjs';
 export { openOAuth, isAccessToken, redirectProblem, s256, ACCESS_TTL_MS, REFRESH_TTL_MS, CODE_TTL_MS, MAX_CLIENTS, AUTH_METHODS } from './oauth.mjs';
+export { openSyncKeys, isSyncKeyShape, syncKeyNameProblem, SYNC_KEY_PREFIX, SYNC_KEYS_MAX_PER_USER } from './sync-keys.mjs';
 export { openExtensionApprovals, approvalProblem, EXTENSION_APPROVALS_MAX } from './extensions.mjs';

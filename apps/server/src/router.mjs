@@ -8,6 +8,7 @@ import { STYLE_RULE_IDS, checkStyle, styleFingerprint } from '@storyforge/style'
 import { ExportError, ExportVerificationError, FORMATS, INCLUDE_MODES, RestoreError, createBackup, exportBook, planningZip, restoreBackup } from '@storyforge/export';
 import pkg from '../package.json' with { type: 'json' };
 import { handleAgentRead, handleAgentWrite } from './agent-routes.mjs';
+import { handleSyncLocalRead, handleSyncLocalWrite } from './sync-local-routes.mjs';
 import { handleAiRead, handleAiWrite } from './ai-routes.mjs';
 import { universesFor } from './book-scope.mjs';
 import { handleIntegrationsRead, handleIntegrationsWrite } from './plugin-admin.mjs';
@@ -61,6 +62,8 @@ export async function handleApi(repository, pathname, state, params = new URLSea
   // only the revisions routes (scenes/:s/revisions[/:file]), an entry image and a synopsis extract (synopses/:slug/extract) are longer than five segments
   if (e !== undefined && !(a === 'books' && ((c === 'scenes' && d !== undefined && e === 'revisions') || (c === 'entries' && d !== undefined && (e === 'image' || (e === 'series-usage' && f === undefined))) || (c === 'canon' && d !== undefined && (e === undefined || (e === 'diff' && f !== undefined))) || (c === 'synopses' && d !== undefined && e === 'extract' && f === undefined) || (c === 'agent' && ((d === 'sessions' && e !== undefined && f === undefined) || (d === 'runs' && e !== undefined && f === 'events'))) || (c === 'export' && d === 'planning' && e === undefined) || (c === 'export' && d === 'validations' && e !== undefined && (f === undefined || f === 'file' || f === 'report')) || (c === 'interior' && d === 'snapshots' && e !== undefined && f === 'preview.html') || (c === 'checks' && d === 'style' && ((e === 'dismissals' && f === undefined) || (e === 'scans' && f !== undefined)))))) return NOT_FOUND;
 
+  // ADR 0016: library sync, client side (personal mode only): GET /api/sync/config, GET /api/sync/conflict
+  if (a === 'sync' && (b === 'config' || b === 'conflict') && c === undefined) return handleSyncLocalRead(repository, state, b, params);
   if (a === 'health' && b === undefined) {
     const info = await repository.libraryInfo();
     return { status: 200, body: { ok: true, version: pkg.version, library: info.root } };
@@ -844,7 +847,7 @@ export function parseContextQuery(params) {
  * Which write route (if any) a method + path is. Anything else non-GET stays 405.
  * @param {string} method
  * @param {string} pathname
- * @returns {{ route: string, profileId?: string, bookId?: string, commentId?: string, sceneId?: string, entryId?: string, threadId?: string, eventId?: string, noteId?: string, n?: string, opId?: string, file?: string, goalId?: string, taskId?: string, tokenId?: string, webhookId?: string, slug?: string, scanId?: string, validationId?: string, sessionId?: string, runId?: string } | null}
+ * @returns {{ route: string, profileId?: string, bookId?: string, commentId?: string, sceneId?: string, entryId?: string, threadId?: string, eventId?: string, noteId?: string, n?: string, opId?: string, file?: string, goalId?: string, taskId?: string, tokenId?: string, webhookId?: string, slug?: string, scanId?: string, validationId?: string, sessionId?: string, runId?: string, keyId?: string } | null}
  */
 export function matchWriteRoute(method, pathname) {
   const parts = pathname.split('/').filter(Boolean).map(decode);
@@ -879,6 +882,14 @@ export function matchWriteRoute(method, pathname) {
   // v3 ADR 0007: the caller's own workspace state (server.mjs answers it itself: it needs the signed-in account)
   if (a === 'me' && b === 'workspace' && c === undefined && method === 'PUT') return { route: 'me-workspace-save' };
   if (a === 'me' && b === 'notifications' && c === 'read' && d === undefined && method === 'POST') return { route: 'me-notifications-read' };
+  // ADR 0016: a member's own device sync keys (shared mode; server.mjs answers them itself: they need the signed-in account)
+  if (a === 'me' && b === 'sync-keys' && c === undefined && method === 'POST') return { route: 'me-sync-key-create' };
+  if (a === 'me' && b === 'sync-keys' && c !== undefined && d === 'revoke' && e === undefined && method === 'POST') return { route: 'me-sync-key-revoke', keyId: c };
+  // ADR 0016: library sync, client side (personal mode only; sync-local-routes.mjs). /api/sync/v1 is the host side and never reaches here.
+  if (a === 'sync' && b === 'config' && c === undefined && method === 'PUT') return { route: 'sync-connect' };
+  if (a === 'sync' && b === 'disconnect' && c === undefined && method === 'POST') return { route: 'sync-disconnect' };
+  if (a === 'sync' && b === 'plan' && c === undefined && method === 'POST') return { route: 'sync-plan' };
+  if (a === 'sync' && b === 'run' && c === undefined && method === 'POST') return { route: 'sync-run' };
   // M07-J04 profiles: per-machine appearance settings (a file in the user config folder, never a library file)
   if (a === 'profile' && b === undefined && method === 'PUT') return { route: 'profile-save' };
   if (a === 'profile' && b === 'switch' && c === undefined && method === 'POST') return { route: 'profile-switch' };
@@ -1859,6 +1870,7 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
     }
     default:
       if (match.route.startsWith('agent-')) return handleAgentWrite(repository, match, body, state);
+      if (match.route.startsWith('sync-')) return handleSyncLocalWrite(repository, match, body, state);
       if (match.route.startsWith('ai-')) return handleAiWrite(repository, match, body, state, ctx);
       return handleStructure(repository, match, body, ctx);
   }

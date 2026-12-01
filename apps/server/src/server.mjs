@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { createKeystore } from '@storyforge/ai';
 import { createLibraryHost, runAs } from '@storyforge/core';
-import { isAccessToken, openAgentRuns, openAiRuns, openExportLog, openExtensionApprovals, openNotifications, openWorkspaces } from '@storyforge/shared';
+import { isAccessToken, openAgentRuns, openAiRuns, openExportLog, openExtensionApprovals, openNotifications, openSyncKeys, openWorkspaces } from '@storyforge/shared';
 import { userConfigDir } from '@storyforge/store';
 import { handlePluginRequest } from './api-v1.mjs';
 import { createAgentService } from './agent-routes.mjs';
@@ -19,6 +19,8 @@ import { RESTORE_FOLDER_RE, handleApi, handleRestore, handleUpload, handleWrite,
 import { handleSharedRead, handleSharedWrite, matchSharedRoute } from './shared-routes.mjs';
 import { hasRestoreHeaders, hasUploadHeaders, hasWriteHeaders, isRequestAllowed } from './security.mjs';
 import { serveInteriorAsset, serveStatic } from './static.mjs';
+import { SYNC_MAX_BODY_BYTES, handleSyncRequest } from './sync-api.mjs';
+import pkg from '../package.json' with { type: 'json' };
 import { createWebhookEvents } from './webhook-events.mjs';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -212,6 +214,13 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
     notificationsP = null;
     throw e;
   }));
+  // ADR 0016: device sync keys (sync-keys.json), shared mode only, kept beside the other shared-data stores and opened on first use the same way
+  /** @type {ReturnType<typeof openSyncKeys> | null} */
+  let syncKeysP = null;
+  const syncKeys = () => (syncKeysP ??= openSyncKeys(/** @type {string} */ (shared?.dir)).catch((e) => {
+    syncKeysP = null;
+    throw e;
+  }));
   // the in-app agent's run record (agent-runs.json, ADR 0015 amendment): opened on first use the same way; the agent runs in personal mode only
   /** @type {ReturnType<typeof openAgentRuns> | null} */
   let agentRunsP = null;
@@ -268,6 +277,8 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
     // plugin tokens, webhook subscriptions and delivery (M08-J02): opened lazily; delivery is gated by the integrations module
     integrations: createPluginService({ shared, keystore, enabled: (/** @type {string} */ bookId) => moduleOn(current(), state, 'integrations', { bookId }), dispatcher: integrations }),
   };
+  // ADR 0016: library sync, client side (sync-local-routes.mjs): personal mode only; the key lives in this process's one key store (id `sync.key`)
+  state.sync = { shared: shared !== null, keystore };
   // the in-app agent (agent-routes.mjs): never in shared mode; it reaches the book only through this server's own /mcp, at the port it listens on
   state.agent = createAgentService({ shared: shared !== null, integrations: state.integrations, runLog: agentRuns, port: () => { const a = server.address(); return a && typeof a === 'object' ? a.port : 0; } });
   const hookEvents = createWebhookEvents({ service: state.integrations });
@@ -361,6 +372,43 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
         if (r.status === 202) {
           res.writeHead(202, { 'cache-control': 'no-store', 'content-length': 0 });
           return res.end();
+        }
+        return sendJson(res, r.status, r.body);
+      }
+      // ADR 0016: library sync, host side. Shared mode only (a personal-mode server is never a sync host). Decided by the device sync key alone, before the
+      // plugin branch and the member routes: cookies are never read, and a plugin token or an OAuth token is refused here.
+      if (pathname === '/api/sync/v1' || pathname.startsWith('/api/sync/v1/')) {
+        if (!gate || !shared) {
+          if (req.method !== 'GET') req.resume();
+          return sendJson(res, 404, { error: 'not_found', message: 'this server is not a sync host (shared mode only)' });
+        }
+        if (!gate.hostOk(req, port)) {
+          req.resume();
+          return sendJson(res, 403, { error: 'forbidden' });
+        }
+        if (!bearer) {
+          if (req.method !== 'GET') req.resume();
+          return sendJson(res, 401, { error: 'unauthorized', code: 'TOKEN', message: 'sync needs a device sync key (Authorization: Bearer sfs_...); a session cookie is never accepted here' });
+        }
+        const readJson = async () => {
+          const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+          if (type !== 'application/json') {
+            req.resume();
+            return { ok: /** @type {const} */ (false), status: 415, body: { error: 'unsupported_media_type', message: 'send content-type: application/json' } };
+          }
+          const read = await readUpload(req, SYNC_MAX_BODY_BYTES);
+          if (read.tooLarge) return { ok: /** @type {const} */ (false), status: 413, body: { error: 'too_large', message: 'a sync request is at most 32 MB; send fewer files at once' } };
+          try {
+            return { ok: /** @type {const} */ (true), value: JSON.parse(read.buffer.toString('utf8') || '{}') };
+          } catch {
+            return { ok: /** @type {const} */ (false), status: 400, body: { error: 'bad_request', message: 'body is not valid JSON' } };
+          }
+        };
+        const r = await handleSyncRequest({ method: req.method ?? 'GET', pathname, params: new URLSearchParams(queryString), bearer, repository: current(), keys: syncKeys, data: shared.data, readJson, version: pkg.version });
+        if (req.method !== 'GET' && !req.readableEnded) req.resume(); // a refused request's body is never read
+        if (shared.audit) {
+          await shared.audit({ ...r.event, result: r.status, ...(r.status === 401 ? { ip: req.socket?.remoteAddress } : {}) }).catch((e) => process.stderr.write(`storyforge: audit write failed: ${e?.message ?? e}
+`));
         }
         return sendJson(res, r.status, r.body);
       }
@@ -476,6 +524,8 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
             await aiRuns().then((r) => r.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: ai run cleanup failed: ${e?.message ?? e}\n`));
             await exportLog().then((r) => r.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: export log cleanup failed: ${e?.message ?? e}\n`));
             await notifications().then((n) => n.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: notification cleanup failed: ${e?.message ?? e}\n`));
+            await syncKeys().then((k) => k.removeOwner(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: sync key cleanup failed: ${e?.message ?? e}
+`));
             await workspaces().then((w) => w.remove(/** @type {string} */ (sharedMatch.id))).catch((e) => process.stderr.write(`storyforge: workspace cleanup failed: ${e?.message ?? e}
 `));
           }
@@ -502,6 +552,36 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
           const r = await (await workspaces()).set(owner, parsed);
           if (r.ok) return sendJson(res, 200, { ok: true });
           return sendJson(res, r.code === 'BAD_ARGS' ? 400 : r.code === 'FULL' ? 507 : 503, { error: r.code === 'BAD_ARGS' ? 'bad_request' : 'unavailable', code: r.code, message: r.message });
+        }
+        // ADR 0016: the caller's own device sync keys; the account comes from the session, never from the request. Shared mode only.
+        if (match.route === 'me-sync-key-create' || match.route === 'me-sync-key-revoke') {
+          if (!hasWriteHeaders(req)) return sendJson(res, 403, { error: 'forbidden' });
+          if (!gate) {
+            req.resume();
+            return sendJson(res, 404, { error: 'not_found', message: 'sync keys exist in shared mode only' });
+          }
+          const owner = principal?.kind === 'user' ? principal.id : null;
+          if (!owner) {
+            req.resume();
+            return sendJson(res, 403, { error: 'forbidden', code: 'ROLE' });
+          }
+          const read = await readBody(req);
+          if (read.tooLarge) return sendJson(res, 413, { error: 'too_large' });
+          let parsed;
+          try {
+            parsed = JSON.parse(read.buffer.toString('utf8') || '{}');
+          } catch {
+            return sendJson(res, 400, { error: 'bad_request', message: 'body is not valid JSON' });
+          }
+          const store = await syncKeys().catch((e) => e);
+          if (store instanceof Error) return sendJson(res, 503, { error: 'unavailable', code: 'SYNC_KEYS_DAMAGED', message: store.message });
+          const r = match.route === 'me-sync-key-create' ? await store.create(owner, parsed?.name) : await store.revoke(owner, /** @type {string} */ (match.keyId));
+          // making or revoking a key is audited (who, which key; never the key itself)
+          auditCall = { actor: owner, event: `self.${match.route}`, target: r.ok ? r.record.id : match.keyId };
+          const status = r.ok ? (match.route === 'me-sync-key-create' ? 201 : 200) : r.code === 'NOT_FOUND' ? 404 : r.code === 'BAD_ARGS' ? 400 : r.code === 'NAME_TAKEN' || r.code === 'TOO_MANY' ? 409 : 503;
+          await record(status);
+          if (r.ok) return sendJson(res, status, match.route === 'me-sync-key-create' ? { ok: true, key: r.key, record: r.record } : { ok: true, record: r.record });
+          return sendJson(res, status, { error: status === 404 ? 'not_found' : status === 400 ? 'bad_request' : status === 409 ? 'conflict' : 'unavailable', code: r.code, message: r.message });
         }
         // v3 Phase 9 M5 (ADR 0013): the caller marks their own notifications read; the account comes from the session
         if (match.route === 'me-notifications-read') {
@@ -601,6 +681,16 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
         const r = (await workspaces()).get(owner);
         if (r.ok) return sendJson(res, 200, { workspace: r.workspace });
         return sendJson(res, r.code === 'BAD_ARGS' ? 400 : 503, { error: 'unavailable', code: r.code, message: r.message });
+      }
+      if (pathname === '/api/me/sync-keys') {
+        // ADR 0016: the caller's own device sync keys (never a key or a hash). Shared mode only: personal mode has no members and is never a sync host.
+        if (!gate) return sendJson(res, 404, { error: 'not_found', message: 'sync keys exist in shared mode only' });
+        if (principal?.kind !== 'user') return sendJson(res, 403, { error: 'forbidden', code: 'ROLE' });
+        const store = await syncKeys().catch((e) => e);
+        if (store instanceof Error) return sendJson(res, 503, { error: 'unavailable', code: 'SYNC_KEYS_DAMAGED', message: store.message });
+        const r = store.list(principal.id);
+        if (r.ok) return sendJson(res, 200, { keys: r.keys });
+        return sendJson(res, 503, { error: 'unavailable', code: r.code, message: r.message });
       }
       if (pathname === '/api/me/notifications') {
         const owner = workspaceOwner(principal);

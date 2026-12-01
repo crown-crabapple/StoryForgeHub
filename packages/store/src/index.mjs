@@ -12,3 +12,4 @@ export { onWrite } from './write-hooks.mjs';
 export { appendSharedLine, readSharedJson, readSharedText, writeSharedJson } from './shared-files.mjs';
 export { pathExists, withPrivateTempFile } from './private-temp.mjs';
 export { attachDatabase, attachSharedDatabase, detachDatabase, detachSharedDatabase } from './sink.mjs';
+export { bookManifest, isSyncablePath } from './manifest.mjs';

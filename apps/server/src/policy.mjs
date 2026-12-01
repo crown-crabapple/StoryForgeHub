@@ -60,6 +60,14 @@ export const WRITE_CLASSES = Object.freeze({
   'me-workspace-save': 'self',
   // v3 Phase 9 M5 (ADR 0013): a member marks their own notifications read
   'me-notifications-read': 'self',
+  // ADR 0016: a member's own device sync keys
+  'me-sync-key-create': 'self',
+  'me-sync-key-revoke': 'self',
+  // ADR 0016: library sync, client side (personal mode only; refused in shared mode by the handler)
+  'sync-connect': 'admin',
+  'sync-disconnect': 'admin',
+  'sync-plan': 'admin',
+  'sync-run': 'admin',
   // M07-J04 profiles: per-machine appearance settings of the server process, so in shared mode only the owner changes them
   'profile-save': 'admin', 'profile-switch': 'admin', 'profile-delete': 'admin',
   // shared-mode administration (shared-routes.mjs)
@@ -108,6 +116,8 @@ export function classifyRead(pathname) {
   if (a === 'auth') return { cls: 'auth' };
   if (a === 'me' && b === 'workspace' && parts.length === 3) return { cls: 'self' }; // v3 ADR 0007: the caller's own workspace state
   if (a === 'me' && b === 'notifications' && parts.length === 3) return { cls: 'self' }; // v3 Phase 9 M5 (ADR 0013): the caller's own notifications
+  if (a === 'me' && b === 'sync-keys' && parts.length === 3) return { cls: 'self' }; // ADR 0016: the caller's own device sync keys (never a key or a hash)
+  if (a === 'sync' && b !== 'v1' && parts.length === 3) return { cls: 'admin' }; // ADR 0016: the client side of sync (personal mode only; /api/sync/v1 is the host side and never reaches the gate)
   if (a === 'shared') return { cls: 'admin' }; // members, invites, shares, audit
   if (a === 'tools' && (parts.length === 2 || (b === 'status' && parts.length === 3))) return { cls: 'admin' }; // M13-J04: where Java and EPUBCheck are, and whether they work
   if (a === 'oauth' && b === 'request' && parts.length === 3) return { cls: 'admin' }; // the OAuth consent page: only the owner connects an AI app
