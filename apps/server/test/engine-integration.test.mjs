@@ -460,3 +460,18 @@ describe('the author-change digest', () => {
     assert.deepEqual(users, ['First message', 'Second message', 'Third message'], 'the chat holds only what the author typed');
   });
 });
+
+describe('hrefOf: where each kind of made item opens in the web app', () => {
+  const b = '/books/book_1';
+  test('plan items open the Plan tab on the view that shows them, with their slug', async () => {
+    const { hrefOf } = await import('../src/api-v1.mjs');
+    assert.equal(hrefOf('book_1', 'structure', 'structure_1', 'main-three-act'), `${b}/plan?view=structure&structure=main-three-act`);
+    assert.equal(hrefOf('book_1', 'arc', 'arc_1', 'maren-hollis'), `${b}/plan?view=arcs&arc=maren-hollis`);
+    assert.equal(hrefOf('book_1', 'relationship', 'rel_1', 'maren-and-pell'), `${b}/plan?view=arcs&relationship=maren-and-pell`);
+    assert.equal(hrefOf('book_1', 'clue', 'clue_1', 'sea-gate-key'), `${b}/plan?view=clues&clue=sea-gate-key`);
+    assert.equal(hrefOf('book_1', 'synopsis', 'syn_1', 'one-page'), `${b}/plan?view=synopsis&synopsis=one-page`);
+    assert.equal(hrefOf('book_1', 'canvas', 'world-map', 'world-map'), `${b}/plan?canvas=world-map`);
+    assert.equal(hrefOf('book_1', 'event', 'event_1', 'the-flood'), `${b}/timeline?event=event_1`);
+    assert.equal(hrefOf('book_1', 'scene', 'scene_1', 's'), `${b}?scene=scene_1`);
+  });
+});

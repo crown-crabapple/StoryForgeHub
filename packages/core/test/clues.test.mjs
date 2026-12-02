@@ -39,7 +39,7 @@ test('listClues / getClue: empty, then a clue with positions, a reader knower an
     assert.deepEqual(list.archived, []);
     assert.equal(list.clues.length, 1);
     const a = list.clues[0];
-    assert.deepEqual(Object.keys(a).sort(), ['body', 'fact', 'id', 'kind', 'knowers', 'path', 'planted', 'problems', 'red_herring', 'revealed', 'sha256', 'slug'].sort());
+    assert.deepEqual(Object.keys(a).sort(), ['ai_made', 'ai_owned', 'file', 'body', 'fact', 'id', 'kind', 'knowers', 'path', 'planted', 'problems', 'red_herring', 'revealed', 'sha256', 'slug'].sort());
     assert.equal(a.id, c.id);
     assert.equal(a.path, 'planning/clues/the-harbour-key-opens-the-sea-gate.md');
     assert.match(a.sha256, /^[0-9a-f]{64}$/);

@@ -45,7 +45,7 @@ test('listRelationships / getRelationship: empty, then a created relationship wi
     const list = await repo.listRelationships(BOOK);
     assert.equal(list.relationships.length, 1);
     const r = list.relationships[0];
-    assert.deepEqual(Object.keys(r).sort(), ['a', 'b', 'baseline', 'body', 'developments', 'end_state', 'id', 'name', 'path', 'problems', 'sha256', 'slug']);
+    assert.deepEqual(Object.keys(r).sort(), ['ai_made', 'ai_owned', 'file', 'a', 'b', 'baseline', 'body', 'developments', 'end_state', 'id', 'name', 'path', 'problems', 'sha256', 'slug'].sort());
     assert.equal(r.id, c.id);
     assert.equal(r.path, 'planning/relationships/maren-hollis-and-pell.md');
     assert.equal(r.name, 'Maren Hollis & Pell');

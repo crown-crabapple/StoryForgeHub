@@ -312,6 +312,7 @@ export function createFsRepository(libraryRoot, options = {}) {
         const body = parsed ? parsed.body : '';
         const fm = parsed ? parsed.fm : {};
         const sha256 = parsed ? parsed.sha256 : null;
+        const ownership = aiOwnership(parsed?.text); // ADR 0017: only an AI-owned scene carries the fields
         /** @type {SceneSummary} */
         const summary = {
           id: s.id,
@@ -326,6 +327,7 @@ export function createFsRepository(libraryRoot, options = {}) {
           path: s.path,
           ...(fm.origin === 'ai' ? { origin: 'ai' } : {}),
           ...(labelsOfDoc(fm).length > 0 ? { labels: labelsOfDoc(fm) } : {}),
+          ...(ownership.ai_owned ? ownership : {}),
         };
         return { summary, fm, body, sha256 };
       }),

@@ -63,3 +63,31 @@ test('after an edit the item is no longer AI-owned', async () => {
   assert.equal(t.ai_owned, false);
   assert.equal(t.ai_made, null);
 });
+
+test('planner items (structure, clue, synopsis) and scenes report ownership; `file` is the library path', async () => {
+  const { root, repo } = await setup();
+  const mark = async (rel) => {
+    const file = path.join(root, ...rel.split('/'));
+    await fs.writeFile(file, stampAiMade(await fs.readFile(file, 'utf8'), MARK));
+  };
+  const s = await repo.createStructure(BOOK, { template: 'three-act', name: 'Main structure' });
+  const c = await repo.createClue(BOOK, { fact: 'The harbour key opens the sea gate' });
+  const y = await repo.createSynopsis(BOOK, { type: 'logline' });
+  assert.ok(s.ok && c.ok && y.ok, JSON.stringify([s, c, y]));
+  await mark(`planning/structures/${s.slug}.md`);
+  await mark(`planning/clues/${c.slug}.md`);
+  const [st] = (await repo.listStructures(BOOK)).structures;
+  assert.equal(st.ai_owned, true);
+  assert.equal(st.file, `planning/structures/${s.slug}.md`);
+  assert.equal((await repo.getStructure(BOOK, s.slug)).ai_owned, true);
+  assert.equal((await repo.listClues(BOOK)).clues[0].ai_owned, true);
+  assert.equal((await repo.getClue(BOOK, c.slug)).ai_made.run, 'run-1');
+  const [syn] = (await repo.listSynopses(BOOK)).synopses;
+  assert.equal(syn.ai_owned, false, 'an item without a mark is not owned');
+  assert.equal(syn.ai_made, null);
+  // a stamped scene file is AI-owned in the book tree; the others carry no fields
+  const scenePath = (await repo.getBook(BOOK)).acts[0].chapters[0].scenes[0].path;
+  await mark(scenePath);
+  const flat = (await repo.getBook(BOOK)).acts.flatMap((a) => a.chapters.flatMap((ch) => ch.scenes));
+  assert.deepEqual(flat.filter((x) => x.ai_owned).map((x) => x.path), [scenePath]);
+});

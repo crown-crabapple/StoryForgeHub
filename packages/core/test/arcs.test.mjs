@@ -43,7 +43,7 @@ test('listArcs / getArc: empty, then created arcs sorted by character name with 
     assert.deepEqual(list.arcs.map((a) => a.slug), ['maren-hollis', 'pell'], 'sorted by character name');
     assert.deepEqual(list.archived, []);
     const a = list.arcs[0];
-    assert.deepEqual(Object.keys(a).sort(), ['arc_type', 'body', 'character', 'character_id', 'fields', 'id', 'milestones', 'path', 'problems', 'sha256', 'slug'].sort());
+    assert.deepEqual(Object.keys(a).sort(), ['ai_made', 'ai_owned', 'file', 'arc_type', 'body', 'character', 'character_id', 'fields', 'id', 'milestones', 'path', 'problems', 'sha256', 'slug'].sort());
     assert.equal(a.id, c.id);
     assert.equal(a.path, 'planning/arcs/maren-hollis.md');
     assert.match(a.sha256, /^[0-9a-f]{64}$/);

@@ -246,3 +246,22 @@ describe('Undo this run', () => {
     assert.match((await run(null, 0)).error, /could not be reached/);
   });
 });
+
+describe('AI badge on planner items and scenes', () => {
+  test('the outline shows the badge on an AI-owned scene only', async () => {
+    const { Outline } = await vite.ssrLoadModule('/src/Outline.jsx');
+    const scene = (id, over = {}) => ({ id, title: id, act: 1, chapter: 1, sequence: 10, status: 'drafting', pov: null, word_count: 5, path: `manuscript/${id}.md`, ...over });
+    const book = { id: 'book_1', slug: 'b', title: 'B', path: '', status: 'drafting', scene_count: 2, word_count: 10, acts: [{ act: 1, label: 'Act 1', title: 'A', chapters: [{ chapter: 1, label: 'Chapter 1', title: 'C', scenes: [scene('s1', { ai_owned: true, ai_made: { at: '2026-12-01T09:30:00Z' } }), scene('s2')] }] }] };
+    const html = renderToStaticMarkup(h(Outline, { book, activeId: null, onChanged: () => {} }));
+    const row = (id) => html.match(new RegExp(`<li\\b[^>]*data-scene-id="${id}"[\\s\\S]*?</li>`))?.[0] ?? '';
+    assert.ok(row('s1').includes('ai-owned-badge'));
+    assert.ok(!row('s2').includes('ai-owned-badge'));
+  });
+
+  test('the clue and synopsis lists badge an owned item', async () => {
+    const { ClueView } = await vite.ssrLoadModule('/src/planner/ClueView.jsx');
+    const clue = (slug, over = {}) => ({ slug, fact: slug, kind: 'clue', planted: [], revealed: null, knowers: [], red_herring: false, problems: [], ...over });
+    const html = renderToStaticMarkup(h(ClueView, { bookId: BOOK, list: { clues: [clue('a', { ai_owned: true, ai_made: { at: '2026-12-01T09:30:00Z' } }), clue('b')], archived: [] }, detail: null, selected: null, scenes: [], characters: [], structure: { showToast() {}, apply() {} }, refresh() {}, onSelect() {} }));
+    assert.equal(html.split('ai-owned-badge').length - 1, 1);
+  });
+});

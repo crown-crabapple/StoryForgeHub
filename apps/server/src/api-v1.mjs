@@ -84,7 +84,7 @@ export function v1RouteOf(method, pathname) {
 }
 
 /** ADR 0017: the web route that shows an item, for the `made` run events. @param {string} bookId @param {string} kind @param {string} id @param {string} slug */
-function hrefOf(bookId, kind, id, slug) {
+export function hrefOf(bookId, kind, id, slug) {
   const b = `/books/${encodeURIComponent(bookId)}`;
   const e = encodeURIComponent;
   switch (kind) {

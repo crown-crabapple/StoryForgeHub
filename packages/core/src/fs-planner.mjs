@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { extractDocs, extractShared, validate } from '@storyforge/format';
 import { ARC_TEXT_FIELDS, CLUE_KINDS, MILESTONE_FIELDS, PLAN_FIELDS, STORY_FIELDS, STORY_PATH, STRUCTURE_TEMPLATES, SYNOPSIS_LABELS, SYNOPSIS_TYPES } from '@storyforge/manuscript';
+import { aiOwnership } from './ai-owned.mjs';
 import { basisOf, extractText } from './synopsis-extract.mjs';
 import { countWords } from './word-count.mjs';
 
@@ -49,10 +50,18 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
     for (let i = 0; i < rels.length; i += CHUNK) {
       const part = rels.slice(i, i + CHUNK);
       const got = await Promise.all(part.map((rel) => readFileAt(`${ctx.prefix}${rel}`)));
-      part.forEach((rel, j) => out.set(rel, got[j] ? sha(got[j].bytes) : null));
+      part.forEach((rel, j) => {
+        out.set(rel, got[j] ? sha(got[j].bytes) : null);
+        (ctx.owned ??= new Map()).set(rel, aiOwnership(got[j]?.bytes.toString('utf8')));
+      });
     }
     return out;
   }
+
+  /** ADR 0017: the item with `ai_owned` and `ai_made` (as read by hashes() or ownOfFile()). */
+  const own = (ctx, d, row) => ({ ...row, file: `${ctx.prefix}${d.rel}`, ...(ctx.owned?.get(d.rel) ?? aiOwnership(null)) });
+  /** Note the ownership of a file read on its own (a get). */
+  const ownOfFile = (ctx, rel, f) => (ctx.owned = new Map([[rel, aiOwnership(f?.bytes.toString('utf8'))]]));
 
   /**
    * Every beat of the book's structures by id, for link ends (M5): { id, name, structure: { slug, name, archived } }. A beat of a live structure beats the same id in an archived one.
@@ -425,10 +434,10 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
       const live = arcDocs(ctx, false);
       const arch = arcDocs(ctx, true);
       const sums = await hashes(ctx, [...live, ...arch].map((d) => d.rel));
-      const arcs = live.map((d) => arcOf(ctx, d, sums.get(d.rel) ?? null));
+      const arcs = live.map((d) => own(ctx, d, arcOf(ctx, d, sums.get(d.rel) ?? null)));
       const key = (a) => (a.character?.name ?? '').toLowerCase();
       arcs.sort((a, b) => Number(a.character === null) - Number(b.character === null) || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
-      return { arcs, archived: arch.map((d) => arcOf(ctx, d, sums.get(d.rel) ?? null)) };
+      return { arcs, archived: arch.map((d) => own(ctx, d, arcOf(ctx, d, sums.get(d.rel) ?? null))) };
     },
 
     /** GET /api/books/:b/arcs/:slug: the live arc, else the archived one, with `archived`. Null when there is no such book or arc. */
@@ -441,7 +450,8 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
         const d = arcDocs(ctx, archived).find((x) => x.rel === rel);
         if (!d) continue;
         const f = await readFileAt(`${ctx.prefix}${rel}`);
-        return { ...arcOf(ctx, d, f ? sha(f.bytes) : null), archived };
+        ownOfFile(ctx, rel, f);
+        return { ...own(ctx, d, arcOf(ctx, d, f ? sha(f.bytes) : null)), archived };
       }
       return null;
     },
@@ -458,7 +468,7 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
       const live = relationshipDocs(ctx, false);
       const arch = relationshipDocs(ctx, true);
       const sums = await hashes(ctx, live.map((d) => d.rel));
-      const relationships = sortedRelationships(live.map((d) => relationshipOf(ctx, d, sums.get(d.rel) ?? null)));
+      const relationships = sortedRelationships(live.map((d) => own(ctx, d, relationshipOf(ctx, d, sums.get(d.rel) ?? null))));
       return { relationships, archived: arch.map((d) => { const r = relationshipOf(ctx, d, null); return { slug: r.slug, name: r.name }; }) };
     },
 
@@ -472,7 +482,8 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
         const d = relationshipDocs(ctx, archived).find((x) => x.rel === rel);
         if (!d) continue;
         const f = await readFileAt(`${ctx.prefix}${rel}`);
-        return { ...relationshipOf(ctx, d, f ? sha(f.bytes) : null), archived };
+        ownOfFile(ctx, rel, f);
+        return { ...own(ctx, d, relationshipOf(ctx, d, f ? sha(f.bytes) : null)), archived };
       }
       return null;
     },
@@ -551,7 +562,7 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
       const arch = structureDocs(ctx, true);
       const sums = await hashes(ctx, live.map((d) => d.rel));
       const primaryId = primaryIdOf(ctx);
-      const structures = live.map((d) => structureOf(ctx, d, sums.get(d.rel) ?? null, primaryId));
+      const structures = live.map((d) => own(ctx, d, structureOf(ctx, d, sums.get(d.rel) ?? null, primaryId)));
       const key = (s) => (s.name ?? '').toLowerCase();
       structures.sort((a, b) => Number(b.primary) - Number(a.primary) || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
       return { structures, archived: arch.map((d) => ({ slug: text(d.fm.slug) ?? stem(d.rel).split('/').pop(), name: text(d.fm.name) })) };
@@ -567,7 +578,8 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
         const d = structureDocs(ctx, archived).find((x) => x.rel === rel);
         if (!d) continue;
         const f = await readFileAt(`${ctx.prefix}${rel}`);
-        return { ...structureOf(ctx, d, f ? sha(f.bytes) : null, primaryIdOf(ctx)), archived };
+        ownOfFile(ctx, rel, f);
+        return { ...own(ctx, d, structureOf(ctx, d, f ? sha(f.bytes) : null, primaryIdOf(ctx))), archived };
       }
       return null;
     },
@@ -640,8 +652,8 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
       const extracted = needsExtraction ? extractedBasis(await extractionInputs(ctx)) : null;
       const order = (list) => list.sort((x, y) => typeRank(x.type) - typeRank(y.type) || (x.name.toLowerCase() < y.name.toLowerCase() ? -1 : x.name.toLowerCase() > y.name.toLowerCase() ? 1 : 0) || (x.slug < y.slug ? -1 : x.slug > y.slug ? 1 : 0));
       return {
-        synopses: order(live.map((d) => synopsisOf(d, sums.get(d.rel) ?? null, false, extracted))),
-        archived: order(arch.map((d) => synopsisOf(d, sums.get(d.rel) ?? null, true, null))),
+        synopses: order(live.map((d) => own(ctx, d, synopsisOf(d, sums.get(d.rel) ?? null, false, extracted)))),
+        archived: order(arch.map((d) => own(ctx, d, synopsisOf(d, sums.get(d.rel) ?? null, true, null)))),
       };
     },
 
@@ -657,7 +669,8 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
         const f = await readFileAt(`${ctx.prefix}${rel}`);
         const basis = typeof d.fm.basis === 'string' && /^[0-9a-f]{64}$/.test(d.fm.basis) ? d.fm.basis : null;
         const extracted = !archived && basis !== null ? extractedBasis(await extractionInputs(ctx)) : null;
-        return { ...synopsisOf(d, f ? sha(f.bytes) : null, archived, extracted), body: tidy(d.body), archived };
+        ownOfFile(ctx, rel, f);
+        return { ...own(ctx, d, synopsisOf(d, f ? sha(f.bytes) : null, archived, extracted)), body: tidy(d.body), archived };
       }
       return null;
     },
@@ -675,7 +688,7 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
       const live = clueDocs(ctx, false);
       const arch = clueDocs(ctx, true);
       const sums = await hashes(ctx, live.map((d) => d.rel));
-      const clues = sortedClues(live.map((d) => clueOf(ctx, d, sums.get(d.rel) ?? null)));
+      const clues = sortedClues(live.map((d) => own(ctx, d, clueOf(ctx, d, sums.get(d.rel) ?? null))));
       return { clues, archived: arch.map((d) => { const c = clueOf(ctx, d, null); return { slug: c.slug, fact: c.fact }; }) };
     },
 
@@ -689,7 +702,8 @@ export function createPlannerMethods({ root, readValidate = () => validate(root)
         const d = clueDocs(ctx, archived).find((x) => x.rel === rel);
         if (!d) continue;
         const f = await readFileAt(`${ctx.prefix}${rel}`);
-        return { ...clueOf(ctx, d, f ? sha(f.bytes) : null), archived };
+        ownOfFile(ctx, rel, f);
+        return { ...own(ctx, d, clueOf(ctx, d, f ? sha(f.bytes) : null)), archived };
       }
       return null;
     },
