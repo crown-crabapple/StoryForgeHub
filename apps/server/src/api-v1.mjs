@@ -93,7 +93,11 @@ function hrefOf(bookId, kind, id, slug) {
     case 'thread': return `${b}?view=threads&thread=${e(id)}`;
     case 'event': return `${b}/timeline?event=${e(id)}`;
     case 'canvas': return `${b}/plan?canvas=${e(slug)}`;
-    case 'structure': case 'clue': case 'arc': case 'relationship': case 'synopsis': return `${b}/plan?${kind}=${e(slug)}`;
+    case 'structure': return `${b}/plan?view=structure&structure=${e(slug)}`;
+    case 'arc': return `${b}/plan?view=arcs&arc=${e(slug)}`;
+    case 'relationship': return `${b}/plan?view=arcs&relationship=${e(slug)}`;
+    case 'clue': return `${b}/plan?view=clues&clue=${e(slug)}`;
+    case 'synopsis': return `${b}/plan?view=synopsis&synopsis=${e(slug)}`;
     default: return `${b}/plan`;
   }
 }

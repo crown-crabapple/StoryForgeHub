@@ -1,4 +1,5 @@
 import { EntryPortrait } from '../platform/EntryPortrait.jsx';
+import { AiBadge } from '../shared/AiBadge.jsx';
 import { LabelChip } from '../world/LabelChip.jsx';
 import { statementOf } from '../world/entry/canon-model.js';
 import { typeLine } from '../world/entry/entry-model.js';
@@ -49,6 +50,7 @@ export function CodexCard({ entry, chapters = [], types = [], selected = false, 
             {pending}
           </span>
         )}
+        <AiBadge item={entry} />
         <StatusChip entry={entry} />
       </span>
       <span className="codex-card-blurb">{statementOf(entry) || blurbOf(entry.sections)}</span>

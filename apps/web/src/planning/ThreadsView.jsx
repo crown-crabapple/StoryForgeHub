@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AiBadge } from '../shared/AiBadge.jsx';
 import { LEGACY_STATES, THREAD_STATES, stateLabel, visibleThreads } from './model.js';
 
 /** The state of a thread as a chip with its text (colour is never the only cue). @param {{ state: string | null }} props */
@@ -80,6 +81,7 @@ export function ThreadsView({ model, selectedId = null, initialState = 'all', on
             <li key={t.id} className="thread-row" data-thread-id={t.id}>
               <button type="button" className="thread-row-main" aria-pressed={t.id === selectedId ? 'true' : 'false'} onClick={() => onSelect?.(t)}>
                 <span className="thread-row-title">{t.title}</span>
+                <AiBadge item={t} />
                 <span className="thread-row-kind muted">{t.kind ?? 'no kind'}</span>
                 <StateChip state={t.status} />
                 <ThreadCounts counts={t.counts} />

@@ -177,6 +177,7 @@ export function recentRuns(data, engine, now = Date.now()) {
     .slice(0, RECENT_RUNS)
     .map((r) => ({
       id: String(r.id),
+      canUndo: typeof r.grant_id === 'string' && r.grant_id !== '' && r.status !== 'running',
       status: String(r.status ?? ''),
       statusText: runStatusWords(r.status),
       stage: r.stage ? ((engine?.stages ?? []).find((s) => s.id === r.stage)?.label ?? String(r.stage)) : '',
@@ -184,6 +185,43 @@ export function recentRuns(data, engine, now = Date.now()) {
       duration: durationText(r.duration_ms),
       cost: formatCost(r.cost_usd),
     }));
+}
+
+// ---- Undo this run (ADR 0017)
+
+/** POST: undo what the Story Engine made or changed in one run, newest first. @param {string} bookId @param {string} runId */
+export const undoRunRequest = (bookId, runId) => ({ method: /** @type {const} */ ('POST'), url: `/api/books/${encodeURIComponent(bookId)}/agent/runs/${encodeURIComponent(runId)}/undo`, body: {} });
+
+/**
+ * What the author is told after Undo this run, one sentence each.
+ * @param {{ undone?: number, skipped?: unknown[], stopped_at?: unknown } | null | undefined} r the POST /undo answer
+ * @returns {string[]}
+ */
+export function undoResultLines(r) {
+  const n = typeof r?.undone === 'number' ? r.undone : 0;
+  const lines = [`Undid ${n} ${n === 1 ? 'change' : 'changes'}.`];
+  if (r?.stopped_at) lines.push('Stopped at a change you edited since; that and older changes were kept.');
+  const k = Array.isArray(r?.skipped) ? r.skipped.length : 0;
+  if (k > 0) lines.push(`${k} ${k === 1 ? 'chapter or scene was' : 'chapters or scenes were'} left; archive ${k === 1 ? 'it' : 'them'} if you do not want ${k === 1 ? 'it' : 'them'}.`);
+  return lines;
+}
+
+/**
+ * Send Undo this run and say what happened: the sentences to show, or the reason it was refused.
+ * @param {(runId: string) => Promise<{ status: number, json: any }>} send @param {string} runId @returns {Promise<{ ok: true, lines: string[] } | { ok: false, error: string }>}
+ */
+export async function undoRun(send, runId) {
+  const { status, json } = await send(runId);
+  return status === 200 && json?.ok !== false ? { ok: true, lines: undoResultLines(json) } : { ok: false, error: explainUndoFailure(status, json) };
+}
+
+/** A refused Undo this run, in words. @param {number} status @param {any} json */
+export function explainUndoFailure(status, json) {
+  if (status === 409 && json?.code === 'RUN_ACTIVE') return 'This run is still going. Wait for it to finish, or stop it, then undo it.';
+  if (status === 409 && json?.code === 'NO_WRITES_RECORDED') return 'No changes were recorded for this run, so there is nothing to undo.';
+  if (status === 0) return 'The server could not be reached.';
+  if (status === 403) return 'Only an owner or editor can undo a run.';
+  return json?.message ?? `The run was not undone (${json?.code ?? status}).`;
 }
 
 // ---- Today

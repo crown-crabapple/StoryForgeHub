@@ -3,6 +3,8 @@ import { MarkdownView } from '../MarkdownView.jsx';
 import { Link } from '../router.jsx';
 import { Avatar, StatusChip } from './CodexCard.jsx';
 import { LinkedText } from './LinkedText.jsx';
+import { AiBadge, MarkAsMine } from '../shared/AiBadge.jsx';
+import { isAiOwned } from '../shared/ai-owned.js';
 import { LabelChips } from '../world/LabelChip.jsx';
 import { sharedBadge, sharedNotice, sharedTitle } from '../world/model.js';
 import { PresenceBars } from './PresenceBars.jsx';
@@ -63,12 +65,13 @@ const TAB_KEYS = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
  *   A shared entry shows its badge, the path of the series file and the notice that changes apply to every book of the series. `onMoveToSeries` is the menu entry
  *   "Move to series…" of a book's own entry, `onCopyIntoBook` "Copy into this book…" of a shared one.
  *   `initialTab`: the tab selected at first, one of 'details' (default), 'mentions', 'research', 'relations', 'needs-review'.
+ *   `onMarkedMine`: when the author can change the entry and it is AI-owned (ADR 0017), the "AI" badge is followed by "Mark as mine"; this runs once it is done (the page loads again).
  *   `suggestions`: a node drawn below the tab panels (the page gives the "Suggestions" section for the entry when the suggestions module is on).
  *   `seriesUsage` (tests only): replaces the read of GET /entries/:id/series-usage behind the "Used across the series" section a shared entry shows.
  *   `variant`: 'pane' (default: the head with avatar, labels and buttons on top) or 'page' (studio: the page's EntryHeader shows those, the tabs are the page's tab row, and Details draws the body in an "Overview" card and the fields in cards).
  *   `research` (M04-J04): the research notes whose `links` name the entry; when given (even empty) the inspector shows a "Research" tab.
  */
-export function EntryInspector({ bookId, entry, chapters = [], types = [], resolve, onSelect, onEdit, onEditText, onChangeSlug, onArchive, onRestore, research = null, onMoveToSeries, onCopyIntoBook, labelDefs = null, initialTab, linkOf, suggestions = null, seriesUsage = undefined, variant = 'pane' }) {
+export function EntryInspector({ bookId, entry, chapters = [], types = [], resolve, onSelect, onEdit, onEditText, onChangeSlug, onArchive, onRestore, research = null, onMoveToSeries, onCopyIntoBook, labelDefs = null, initialTab, linkOf, suggestions = null, seriesUsage = undefined, variant = 'pane', onMarkedMine }) {
   const [tab, setTab] = useState(initialTab ?? 'details');
   const tablistRef = useRef(null);
   if (!entry) return <p className="muted">Select an entry to see its details.</p>;
@@ -111,6 +114,12 @@ export function EntryInspector({ bookId, entry, chapters = [], types = [], resol
         </div>
       )}
 
+      {isAiOwned(entry) && (
+        <div className="ai-owned-row">
+          <AiBadge item={entry} />
+          <MarkAsMine bookId={bookId} item={entry} readOnly={!onMarkedMine} onDone={() => onMarkedMine?.()} />
+        </div>
+      )}
       {entry.shared && (
         <div className="shared-info">
           <span className="shared-badge" title={sharedTitle(entry)}>{sharedBadge(entry)}</span>

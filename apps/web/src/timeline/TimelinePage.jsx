@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from '../router.jsx';
+import { AiBadge, MarkAsMine } from '../shared/AiBadge.jsx';
 import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
 import { sceneHref } from '../codex/model.js';
 import { ShellInspector, useInStudio } from '../platform/regions.jsx';
@@ -68,6 +69,7 @@ export function EventCard({ bookId, event, entries, selected = false, draggable 
           <button type="button" className="tl-title-button" onClick={() => onSelect?.(event.id)}>
             {event.title ?? event.slug}
           </button>
+          <AiBadge item={event} />
         </h3>
         <span className="tl-card-order" title="The order value in the file">
           {orderLabel(event.order)}
@@ -145,6 +147,8 @@ export function EventDetail({ bookId, event, entries, handlers }) {
   return (
     <div className="tl-detail">
       <h2>{event.title ?? event.slug}</h2>
+      <AiBadge item={event} />
+      <MarkAsMine bookId={bookId} item={event} readOnly={!handlers.onMarkedMine} onDone={() => handlers.onMarkedMine?.()} />
       {when && <p>{when}</p>}
       <dl className="codex-facts">
         <div>
@@ -222,7 +226,7 @@ export function EventDetail({ bookId, event, entries, handlers }) {
  * @param {{ bookId: string, data: any, model: ReturnType<typeof import('./model.js').buildTimeline>, order?: 'story' | 'book', filters?: any, selectedId?: string | null,
  *   table?: boolean, archived?: { id: string, title: string | null, slug: string | null }[], handlers?: Record<string, any> }} props
  *   handlers: onOrder(order), onFilters(next), onSelect(id), onTable(on), onNew(), onEdit(event), onScenes(event), onEditText(event), onArchive(event), onRestore(archived),
- *   onReorder(movedId, index), onMoveStep(id, dir)
+ *   onReorder(movedId, index), onMoveStep(id, dir), onMarkedMine() (ADR 0017: "Mark as mine" on an AI-owned event is done)
  */
 export function TimelinePage({ bookId, data, model, order = 'story', filters = {}, selectedId = null, table = false, archived = [], handlers = {}, editor = null }) {
   const [dragId, setDragId] = useState(null);

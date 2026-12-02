@@ -2,13 +2,14 @@
 // (each batch is folded into one live agent message), and when the run is done fetch the conversation again. A React hook (useAgentChat.js) only mirrors `state`;
 // a test can drive this with a mocked fetch.
 import { sendRequest } from '../continuity/requests.js';
+import { setAgentRunning } from './agent-activity.js';
 import { agentUrl, applyEvents, cancelRequest, emptyLive, eventsUrl, explainAgentFailure, messageRequest, newSessionRequest, sessionUrl, titleFrom } from './agent-model.js';
 
 export const POLL_MS = 400;
 /** Polls that may fail one after the other before the chat stops waiting for the run. */
 const MAX_FAILED_POLLS = 5;
 
-/** @typedef {{ agent: any | null, loading: boolean, sessionId: string | null, session: any | null, live: ReturnType<typeof emptyLive> | null, pendingUser: any | null, runId: string | null, running: boolean, error: string | null, finished: number, limits: { minutes: number, budget_usd: number | null } | null }} AgentState */
+/** @typedef {{ agent: any | null, loading: boolean, sessionId: string | null, session: any | null, live: ReturnType<typeof emptyLive> | null, pendingUser: any | null, runId: string | null, running: boolean, lastMade: any[], error: string | null, finished: number, limits: { minutes: number, budget_usd: number | null } | null }} AgentState */
 
 /** GET a JSON answer; null on any failure or a 404. @param {string} url */
 async function getJson(url) {
@@ -26,7 +27,7 @@ async function getJson(url) {
  */
 export function createAgentController({ bookId, pollMs = POLL_MS, delay = (ms) => new Promise((r) => setTimeout(r, ms)), onChange = () => {}, onRunFinished = () => {} }) {
   /** @type {AgentState} */
-  let state = { agent: null, loading: true, sessionId: null, session: null, live: null, pendingUser: null, runId: null, running: false, error: null, finished: 0, limits: null };
+  let state = { agent: null, loading: true, sessionId: null, session: null, live: null, pendingUser: null, runId: null, running: false, lastMade: [], error: null, finished: 0, limits: null };
   /** The limits chosen for each conversation (kept here for the page's lifetime); later messages of a conversation reuse them. @type {Map<string, { minutes: number, budget_usd: number | null }>} */
   const limitsOf = new Map();
   let disposed = false;
@@ -56,7 +57,8 @@ export function createAgentController({ bookId, pollMs = POLL_MS, delay = (ms) =
     let from = 0;
     let failures = 0;
     let live = state.live ?? emptyLive();
-    set({ runId, running: true, live });
+    setAgentRunning(bookId, true);
+    set({ runId, running: true, live, lastMade: [] });
     while (!disposed && mine === pollId) {
       const res = await getJson(eventsUrl(bookId, runId, from));
       if (disposed || mine !== pollId) return;
@@ -82,7 +84,8 @@ export function createAgentController({ bookId, pollMs = POLL_MS, delay = (ms) =
     if (id) await loadSession(id);
     await refreshAgent();
     if (disposed || mine !== pollId) return;
-    set({ running: false, runId: null, live: null, pendingUser: null, finished: state.finished + 1 });
+    setAgentRunning(bookId, false);
+    set({ running: false, runId: null, live: null, lastMade: live.made ?? [], pendingUser: null, finished: state.finished + 1 });
     onRunFinished();
   }
 
@@ -172,6 +175,7 @@ export function createAgentController({ bookId, pollMs = POLL_MS, delay = (ms) =
     dispose() {
       disposed = true;
       pollId += 1;
+      setAgentRunning(bookId, false);
     },
   };
 }

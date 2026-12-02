@@ -159,7 +159,7 @@ describe('Today: the next action, the Claude prompt, attention and recent runs',
     const rows = sm().recentRuns({ runs }, ENGINE(), NOW);
     assert.equal(rows.length, 5);
     assert.deepEqual(rows.map((r) => r.id), ['r1', 'r2', 'r3', 'r4', 'r5']);
-    assert.deepEqual(rows[0], { id: 'r1', status: 'timed_out', statusText: 'Time limit reached', stage: 'Stage S3', when: '1 h ago', duration: '2 min', cost: '' });
+    assert.deepEqual(rows[0], { id: 'r1', canUndo: false, status: 'timed_out', statusText: 'Time limit reached', stage: 'Stage S3', when: '1 h ago', duration: '2 min', cost: '' });
     assert.deepEqual([rows[1].statusText, rows[1].stage, rows[1].cost], ['Spend limit reached', 'Stage S9', '$0.42']);
     assert.deepEqual(sm().recentRuns(null, ENGINE(), NOW), []);
     assert.equal(sm().durationText(42000), '42 s');

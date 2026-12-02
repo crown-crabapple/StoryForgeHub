@@ -153,6 +153,7 @@ export function TimelineView({ bookId, search = '' }) {
     onRestore: (a) => startPreview(`Restore ${a.title ?? a.slug}`, [eventRestoreRequest(bookId, a)], { select: a.id }),
     onReorder: reorder,
     onMoveStep: moveStep,
+    onMarkedMine: () => setBump((n) => n + 1),
   };
   const editor = editing && model.byId.get(editing.id);
 

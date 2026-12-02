@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { extractDocs, validate } from '@storyforge/format';
+import { aiOwnership } from './ai-owned.mjs';
 import { ATTACHMENT_TYPES } from '@storyforge/manuscript';
 import { frontMatterEnd } from './fs-writes.mjs';
 
@@ -166,6 +167,7 @@ export function createTimelineReads({ root, readFileAt, readAssetFile, bookPathO
         rel: doc.rel,
         sha256: info.sha256,
         updated_at: info.updated_at,
+        ...aiOwnership(info.bytes?.toString('utf8')),
         problems: problemsOf(result, doc.file),
       });
     }

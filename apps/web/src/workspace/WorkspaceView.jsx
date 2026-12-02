@@ -29,7 +29,7 @@ import { AiTasksSection, DocEditor, LedgersSection, OverviewSection, StateSectio
 import { EngineSection } from './EngineSection.jsx';
 import { RunConfirm } from './RunConfirm.jsx';
 import { StudioToday } from './StudioToday.jsx';
-import { browserStorage, previewUrl, recallLimits, rememberLimits, runsUrl } from './studio-model.js';
+import { browserStorage, previewUrl, recallLimits, rememberLimits, runsUrl, undoRunRequest } from './studio-model.js';
 import {
   STATE_DOCS, aiTasksUrl, archiveDocRequest, castUrl, chapterNumbers, docUrl, docsUrl, engineUrl, explainWorkspaceFailure, gateRequest, findingsUrl, knowledgeUrl, ledgerUrl, levelUrl, lockRequest, overdueThreadIds,
   engineBoard, groupDocs, missingStarters, modelOptions, parseWorkspaceSearch, saveDocRequest, setupRequest, stateAddress, stateEventsUrl, statePrefix, workspaceHref,
@@ -233,6 +233,11 @@ export function WorkspaceView({ bookId, search = '', books = null }) {
         readerToggle={readerToggle}
         onContinue={onContinueFromToday}
         onRefresh={() => setBump((n) => n + 1)}
+        onUndoRun={async (runId) => {
+          const res = await track(bookId, () => sendRequest(undoRunRequest(bookId, runId)));
+          setBump((n) => n + 1);
+          return res;
+        }}
         onSetup={() => write(setupRequest(bookId, { profile: 'engine' }), 'Story Engine docs created.', 'Not set up')}
         onGate={(g) => write(gateRequest(bookId, { ...g, base_sha256: engine?.state_sha256 ?? null }), 'Gate confirmed.', 'Gate not changed')}
       />

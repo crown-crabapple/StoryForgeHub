@@ -1,11 +1,12 @@
-// Polls GET /api/status every 3 seconds (no websockets) and shares the latest answer with the whole app.
+// Polls GET /api/status every 3 seconds, or every second while an agent run is going (no websockets), and shares the latest answer with the whole app.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { statusPollMs, useAnyAgentRunning } from './workspace/agent-activity.js';
 
-const POLL_MS = 3000;
 const StatusContext = createContext(null);
 
 export function StatusProvider({ children }) {
   const [status, setStatus] = useState(null);
+  const pollMs = statusPollMs(useAnyAgentRunning());
 
   const load = useCallback(async () => {
     try {
@@ -21,14 +22,14 @@ export function StatusProvider({ children }) {
     let timer;
     const tick = async () => {
       await load();
-      if (!stop) timer = setTimeout(tick, POLL_MS);
+      if (!stop) timer = setTimeout(tick, pollMs);
     };
     tick();
     return () => {
       stop = true;
       clearTimeout(timer);
     };
-  }, [load]);
+  }, [load, pollMs]);
 
   const value = useMemo(() => ({ status, reload: load }), [status, load]);
   return <StatusContext.Provider value={value}>{children}</StatusContext.Provider>;

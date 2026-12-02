@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createAgentController } from './agent-controller.js';
 
 /** @type {import('./agent-controller.js').AgentState} */
-const INITIAL = { agent: null, loading: true, sessionId: null, session: null, live: null, pendingUser: null, runId: null, running: false, error: null, finished: 0, limits: null };
+const INITIAL = { agent: null, loading: true, sessionId: null, session: null, live: null, pendingUser: null, runId: null, running: false, lastMade: [], error: null, finished: 0, limits: null };
 
 /**
  * The agent chat of one book: its state (see agent-controller.js) and the actions on it. `enabled` false (the AI module is off) loads nothing.
