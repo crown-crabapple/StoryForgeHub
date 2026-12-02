@@ -146,6 +146,8 @@ const SAMPLES = {
   'agent-session-create': ['POST', `${b}/agent/sessions`],
   'agent-message': ['POST', `${b}/agent/sessions/sess_X/messages`],
   'agent-cancel': ['POST', `${b}/agent/runs/run_X/cancel`],
+  'agent-undo': ['POST', `${b}/agent/runs/run_X/undo`],
+  'items-mine': ['POST', `${b}/items/mine`],
   'ai-profile-secure': ['POST', '/api/ai/profiles/prof_X/secure'],
   'ai-profile-discover': ['POST', '/api/ai/profiles/prof_X/discover'],
   'entry-move-to-series': ['POST', `${b}/entries/entry_X/move-to-series`],

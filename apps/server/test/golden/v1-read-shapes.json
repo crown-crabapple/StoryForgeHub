@@ -33,7 +33,8 @@
     "GET /api/v1/books/:book/continuity .findings[].related": "the first finding has no related items",
     "GET /api/v1/books/:book/continuity .stale_exceptions": "the dismissed finding is still live, so no exception is stale",
     "GET /api/v1/books/:book/continuity .suppressed[].finding.related": "the dismissed finding has no related items",
-    "GET /api/v1/books/:book/context?chapter=1 .truncated": "the pack fits its budget, so nothing is truncated"
+    "GET /api/v1/books/:book/context?chapter=1 .truncated": "the pack fits its budget, so nothing is truncated",
+    "GET /api/v1/books/:book/changes?since=2020-01-01T00:00:00Z .changes": "the sample book has no author edits in the op journal (setup writes are plugin writes, which are left out)"
   },
   "routes": {
     "GET /api/v1": {
@@ -279,6 +280,14 @@
             "severity": "string"
           }
         ]
+      }
+    },
+    "GET /api/v1/books/:book/changes?since=2020-01-01T00:00:00Z": {
+      "status": 200,
+      "shape": {
+        "changes": [],
+        "count": "number",
+        "since": "string"
       }
     },
     "GET /api/v1/books/:book/plan": {
