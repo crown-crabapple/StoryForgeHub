@@ -2,7 +2,7 @@
 // @storyforge/store (the single writer) or @storyforge/manuscript (which uses the store).
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { AI_LEVELS, DRAFT_VERSION_MAX, EDITION_MAX, GRAMMAR_DIALECTS, MILESTONE_KEYS, GRAMMAR_RULE_RE, INTERIOR_DEFAULTS, MAX_GRAMMAR_WORDS, STYLE_RULE_IDS, extractDocs, isGrammarWord, isValidIsbn, preferenceProblems, validate } from '@storyforge/format';
+import { AI_LEVELS, DRAFT_VERSION_MAX, EDITION_MAX, GRAMMAR_DIALECTS, MILESTONE_KEYS, GRAMMAR_RULE_RE, INTERIOR_DEFAULTS, MAX_GRAMMAR_WORDS, STYLE_RULE_IDS, extractDocs, isGrammarWord, isValidIsbn, preferenceProblems, readAiMade, stripAiMade, validate } from '@storyforge/format';
 import { isMap, isScalar, parseDocument } from 'yaml';
 import {
   archiveArc,
@@ -1183,6 +1183,29 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
         opIds.push(e.opId);
       }
       return { ok: true, code: 'OK', undone: opIds.length, opIds, skipped, stopped_at: null };
+    },
+
+    /**
+     * ADR 0017, Mark as mine: drop the `ai_made` mark from one item file (a Markdown file or a canvas) and change nothing else, as an ordinary author write.
+     * `itemPath` is the item's path as the lists give it (library-relative). A file without a mark is left alone (`changed: false`).
+     * @param {string} bookId @param {string} itemPath
+     */
+    async markItemMine(bookId, itemPath) {
+      if (typeof itemPath !== 'string' || itemPath === '' || !/\.(md|canvas)$/.test(itemPath)) return fail('BAD_ARGS', { message: 'path must be the path of a Markdown file or a canvas' });
+      const found = await findBook(bookId);
+      if (!found) return fail('NOT_FOUND');
+      const rel = toBookRel(found.book, itemPath);
+      if (rel === null || rel.startsWith('archive/')) return fail('NOT_FOUND');
+      const store = await openStore(bookRootOf(found.book), { recover: false });
+      const cur = await store.read(rel);
+      if (!cur) return fail('NOT_FOUND');
+      const kind = rel.endsWith('.canvas') ? 'canvas' : 'markdown';
+      const text = cur.bytes.toString('utf8');
+      if (readAiMade(text, kind) === null) return { ok: true, code: 'OK', changed: false, path: itemPath, sha256: cur.sha256 };
+      const r = await store.write(rel, Buffer.from(stripAiMade(text, kind), 'utf8'), { baseSha256: cur.sha256 });
+      if (!r.ok) return r.code === 'CONFLICT' ? fail('CONFLICT', { current: r.current ?? null }) : fail(r.code, r.message ? { message: r.message } : {});
+      afterWrite(found.book.path);
+      return { ok: true, code: 'OK', changed: true, path: itemPath, sha256: r.sha256 };
     },
 
     /** Snapshots of a scene, newest first. */

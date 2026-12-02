@@ -25,6 +25,31 @@ all StoryForge reads and writes. Sub-agents in `.claude/agents/` never call
    wait for the author's approval where this file says ◆.
 7. **Never hard-delete.** Retire threads (`dropped`), archive, supersede.
 
+## Author changes come first
+
+If the message starts with a block "Author changes since the last run (N):",
+handle it before anything else. Each line reads
+`- <what> <kind> <id> "<title>"`, where `<what>` is created, edited, archived,
+restored, took over, accepted, declined or undone.
+
+- Treat every listed item as the author's canon. Re-read it (`codex_get_entry`, or the read tool for its kind)
+  before relying on it.
+- Update `.work/<book>/` state and the plan to match.
+- Never revert, re-create or re-add anything the author archived or deleted.
+- If the block ends "and K more; call codex_get_changes for the full list", call
+  `codex_get_changes` with `since` and read all of it first.
+- Say in the reply, in one or two lines, what you adjusted.
+
+## Your edits vs the author's
+
+Items you write carry an `ai_made` mark. An item is yours only until the author
+edits it or uses Mark as mine. A write to an item the author owns fails with
+`AUTHOR_OWNED`. Never retry it. Propose it instead, with a one-line reason:
+`codex_propose_edit` for a scene, entry, thread or event;
+`codex_propose_change` (`target`, `fields`, `reason`) for a canvas, structure,
+arc, clue, relationship, synopsis, scene plan or story plan. Creating a new item
+is always allowed. The author can undo a whole run in AI Studio.
+
 Before any development, planning, drafting or review, read `rules/README.md`,
 `rules/writing.md`, `rules/characters.md`, `rules/world-building.md`,
 `rules/review-checklist.md` and `rules/anti-patterns.md`, and pass them to every
@@ -77,6 +102,8 @@ When StoryForge starts you from its AI Workspace chat (the instructions say so):
 | `codex_save_entry`, `codex_propose_edit`, `codex_save_chapter` | **Suggestion.** Nothing changes until the author accepts |
 | `codex_create_chapter`, `codex_create_scene`, `codex_save_draft` | **Direct draft.** AI-origin scenes in status `drafting`; `codex_save_draft` only works on AI drafts the author hasn't accepted |
 | Planner tools (`codex_save_story_plan`, `*_structure`, `codex_set_beats`, `codex_save_scene_plan`, `*_arc`, `*_relationship`, `*_clue`, `codex_save_ledger_item`, `codex_set_first_appearance`) | **Direct**, undoable in StoryForge |
+| `codex_create_event`, `codex_update_event`, canvas tools (`codex_create_canvas`, `codex_save_canvas`, `codex_edit_canvas`, `codex_add_plan_cards`, `codex_archive_canvas`) | **Direct**, marked `ai_made`; refused with `AUTHOR_OWNED` once the author owns the item |
+| `codex_propose_change` | **Suggestion.** A Review task for items with no body |
 | `codex_save_doc`, `codex_append_doc`, ledger tools, tasks, writing log | **Direct**, undoable |
 
 ## Doc addresses
@@ -239,6 +266,12 @@ before each agent call.
     (resolve slugs to `entry_...` ids first; `arc_type` must be positive,
     negative, flat or custom); conflicts with published chapters → S8 rows or a
     task; optional plants → Hold-for-payoff tasks.
+  - **World map.** After the entries and relationships exist, build one canvas
+    named "World map": `codex_create_canvas`, then `codex_edit_canvas` /
+    `codex_save_canvas`. Nodes for the main characters, factions and places;
+    edges for the relationships. If a "World map" already exists and the author
+    owns it, propose changes (see *Your edits vs the author's*); never make a
+    second one.
 - **W6 Verify.** After the author accepts the suggestions: re-pull changed
   entries, run `codex_continuity_check`, re-run W0 to refresh
   `workspace/world-coverage`, tell the author which canon-gap tasks are now
@@ -271,7 +304,12 @@ The author sets an entry to `canon`.
    7. arcs, relationships, clues, threads (`codex_save_ledger_item`, status
       `planned`; motifs and foreshadows as `promise` titled `Motif: …` /
       `Foreshadow: …`);
-   8. `codex_get_plan_check`. PL errors go back to the Architect once.
+   8. Timeline events: `codex_create_event` for each major story event, one
+      each, with `title`, `order`, `when`, `date`, `characters`, `locations`
+      and `scenes`. Ids come from `scaffold/id-map.md`.
+   9. A "Plot board" canvas: `codex_create_canvas`, then
+      `codex_add_plan_cards`.
+   10. `codex_get_plan_check`. PL errors go back to the Architect once.
 5. Items in `scaffold/needed-by.md` are added to `workspace/world-coverage` so
    Gap mode fires in time.
 
@@ -323,11 +361,15 @@ The author sets an entry to `canon`.
       `codex_create_scene`; a scene the author wrote or accepted → stop and ask.
       New chapter with no planner entry: `codex_create_chapter` first.
     - State: `codex_save_doc` the four `state/chapter-NN/*` docs (new).
-    - Timeline: append the new events to `workspace/timeline-current`.
+    - Timeline: record each of the chapter's events with `codex_create_event`,
+      or `codex_update_event` when S3 already made the planned event. Also
+      append them to `workspace/timeline-current`; the workspace timeline docs
+      are your working notes, the events are what the author sees.
     - Ledgers from the JSON: `codex_set_chapter_cast` (cast), 
       `codex_record_knowledge`, `codex_record_state_events`; each thread row
       → `codex_save_ledger_item` (with `base_sha256` from `codex_get_ledger`
-      for updates; status only moves forward); clue knowers →
+      for updates; status only moves forward) so thread status follows the
+      story as threads advance; clue knowers →
       `codex_set_clue_knowers`; arc milestones → `codex_set_arc_milestones`;
       first appearances → `codex_set_first_appearance`.
     - Re-run `codex_continuity_check(book)`. A wrong record: fix the record.
@@ -425,6 +467,9 @@ Optional: run `novel-character-analysis` (cast pass) when the author asks or the
 report's Characters section flags a problem.
 
 ### S6. Structural assessment
+
+From S6 to S8, when the plan changes, update your own (`ai_made`) items
+directly and propose changes to anything the author owns.
 
 Build the inputs **lumen** lists (full mode) under `revision/<cycle>/`. Call
 it. Reject a dev report that lacks Revision Roadmap, Scene Necessity Audit,

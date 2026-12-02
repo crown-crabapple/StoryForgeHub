@@ -357,7 +357,7 @@ describe('agent run record, limits and preview', () => {
     const s = await newSession(t);
     assert.deepEqual((await t.member('GET', `${b}/agent/runs`)).json, { runs: [] });
     const { m, row } = await runOnce(t, s.id);
-    assert.deepEqual(Object.keys(row).sort(), ['book', 'cost_usd', 'duration_ms', 'ended_at', 'error', 'id', 'input_tokens', 'limits', 'model', 'output_tokens', 'session_id', 'stage', 'started_at', 'status', 'turns'].sort());
+    assert.deepEqual(Object.keys(row).sort(), ['book', 'cost_usd', 'duration_ms', 'ended_at', 'error', 'grant_id', 'id', 'input_tokens', 'limits', 'model', 'output_tokens', 'session_id', 'stage', 'started_at', 'status', 'turns'].sort());
     assert.equal(row.id, m.json.run_id);
     assert.equal(row.book, BOOK);
     assert.equal(row.session_id, s.id);
@@ -587,7 +587,7 @@ describe('agent run record, limits and preview', () => {
     assert.equal(r.json.running, null);
 
     // the grant's permissions are what the book's AI level lets through
-    const expected = { off: ['read'], advisor: ['read', 'propose'], planner: ['read', 'propose', 'workspace', 'plan'], cowriter: ['read', 'propose', 'workspace', 'plan', 'draft'] };
+    const expected = { off: ['read'], advisor: ['read', 'propose'], planner: ['read', 'propose', 'workspace', 'plan', 'canvas'], cowriter: ['read', 'propose', 'workspace', 'plan', 'draft', 'canvas'] };
     for (const [level, permissions] of Object.entries(expected)) {
       assert.equal((await t.member('POST', `${b}/ai-level`, { level })).status, 200);
       const p = (await t.member('GET', `${b}/agent/preview`)).json;

@@ -1,6 +1,7 @@
 // changesSince / formatDigest: what the author changed since a time, read from the op journal.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { stampAiMade, stripAiMade } from '@storyforge/format';
 import { openStore, runAsActor } from '@storyforge/store';
 import { changesSince, formatDigest } from '../src/index.mjs';
 import { copyFixture } from './helpers.mjs';
@@ -94,11 +95,11 @@ test('an author edit of a file that carried ai_made is "took over"', async () =>
   const { store } = await setup();
   await runAsActor({ kind: 'plugin', id: 'plug_1', name: 'Helper' }, async () => {
     const cur = await store.read(ENTRY);
-    const text = cur.bytes.toString('utf8').replace('\n---\n', '\nai_made:\n  by: Helper\n---\n');
+    const text = stampAiMade(cur.bytes.toString('utf8'), { run: 'run-1', at: '2026-12-01T10:00:00Z' });
     assert.equal((await store.write(ENTRY, Buffer.from(text), { baseSha256: cur.sha256 })).ok, true);
   });
   const cur = await store.read(ENTRY);
-  const text = cur.bytes.toString('utf8').replace(/ai_made:\n {2}by: Helper\n/, '') + '\nAuthor rewrote this.\n';
+  const text = `${stripAiMade(cur.bytes.toString('utf8'))}\nAuthor rewrote this.\n`;
   assert.equal((await store.write(ENTRY, Buffer.from(text), { baseSha256: cur.sha256 })).ok, true);
   const changes = await changesSince({ store, since: LONG_AGO });
   assert.deepEqual(changes.map((c) => [c.what, c.kind]), [['took over', 'entry']]);

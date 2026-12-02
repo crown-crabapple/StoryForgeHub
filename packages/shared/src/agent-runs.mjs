@@ -15,6 +15,8 @@ const ERROR_MAX = 200;
 const ID_RE = /^(run_[0-9a-f]{12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const BOOK_RE = /^[A-Za-z0-9_-]{1,100}$/;
 const KEYS = ['id', 'book', 'session_id', 'model', 'started_at', 'ended_at', 'status', 'stage', 'turns', 'duration_ms', 'cost_usd', 'input_tokens', 'output_tokens', 'limits', 'error'];
+/** Keys a row may also carry (ADR 0017): `grant_id` is the id of the run's short-lived grant, which is the actor id its writes have in the op journal (so the run can be undone). Rows from before it have none. */
+const OPTIONAL_KEYS = ['grant_id'];
 /** What `finish` may change. */
 const PATCH_KEYS = ['ended_at', 'status', 'stage', 'turns', 'duration_ms', 'cost_usd', 'input_tokens', 'output_tokens', 'error'];
 const LIMIT_KEYS = ['minutes', 'budget_usd'];
@@ -35,12 +37,13 @@ const CONTROL_RE = new RegExp('[\u0000-\u001f\u007f-\u009f  ]');
 export function agentRunRowProblem(row) {
   if (!isObj(row)) return 'row must be an object';
   const r = /** @type {Record<string, any>} */ (row);
-  for (const k of Object.keys(r)) if (!KEYS.includes(k)) return `row.${k} is not allowed`;
+  for (const k of Object.keys(r)) if (!KEYS.includes(k) && !OPTIONAL_KEYS.includes(k)) return `row.${k} is not allowed`;
   for (const k of KEYS) if (r[k] === undefined) return `row.${k} is required`;
   if (typeof r.id !== 'string' || !ID_RE.test(r.id)) return 'row.id must be run_ and 12 hex characters, or a UUID';
   if (typeof r.book !== 'string' || !BOOK_RE.test(r.book)) return 'row.book must be a book id';
   if (typeof r.session_id !== 'string' || !ID_RE.test(r.session_id)) return 'row.session_id must be a UUID';
   if (typeof r.model !== 'string' || !/^[a-z0-9._-]{1,60}$/i.test(r.model)) return 'row.model must be a short model name';
+  if (r.grant_id !== undefined && !(typeof r.grant_id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(r.grant_id))) return 'row.grant_id must be a grant id';
   if (!isIso(r.started_at)) return 'row.started_at must be an ISO time';
   if (r.ended_at !== null && !isIso(r.ended_at)) return 'row.ended_at must be an ISO time or null';
   if (!AGENT_RUN_STATUSES.includes(r.status)) return `row.status must be one of ${AGENT_RUN_STATUSES.join(', ')}`;

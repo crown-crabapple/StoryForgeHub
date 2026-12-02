@@ -1,5 +1,6 @@
 // What the AUTHOR changed in a book since a given time, read from the op journal (entries with no `actor`), and the text block the Story Engine reads from it.
 // Plugin / AI writes carry an `actor` and are left out. Reads only; nothing is written.
+import { readAiMade } from '@storyforge/format';
 import { openStore } from '@storyforge/store';
 import { parseFrontMatter } from './fm.mjs';
 
@@ -31,11 +32,11 @@ function kindOf(id, rel) {
   return 'file';
 }
 
-/** Local check for an `ai_made` key in the front matter (the format package's helper did not exist yet). @param {Buffer|null} bytes */
+/** True when the old bytes carried an `ai_made` mark. @param {Buffer|null} bytes */
 function hadAiMade(bytes) {
   if (!bytes) return false;
-  const { fm } = parseFrontMatter(bytes.toString('utf8'));
-  return Object.hasOwn(fm, 'ai_made') && fm.ai_made !== null && fm.ai_made !== undefined && fm.ai_made !== false;
+  const text = bytes.toString('utf8');
+  return readAiMade(text, /^\s*\{/.test(text) ? 'canvas' : 'markdown') !== null;
 }
 
 /** @param {unknown} v @returns {number} ms, NaN when unusable */

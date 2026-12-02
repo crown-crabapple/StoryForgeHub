@@ -3,6 +3,7 @@
 // only through this server's own POST /mcp with a short-lived grant for that one book, issued for one run and revoked when it ends, whatever the outcome.
 // Sessions are JSON per book in the user config folder (never in a library). The CLI's own session id (`claude_session_id`) stays inside the store.
 import { randomUUID } from 'node:crypto';
+import { changesSince, formatDigest } from '@storyforge/core';
 import { aiLevelReaches } from '@storyforge/format';
 import { ENGINE_STAGES, ENGINE_STAGE_LABELS, parseEngineState } from '@storyforge/manuscript';
 import { readUserConfig, writeUserConfig } from '@storyforge/store';
@@ -16,14 +17,16 @@ const MAX_RUNS = 2;
 const KEEP_MS = 10 * 60 * 1000;
 /** The grant outlives the longest run (an hour) by a few minutes; it is revoked when the run ends anyway. */
 const GRANT_MS = 65 * 60 * 1000;
-const PERMISSIONS = ['read', 'propose', 'workspace', 'plan', 'draft'];
+const PERMISSIONS = ['read', 'propose', 'workspace', 'plan', 'draft', 'canvas'];
 const DEFAULT_MODEL = 'opus';
 /** The lowest book AI level each grant permission works at (plugin-policy.mjs): the book's level caps the grant. */
-const PERMISSION_LEVELS = { read: 'off', propose: 'advisor', workspace: 'planner', plan: 'planner', draft: 'cowriter' };
+const PERMISSION_LEVELS = { read: 'off', propose: 'advisor', workspace: 'planner', plan: 'planner', draft: 'cowriter', canvas: 'planner' };
 /** Per-run limits: what a message gets without `limits`, and the most it may ask for. */
 const LIMITS = Object.freeze({ default_minutes: 60, max_minutes: 60, default_budget_usd: 5, min_budget_usd: 0.5, max_budget_usd: 100 });
 const ENGINE_STATE_PATH = 'workspace/pipeline-state';
 const RUN_ERROR_MAX = 200;
+/** The most run rows one book keeps (packages/shared/src/agent-runs.mjs): undo looks through all of them. */
+const AGENT_RUNS_LIMIT = 100;
 // eslint-disable-next-line no-control-regex
 const CONTROL_RE = new RegExp('[\u0000-\u001f\u007f-\u009f\u2028\u2029]', 'g');
 
@@ -315,6 +318,7 @@ export async function handleAgentWrite(repository, match, body, state) {
     if (!run.done) run.abort.abort();
     return { status: 200, body: { ok: true } };
   }
+  if (match.route === 'agent-undo') return undoRun(agent, repository, bookId, /** @type {string} */ (match.runId));
   if (match.route === 'agent-message') return sendMessage(agent, repository, state, book, bookId, /** @type {string} */ (match.sessionId), body);
   return NOT_FOUND;
 }
@@ -357,18 +361,57 @@ async function sendMessage(agent, repository, state, book, bookId, sessionId, bo
     }
     const slug = String(book.slug ?? bookId);
     grant = agent.integrations
-      ? agent.integrations.issueEphemeral({ plugin: 'story-engine', permissions: PERMISSIONS, book: slug, ttlMs: GRANT_MS })
+      ? agent.integrations.issueEphemeral({ plugin: 'story-engine', permissions: PERMISSIONS, book: slug, ttlMs: GRANT_MS, aiMadeRun: run.id }) // ADR 0017: this grant's writes are the run's (marked, protected, undoable)
       : null;
     if (!grant) throw new Error('no plugin service');
     const startedAt = new Date();
-    const recorded = await recordStart(agent, repository, run, { bookId, sessionId, model, startedAt, limits: limits.limits });
-    void runTurn(agent, run, { cli: a.cli, engine: a.engine, text, model, resume: stored.claude_session_id, book: { slug, title: String(book.title ?? slug) }, grant, release, limits: limits.limits, recorded, startedMs: startedAt.getTime() });
+    const digest = await digestFor(agent, repository, bookId); // before this run's own row exists, so the cut-off is the last run that ended
+    const recorded = await recordStart(agent, repository, run, { bookId, sessionId, model, startedAt, limits: limits.limits, grantId: /** @type {any} */ (grant).id });
+    void runTurn(agent, run, { cli: a.cli, engine: a.engine, prompt: digest === '' ? text : `${digest}\n\n${text}`, model, resume: stored.claude_session_id, book: { slug, title: String(book.title ?? slug) }, grant, release, limits: limits.limits, recorded, startedMs: startedAt.getTime() });
   } catch (err) {
     grant?.revoke();
     release();
     throw err;
   }
   return { status: 202, body: { run_id: run.id } };
+}
+
+/**
+ * ADR 0017: the `Author changes since the last run` block for a new run: what the author changed in the book since the latest `ended_at` among its earlier runs, from the op journal. '' when
+ * there is no earlier run, nothing changed, or it cannot be read (a digest never stops a run). The watcher's outside-the-app changes are not included: the server keeps no list of them.
+ * @param {AgentService} agent @param {any} repository @param {string} bookId @returns {Promise<string>}
+ */
+async function digestFor(agent, repository, bookId) {
+  try {
+    if (!agent.runLog) return '';
+    const listed = (await agent.runLog()).list(bookId, { limit: 100 });
+    if (!listed.ok) return '';
+    const ended = listed.rows.map((/** @type {any} */ r) => r.ended_at).filter((/** @type {unknown} */ x) => typeof x === 'string').sort();
+    const cutoff = ended.at(-1);
+    if (!cutoff) return '';
+    const root = await repository.bookRoot(bookId);
+    if (!root) return '';
+    return formatDigest(await changesSince({ root, since: cutoff }), { max: 60 });
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * POST /api/books/:b/agent/runs/:run/undo (ADR 0017): undo the writes of one run, newest first, through its grant id kept in the run's row. Stops, and says where, at the first op that cannot be undone.
+ * @param {AgentService} agent @param {any} repository @param {string} bookId @param {string} runId
+ */
+async function undoRun(agent, repository, bookId, runId) {
+  if (!agent.runLog) return unavailable('AGENT_UNAVAILABLE', 'The agent is not set up in this server.');
+  const listed = (await agent.runLog()).list(bookId, { limit: AGENT_RUNS_LIMIT });
+  if (!listed.ok) return unavailable(listed.code, listed.message);
+  const row = listed.rows.find((/** @type {any} */ r) => r.id === runId);
+  if (!row) return NOT_FOUND;
+  if (row.status === 'running' || agent.runs.get(runId)?.done === false) return refuse(409, 'RUN_ACTIVE', 'This run is still going. Stop it first, then undo it.');
+  if (typeof row.grant_id !== 'string') return refuse(409, 'NO_WRITES_RECORDED', 'This run was made before runs could be undone, so its writes cannot be found.');
+  const r = await repository.undoActorOps(bookId, row.grant_id);
+  if (!r.ok) return r.code === 'NOT_FOUND' ? NOT_FOUND : badRequest(r.message ?? 'the run could not be undone', r.code);
+  return { status: 200, body: { ok: true, code: r.code, undone: r.undone, opIds: r.opIds, skipped: r.skipped, stopped_at: r.stopped_at } };
 }
 
 /**
@@ -400,15 +443,15 @@ function parseLimits(v) {
 /**
  * Write the `running` row of a run. Best effort: a record that cannot be written never stops the run (false says there is no row to finish).
  * @param {AgentService} agent @param {any} repository @param {{ id: string }} run
- * @param {{ bookId: string, sessionId: string, model: string, startedAt: Date, limits: { minutes: number, budget_usd: number | null } }} p
+ * @param {{ bookId: string, sessionId: string, model: string, startedAt: Date, limits: { minutes: number, budget_usd: number | null }, grantId?: string }} p
  */
-async function recordStart(agent, repository, run, { bookId, sessionId, model, startedAt, limits }) {
+async function recordStart(agent, repository, run, { bookId, sessionId, model, startedAt, limits, grantId }) {
   if (!agent.runLog) return false;
   try {
     const { stage } = await engineStageOf(repository, bookId);
     const r = await (await agent.runLog()).start({
       id: run.id, book: bookId, session_id: sessionId, model, started_at: startedAt.toISOString(), ended_at: null, status: 'running', stage: stage !== null && /^[A-Za-z0-9]{1,10}$/.test(stage) ? stage : null,
-      turns: null, duration_ms: null, cost_usd: null, input_tokens: null, output_tokens: null, limits, error: null,
+      turns: null, duration_ms: null, cost_usd: null, input_tokens: null, output_tokens: null, limits, error: null, ...(grantId ? { grant_id: grantId } : {}),
     });
     return r.ok;
   } catch {
@@ -430,10 +473,10 @@ async function recordFinish(agent, bookId, id, patch) {
 /**
  * The background half of a turn: run the CLI, build the agent's message from its events, save it. Never throws; always revokes the grant and ends the run.
  * @param {AgentService} agent @param {any} run
- * @param {{ cli: string, engine: string, text: string, model: string, resume: string | null, book: { slug: string, title: string }, grant: { token: string, revoke: () => void }, release: () => void,
+ * @param {{ cli: string, engine: string, prompt: string, model: string, resume: string | null, book: { slug: string, title: string }, grant: { token: string, revoke: () => void }, release: () => void,
  *   limits: { minutes: number, budget_usd: number | null }, recorded: boolean, startedMs: number }} t
  */
-async function runTurn(agent, run, { cli, engine, text, model, resume, book, grant, release, limits, recorded, startedMs }) {
+async function runTurn(agent, run, { cli, engine, prompt, model, resume, book, grant, release, limits, recorded, startedMs }) {
   /** @type {{ text: string, thinking: string, tools: { id: string, name: string, summary: string, ok: boolean | null, parent: string | null }[] }} */
   const built = { text: '', thinking: '', tools: [] };
   /** @param {Record<string, any>} e */
@@ -451,7 +494,7 @@ async function runTurn(agent, run, { cli, engine, text, model, resume, book, gra
   let result;
   try {
     const mcpUrl = `http://127.0.0.1:${agent.port()}/mcp`;
-    result = await agent.startRun({ cli, engine, prompt: text, model, resume, book, mcpUrl, token: grant.token, onEvent, signal: run.abort.signal, timeoutMs: limits.minutes * 60_000, budgetUsd: limits.budget_usd, env: agent.env });
+    result = await agent.startRun({ cli, engine, prompt, model, resume, book, mcpUrl, token: grant.token, onEvent, signal: run.abort.signal, timeoutMs: limits.minutes * 60_000, budgetUsd: limits.budget_usd, env: agent.env });
   } catch {
     result = { ok: false, sessionId: null, cost: null, error: 'the agent could not be started', outcome: 'failed' };
     run.events.push({ kind: 'done', ok: false, cost: null, usage: null, error: result.error, outcome: 'failed', turns: null, duration_ms: null });

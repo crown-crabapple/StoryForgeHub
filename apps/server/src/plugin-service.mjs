@@ -73,16 +73,16 @@ export function createPluginService({ shared = null, keystore = null, enabled, d
     /**
      * Issue a short-lived grant for one book (the in-app agent). `books` must name exactly one book slug and `ttlMs` is capped at two hours. The token is
      * returned once and never stored in clear; `revoke()` kills it at once (call it when the run ends, whatever the outcome).
-     * @param {{ plugin: string, permissions: string[], book: string, ttlMs: number }} p
+     * @param {{ plugin: string, permissions: string[], book: string, ttlMs: number, aiMadeRun?: string }} p `aiMadeRun` (ADR 0017): the agent run id; a grant that carries it gets the ai_made mark and the AUTHOR_OWNED check on its writes
      * @returns {{ token: string, id: string, revoke: () => void }}
      */
-    issueEphemeral({ plugin, permissions, book, ttlMs }) {
+    issueEphemeral({ plugin, permissions, book, ttlMs, aiMadeRun }) {
       if (typeof book !== 'string' || book === '') throw new Error('an ephemeral grant names exactly one book');
       if (!Array.isArray(permissions) || permissions.length === 0) throw new Error('an ephemeral grant needs permissions');
       const token = newToken();
       const h = hashToken(token);
       const created = now();
-      const grant = { id: newId('eph'), plugin, permissions: [...permissions], books: [book], created, last_used: null, revoked: false };
+      const grant = { id: newId('eph'), plugin, permissions: [...permissions], books: [book], created, last_used: null, revoked: false, ...(typeof aiMadeRun === 'string' && aiMadeRun !== '' ? { aiMadeRun } : {}) };
       ephemeral.set(h, { grant, expires: created + Math.max(1, Math.min(ttlMs, EPHEMERAL_MAX_MS)) });
       return { token, id: grant.id, revoke: () => void ephemeral.delete(h) };
     },

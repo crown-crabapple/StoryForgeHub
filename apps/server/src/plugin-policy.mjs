@@ -14,6 +14,9 @@ export const V1 = [
   { method: 'GET', re: /^\/api\/v1\/books\/([^/]+)\/entries\/[^/]+$/, need: 'read', book: true },
   { method: 'GET', re: /^\/api\/v1\/books\/([^/]+)\/(search|graph|diagnostics)$/, need: 'read', book: true },
   { method: 'POST', re: /^\/api\/v1\/books\/([^/]+)\/proposals$/, need: 'propose', book: true, level: 'advisor' },
+  // ADR 0017: a proposed change to any item becomes a Review task (nothing is changed); what the author changed since a time is a read
+  { method: 'POST', re: /^\/api\/v1\/books\/([^/]+)\/proposals\/changes$/, need: 'propose', book: true, level: 'advisor' },
+  { method: 'GET', re: /^\/api\/v1\/books\/([^/]+)\/changes$/, need: 'read', book: true },
   // Story Planner M8: read-only planner projections (no writes, no file paths, no sha256); the planner module must be on
   { method: 'GET', re: /^\/api\/v1\/books\/([^/]+)\/plan$/, need: 'read', book: true },
   { method: 'GET', re: /^\/api\/v1\/books\/([^/]+)\/plan\/(links|arcs|structures|relationships|synopses|clues)$/, need: 'read', book: true },
@@ -45,6 +48,8 @@ export const V1 = [
   { method: 'POST', re: /^\/api\/v1\/books\/([^/]+)\/ledger\/threads\/[^/]{1,120}$/, need: 'workspace', book: true, level: 'planner' },
   // repoint an event's scenes or an entry's first_appearance to live scenes (app routes event-fields / entry-fields, only those body keys: api-v1.mjs)
   { method: 'POST', re: /^\/api\/v1\/books\/([^/]+)\/timeline\/events\/[^/]{1,120}$/, need: 'workspace', book: true, level: 'planner' },
+  // ADR 0017: a new timeline event (the app's event-create route)
+  { method: 'POST', re: /^\/api\/v1\/books\/([^/]+)\/timeline\/events$/, need: 'plan', book: true, level: 'planner' },
   { method: 'POST', re: /^\/api\/v1\/books\/([^/]+)\/codex\/entries\/[^/]{1,120}\/first-appearance$/, need: 'workspace', book: true, level: 'planner' },
   // a new Codex entry (a new file only; status seed or sketch, never canon; a type the book already has). Existing entries stay proposal-only (codex_save_entry / codex_propose_edit).
   { method: 'POST', re: /^\/api\/v1\/books\/([^/]+)\/entries$/, need: 'workspace', book: true, level: 'planner' },

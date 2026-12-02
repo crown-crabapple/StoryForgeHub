@@ -57,7 +57,7 @@ test('a plugin canvas write and a plugin plan write both appear in AI Activity, 
   assert.deepEqual(items[1].files, ['planning/canvases/board.canvas']);
   assert.deepEqual(items[2].files, ['planning/canvases/board.canvas']);
   assert.equal(items[1].undoable, true, 'a canvas save can be undone');
-  assert.equal(items[2].undoable, false, 'a canvas creation cannot be undone automatically');
+  assert.equal(items[2].undoable, true, 'a canvas creation can be undone (ADR 0017)');
   assert.equal(items[0].undoable, true, 'a new clue can be undone');
 });
 

@@ -3,9 +3,9 @@
 // check as the app, never a dry run): a proposal becomes a suggestion (source: plugin) that changes nothing until the author accepts a hunk in the normal
 // review. Reads are projections with stable field names (within API major 1 fields are only added). Who may call what is decided by plugin-policy.mjs first.
 import { checkWebhookUrl } from '@storyforge/integrations';
-import { aiLevelReaches, loadPlugins } from '@storyforge/format';
-import { countWords } from '@storyforge/core';
-import { runAsActor } from '@storyforge/store';
+import { aiLevelReaches, loadPlugins, parseText } from '@storyforge/format';
+import { changesSince, countWords } from '@storyforge/core';
+import { openStore, runAsActor, runAsActorTracked } from '@storyforge/store';
 import pkg from '../package.json' with { type: 'json' };
 import { handleExportCheck } from './export-check.mjs';
 import { decidePlugin } from './plugin-policy.mjs';
@@ -60,11 +60,12 @@ export function v1RouteOf(method, pathname) {
   if (c === 'cast' || c === 'knowledge' || c === 'state-events') return method === 'GET' ? c : c === 'knowledge' ? 'knowledge-record' : 'state-record';
   if (c === 'tasks') return method === 'GET' ? (d === undefined ? 'tasks' : 'task') : d === undefined ? 'task-create' : 'task-status';
   if (c === 'activity') return 'activity-ai-log';
-  if (c === 'timeline' && method === 'POST') return 'event-scenes';
+  if (c === 'timeline' && method === 'POST') return parts[6] === undefined ? 'event-create' : 'event-scenes';
+  if (c === 'changes') return 'changes';
   if (c === 'codex' && method === 'POST') return 'entry-first-appearance';
   if (c === 'continuity') return method === 'GET' ? 'continuity' : parts[7] === 'archive' ? 'continuity-restore' : 'continuity-dismiss';
   if (['threads', 'events', 'search', 'graph', 'diagnostics'].includes(c)) return c;
-  if (c === 'proposals') return 'proposals';
+  if (c === 'proposals') return d === 'changes' ? 'proposal-change' : 'proposals';
   if (c === 'plan') return d === undefined ? 'plan' : method === 'POST' ? `plan-${d}-write` : `plan-${d}`;
   if (c === 'canvases') {
     if (d === undefined) return method === 'GET' ? 'canvases' : method === 'POST' ? 'canvas-create' : 'other';
@@ -81,6 +82,61 @@ export function v1RouteOf(method, pathname) {
   }
   return 'other';
 }
+
+/** ADR 0017: the web route that shows an item, for the `made` run events. @param {string} bookId @param {string} kind @param {string} id @param {string} slug */
+function hrefOf(bookId, kind, id, slug) {
+  const b = `/books/${encodeURIComponent(bookId)}`;
+  const e = encodeURIComponent;
+  switch (kind) {
+    case 'scene': return `${b}?scene=${e(id)}`;
+    case 'entry': return `${b}/codex?entry=${e(slug || id)}`;
+    case 'thread': return `${b}?view=threads&thread=${e(id)}`;
+    case 'event': return `${b}/timeline?event=${e(id)}`;
+    case 'canvas': return `${b}/plan?canvas=${e(slug)}`;
+    case 'structure': case 'clue': case 'arc': case 'relationship': case 'synopsis': return `${b}/plan?${kind}=${e(slug)}`;
+    default: return `${b}/plan`;
+  }
+}
+
+/** The Review queue of a book: where a proposed or refused write is looked at. @param {string} bookId */
+const reviewHref = (bookId) => `/books/${encodeURIComponent(bookId)}/queue`;
+
+const ITEM_KINDS = [['planning/threads/', 'thread'], ['planning/timeline/', 'event'], ['planning/structures/', 'structure'], ['planning/arcs/', 'arc'], ['planning/clues/', 'clue'], ['planning/relationships/', 'relationship'], ['planning/synopses/', 'synopsis'], ['planning/scene-plans/', 'scene-plan']];
+
+/** The kind, id, title and slug of an item file from its path and text (front matter, or the canvas's own title). @param {string} rel @param {string} text */
+function itemInfo(rel, text) {
+  const base = (rel.split('/').pop() ?? rel).replace(/\.[^.]*$/, '');
+  if (rel.endsWith('.canvas')) {
+    let title = base;
+    try {
+      const t = JSON.parse(text.replace(/^\uFEFF/, ''))?.storyforge?.title;
+      if (typeof t === 'string' && t.trim() !== '') title = t;
+    } catch {
+      // a canvas that does not parse still has a slug
+    }
+    return { kind: 'canvas', id: base, slug: base, title };
+  }
+  const parsed = parseText(text);
+  const fm = parsed.status === 'ok' && parsed.fm ? parsed.fm : {};
+  const id = typeof fm.id === 'string' ? fm.id : base;
+  const named = [fm.title, fm.name].find((x) => typeof x === 'string' && x.trim() !== '');
+  const slug = typeof fm.slug === 'string' ? fm.slug : base;
+  let kind = id.startsWith('scene_') ? 'scene' : id.startsWith('entry_') ? 'entry' : id.startsWith('thread_') ? 'thread' : id.startsWith('event_') ? 'event' : '';
+  if (kind === '') kind = rel === 'planning/story.md' ? 'story' : rel.startsWith('codex/') ? 'entry' : ITEM_KINDS.find(([p]) => rel.startsWith(p))?.[1] ?? 'item';
+  return { kind, id, slug, title: named ? named.trim() : slug };
+}
+
+/** What the author's item looks like to an agent that was refused it: `kind id` for a message. @param {{ kind: string, id: string }} i */
+const AUTHOR_OWNED_TEXT = (i) => `${i.kind} ${i.id} belongs to the author (they edited it). Do not retry the write. Propose it instead with codex_propose_edit (scene, entry, thread, event) or codex_propose_change (anything else).`;
+
+/** A proposal's body as the Review task's notes: who proposed, the target, the fields as YAML (JSON flow values are YAML) and the reason. @param {{ kind: string, id: string, title: string }} t @param {Record<string, unknown>} fields @param {string} reason */
+function proposalNotes(t, fields, reason) {
+  const yaml = Object.entries(fields).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');
+  return `Proposed by the Story Engine. Nothing has been changed.\n\nTarget: ${t.kind} "${t.title}" (${t.id})\n\nProposed fields:\n\n\`\`\`yaml\n${yaml}\n\`\`\`\n\nReason: ${reason}\n`;
+}
+
+/** @param {string} id @returns {string} the kind an item id names by its prefix */
+const kindOfId = (id) => (id.startsWith('scene_') ? 'scene' : id.startsWith('entry_') ? 'entry' : id.startsWith('thread_') ? 'thread' : id.startsWith('event_') ? 'event' : 'item');
 
 /** @param {any} b a book summary */
 const bookOut = (b) => ({ id: b.id, slug: b.slug, title: b.title, status: b.status, series: b.series ?? null, series_number: b.series_number ?? null, language: b.language ?? null, scenes: b.scene_count ?? 0, words: b.word_count ?? 0 });
@@ -123,7 +179,14 @@ export async function handlePluginRequest({ method, pathname, params, bearer, re
   const books = /** @type {any[]} */ (grant ? await repository.listBooks() : []); // an unknown or revoked token is refused before anything is read
   const slugOf = (/** @type {string} */ x) => books.find((b) => b.slug === x || b.id === x)?.slug ?? null;
   // M12 AI Activity: every write made through this token records who made it (its grant) in the op journal; reads record nothing
-  const asActor = (/** @type {() => Promise<any>} */ fn) => (method === 'GET' ? fn() : runAsActor({ kind: 'plugin', id: grant.id, name: grant.plugin }, fn));
+  // ADR 0017: a grant the in-app agent holds carries its run id (`aiMadeRun`); its writes get the ai_made mark, may not change what the author owns, and show up as `made` events of that run
+  const asActor = async (/** @type {() => Promise<any>} */ fn) => {
+    const actor = { kind: 'plugin', id: grant.id, name: grant.plugin, ...(grant.aiMadeRun ? { aiMadeRun: grant.aiMadeRun } : {}) };
+    if (method === 'GET') return fn();
+    if (!grant.aiMadeRun) return runAsActor(actor, fn);
+    const { value, refused, written } = await runAsActorTracked(actor, fn);
+    return engineWrote(value, refused, written);
+  };
   const d = decidePlugin(grant, method, pathname, slugOf);
   if (!d.ok) return out(d.status, d.body, grant);
   const book = d.book ? books.find((b) => b.slug === d.book) : null;
@@ -196,7 +259,9 @@ export async function handlePluginRequest({ method, pathname, params, bearer, re
     // Repoint a timeline event's scenes (POST /timeline/events/:e) or a codex entry's first_appearance (POST /codex/entries/:e/first-appearance): only the named body keys reach the app's own
     // event-fields / entry-fields routes, so no other event or entry field can be edited this way (those stay proposal-only).
     if (c === 'timeline' && method === 'POST') {
-      return done(await memberWrite(bk, 'POST', ['events', /** @type {string} */ (parts[6]), 'fields'], EVENT_SCENES_ROUTES, undefined, { shape: (b) => pick(b, ['scenes', 'add', 'remove', 'two_sided', 'base_sha256']) }), `${target}/timeline`);
+      // ADR 0017: POST /timeline/events makes an event (the app's event-create); POST /timeline/events/:e changes one (event-fields: title, order, when, date, characters, locations, scenes)
+      if (parts[6] === undefined) return done(await memberWrite(bk, 'POST', ['events'], ['event-create'], undefined, { shape: (b) => pick(b, ['title', 'slug', 'order', 'when', 'date', 'scenes', 'characters', 'locations']) }), `${target}/timeline`);
+      return done(await memberWrite(bk, 'POST', ['events', /** @type {string} */ (parts[6]), 'fields'], EVENT_SCENES_ROUTES, undefined, { shape: (b) => pick(b, ['title', 'order', 'when', 'date', 'characters', 'locations', 'scenes', 'add', 'remove', 'two_sided', 'base_sha256']) }), `${target}/timeline`);
     }
     if (c === 'codex' && method === 'POST') {
       return done(await memberWrite(bk, 'POST', ['entries', /** @type {string} */ (parts[6]), 'fields'], FIRST_APPEARANCE_ROUTES, undefined, { shape: (b) => pick(b, ['first_appearance', 'base_sha256']) }), `${target}/codex`);
@@ -338,6 +403,14 @@ export async function handlePluginRequest({ method, pathname, params, bearer, re
       if (!r) return done(NOT_FOUND);
       return done({ status: 200, body: planOut(r) }, `${target}/${d2}`);
     }
+    if (c === 'changes') {
+      // ADR 0017: what the author changed since a time (the op journal's app writes), for the Story Engine
+      const since = params.get('since');
+      if (since === null || Number.isNaN(Date.parse(since))) return done(badRequest('since must be an ISO 8601 time, for example 2026-12-01T09:30:00Z'));
+      const changes = await changesSince({ root: await repository.bookRoot(bk.id), since });
+      return done({ status: 200, body: { since, count: changes.length, changes } }, `${target}/changes`);
+    }
+    if (c === 'proposals' && d2 === 'changes') return done(await proposeChange(bk), `${target}/proposals`);
     if (c === 'proposals') {
       const r = await asActor(() => propose(bk));
       return done(r.res, r.target ? `${target}/${r.target}` : target, r.res.status === 201 ? { by: r.by, proposal: r.proposal } : {});
@@ -398,6 +471,103 @@ export async function handlePluginRequest({ method, pathname, params, bearer, re
       return null;
     };
     return memberWrite(bk, 'POST', ['continuity', 'exceptions'], CONTINUITY_ROUTES, guard);
+  }
+
+  /** Push a `made` event onto the run this grant belongs to (ADR 0017). Nothing happens for a grant without a run, or when the run is gone. @param {Record<string, unknown>} ev */
+  function pushMade(ev) {
+    const run = grant.aiMadeRun ? state?.agent?.runs?.get(grant.aiMadeRun) : null;
+    if (run && Array.isArray(run.events)) run.events.push({ type: 'made', ...ev });
+  }
+
+  /** The `made` event of an item file of the book (its path relative to the book). @param {string} rel @param {string} op @returns {Promise<{ kind: string, id: string, title: string, slug: string, href: string, op: string }>} */
+  async function madeOf(rel, op) {
+    let text = '';
+    try {
+      const store = await openStore(await repository.bookRoot(book.id), { recover: false });
+      text = (await store.read(rel))?.bytes.toString('utf8') ?? '';
+    } catch {
+      // the event still names the path
+    }
+    const i = itemInfo(rel, text);
+    return { kind: i.kind, id: i.id, title: i.title, slug: i.slug, href: op === 'refused' || op === 'proposed' ? reviewHref(book.id) : hrefOf(book.id, i.kind, i.id, i.slug), op };
+  }
+
+  /**
+   * After a write made under an agent-run grant: emit one `made` event per item the batches wrote and per item the store refused, and turn a refusal into
+   * 409 AUTHOR_OWNED whatever the route answered. @param {any} value what the route returned (a { status, body } or a { res, target }) @param {string[]} refused @param {{ path: string, created: boolean }[]} written
+   */
+  async function engineWrote(value, refused, written) {
+    for (const w of written) {
+      const m = await madeOf(w.path, w.created ? 'created' : 'updated');
+      pushMade({ kind: m.kind, id: m.id, title: m.title, href: m.href, op: m.op });
+    }
+    if (refused.length === 0) return value;
+    const first = await madeOf(refused[0], 'refused');
+    for (const p of refused) {
+      const m = p === refused[0] ? first : await madeOf(p, 'refused');
+      pushMade({ kind: m.kind, id: m.id, title: m.title, href: m.href, op: m.op });
+    }
+    const res = { status: 409, body: { error: 'conflict', code: 'AUTHOR_OWNED', path: refused[0], kind: first.kind, id: first.id, message: AUTHOR_OWNED_TEXT(first) } };
+    return value && typeof value === 'object' && 'res' in value ? { ...value, res } : res;
+  }
+
+  /** What an id, slug or path names, for a proposal: { kind, id, title } (a scene, entry, thread or event by its id; any planner item or canvas by id, slug or path); null when nothing matches. @param {string} ref */
+  async function describeTarget(ref) {
+    const byId = ref.startsWith('scene_') ? await repository.getScene(book.id, ref)
+      : ref.startsWith('entry_') ? await repository.getEntry(book.id, ref)
+        : ref.startsWith('thread_') ? await repository.getThread(book.id, ref)
+          : ref.startsWith('event_') ? await repository.getEvent(book.id, ref) : null;
+    if (byId) return { kind: kindOfId(ref), id: ref, title: String(byId.title ?? byId.name ?? ref) };
+    /** @type {any[]} */
+    const items = [];
+    for (const read of ['listCanvases', 'listStructures', 'listArcs', 'listClues', 'listRelationships', 'listSynopses']) {
+      try {
+        const r = typeof repository[read] === 'function' ? await repository[read](book.id) : null;
+        if (r) for (const v of Object.values(r)) if (Array.isArray(v)) items.push(...v.filter((x) => x && typeof x === 'object'));
+      } catch {
+        // a list that cannot be read cannot match
+      }
+    }
+    const tail = (/** @type {string} */ s) => (s.split('/').pop() ?? s).replace(/\.[^.]*$/, '');
+    const hit = items.find((x) => x.id === ref || x.slug === ref || (typeof x.path === 'string' && (x.path === ref || x.path.endsWith(`/${ref}`) || tail(x.path) === ref)));
+    if (hit) {
+      const kind = typeof hit.path === 'string' ? (hit.path.endsWith('.canvas') ? 'canvas' : itemInfo(hit.path, '').kind) : 'item';
+      return { kind, id: String(hit.id ?? hit.slug ?? ref), title: String(hit.title ?? hit.name ?? hit.slug ?? ref) };
+    }
+    if (ref === 'planning/story.md' || ref === 'story') return { kind: 'story', id: 'planning/story.md', title: 'Story plan' };
+    return null;
+  }
+
+  /** POST /api/v1/books/:b/proposals/changes { target, fields, reason }: a Review task (the app's own task-create) naming the target, the proposed fields as YAML and the reason. ADR 0017. @param {any} bk */
+  async function proposeChange(bk) {
+    /** @type {{ kind: string, id: string, title: string } | null} */
+    let resolved = null;
+    /** @type {Record<string, unknown>} */
+    let given = {};
+    const guard = (/** @type {Record<string, unknown>} */ b) => {
+      if (typeof b.target !== 'string' || b.target.trim() === '' || b.target.length > 300) return badRequest('target must be the id, slug or path of the item');
+      if (!isObject(b.fields) || Object.keys(/** @type {object} */ (b.fields)).length === 0) return badRequest('fields must be an object of the fields you propose');
+      if (typeof b.reason !== 'string' || b.reason.trim() === '' || b.reason.length > 20_000) return badRequest('reason must be text (1 to 20000 characters)');
+      return null;
+    };
+    const shape = async (/** @type {Record<string, unknown>} */ b) => {
+      given = b;
+      const ref = /** @type {string} */ (b.target).trim();
+      resolved = await describeTarget(ref);
+      const t = resolved ?? { kind: 'item', id: ref, title: ref };
+      return {
+        title: `Story Engine proposes a change to ${t.title}`.slice(0, 300),
+        notes: proposalNotes(t, /** @type {Record<string, unknown>} */ (b.fields), /** @type {string} */ (b.reason)),
+        labels: ['story-engine', 'proposal'],
+        for: 'author',
+        ...(resolved && /^(scene|entry|thread|event)_/.test(resolved.id) ? { targets: [{ id: resolved.id }] } : {}),
+      };
+    };
+    const after = async () => {
+      const t = resolved ?? { kind: 'item', id: String(given.target), title: String(given.target) };
+      pushMade({ kind: t.kind, id: t.id, title: t.title, href: reviewHref(bk.id), op: 'proposed' });
+    };
+    return memberWrite(bk, 'POST', ['tasks'], WORKSPACE_ROUTES, guard, { shape, after });
   }
 
   /**
@@ -591,6 +761,7 @@ export async function handlePluginRequest({ method, pathname, params, bearer, re
     }
     const got = await repository.getSuggestion(bk.id, r.id);
     const suggestion = got.ok ? got.suggestion : { id: r.id, path: r.path, status: r.status, hunks: r.hunks };
+    pushMade({ kind: kindOfId(b.target), id: b.target, title: String((await describeTarget(b.target))?.title ?? b.target), href: reviewHref(bk.id), op: 'proposed' });
     return { target: r.id, by, proposal: { id: r.id, path: r.path }, res: { status: 201, body: { suggestion: suggestionOut(suggestion) } } };
   }
 

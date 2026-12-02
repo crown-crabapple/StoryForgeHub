@@ -922,8 +922,11 @@ export function matchWriteRoute(method, pathname) {
     if (method === 'POST' && d === 'sessions' && e === undefined) return { route: 'agent-session-create', bookId: b };
     if (method === 'POST' && d === 'sessions' && e !== undefined && f === 'messages' && g === undefined) return { route: 'agent-message', bookId: b, sessionId: e };
     if (method === 'POST' && d === 'runs' && e !== undefined && f === 'cancel' && g === undefined) return { route: 'agent-cancel', bookId: b, runId: e };
+    if (method === 'POST' && d === 'runs' && e !== undefined && f === 'undo' && g === undefined) return { route: 'agent-undo', bookId: b, runId: e };
     return null;
   }
+  // ADR 0017: Mark as mine (drops the ai_made mark of one item file); the author's own route, never reachable by a plugin token (v1 maps only the route names it allows)
+  if (method === 'POST' && c === 'items' && d === 'mine' && e === undefined) return { route: 'items-mine', bookId: b };
   if (c === 'ai' && e === undefined) {
     if (method === 'PUT' && d === 'profile') return { route: 'ai-book-profile', bookId: b };
     if (method === 'PUT' && d === 'records') return { route: 'ai-records', bookId: b };
@@ -1862,6 +1865,11 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       if (typeof body.sceneId !== 'string' || body.sceneId === '') return badRequest('expected { sceneId: string }');
       const r = await repository.checkScene(bookId, body.sceneId);
       return respond(r, 200, (x) => ({ scene: x.scene, at: x.at, findings: x.findings, summary: x.summary }));
+    }
+    case 'items-mine': {
+      if (typeof body.path !== 'string' || body.path === '') return badRequest('expected { path: string }');
+      const r = await repository.markItemMine(bookId, body.path);
+      return respond(r, 200, (x) => ({ ok: true, changed: x.changed, path: x.path, sha256: x.sha256 }));
     }
     case 'receipts-flush': {
       if (typeof body.sceneId !== 'string' || body.sceneId === '') return badRequest('expected { sceneId: string }');
