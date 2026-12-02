@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest] # macos-latest removed for now (it times out at 45 minutes)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
