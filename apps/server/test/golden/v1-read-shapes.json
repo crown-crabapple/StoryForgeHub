@@ -369,6 +369,8 @@
       "shape": {
         "archived": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "arc_type": "string",
             "body": "string",
             "character": {
@@ -396,6 +398,8 @@
         ],
         "arcs": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "arc_type": "string",
             "body": "string",
             "character": {
@@ -447,6 +451,8 @@
         ],
         "structures": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "beats": [
               {
                 "id": "string",
@@ -499,6 +505,8 @@
               "slug": "string",
               "type": "string"
             },
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "b": {
               "id": "string",
               "name": "string",
@@ -533,6 +541,8 @@
       "shape": {
         "archived": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "basis": "null",
             "id": "string",
             "name": "string",
@@ -546,6 +556,8 @@
         ],
         "synopses": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "basis": "null",
             "id": "string",
             "name": "string",
@@ -570,6 +582,8 @@
         ],
         "clues": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "body": "string",
             "fact": "string",
             "id": "string",
@@ -677,7 +691,10 @@
         "archived": [],
         "canvases": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "edges": "number",
+            "file": "string",
             "nodes": "number",
             "path": "string",
             "problem": "null",
