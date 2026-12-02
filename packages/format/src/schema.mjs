@@ -1,6 +1,7 @@
 // Per-kind field tables (spec sections 4-7 and 11.1) and the E102 / I401 / E103 checks.
 import path from 'node:path';
 import { isValidId, isValidSlug } from './ids.mjs';
+import { aiMadeProblem, AI_MADE_WARNING } from './ai-made.mjs';
 import { checkPreferences, preferenceProblems, STYLE_RULE_IDS } from './preferences.mjs';
 
 /**
@@ -272,6 +273,9 @@ export const KINDS = {
 
 // Added 2026-11-02, M07-J01 (additive within v1): `labels` on book/series (definitions) and on documents (names).
 for (const k of ['series', 'universe', 'book', 'act', 'chapter', 'scene', 'entry', 'thread', 'event', 'doc', 'task', 'pass', 'decision']) KINDS[k].fields.labels = 'list';
+
+// Added 2026-12-01, engine integration J1 (ADR 0017, additive within v1): the optional `ai_made: { run, at, sha256 }` mark. Typed `any` here: a malformed value is W323 (see checkFields), never E102.
+for (const k of ['scene', 'entry', 'thread', 'event', 'structure', 'arc', 'clue', 'relationship', 'synopsis', 'scene-plan', 'story-plan']) KINDS[k].fields.ai_made = 'any';
 
 /** Kinds of a typed field in a codex type file (spec 5.1). */
 export const FIELD_KINDS = ['text', 'number', 'date', 'link', 'choice', 'list'];
@@ -871,6 +875,11 @@ export function checkFields(doc, ctx, add) {
   }
   for (const [key, type] of Object.entries(spec.fields)) {
     if (isAbsent(fm[key])) continue;
+    if (key === 'ai_made') {
+      const why = aiMadeProblem(fm.ai_made);
+      if (why) add(AI_MADE_WARNING, file, 'ai_made', `ai_made ${why}; the mark is ignored`);
+      continue;
+    }
     const problem = typeProblem(fm[key], type);
     if (problem) {
       add('E102', file, key, `${key} ${problem}`);

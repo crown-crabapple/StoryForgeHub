@@ -19,6 +19,7 @@ The format is specified in the project's FORMAT document (section 10, "Compatibi
 - **A reader ignores what it does not know.** Write tools to skip unknown fields.
 - **A newer major than the reader knows** is reported (`E006`), shown read-only and never written. It is left out of ordering and link resolution.
 - **An older major** is read through a documented upgrade function. Files are rewritten only when the author runs an explicit upgrade, which copies the originals to the book's trash first, changes front matter only, writes a receipt and is safe to run twice.
+- The optional `ai_made` mark (ADR 0017) is one such addition: additive within v1. A reader that does not know it ignores it, and a malformed one is the warning `W323`, never an error. See [format.md](format.md), "The AI mark".
 - A format addition made in a release is marked in the format document as "additive within v1" with the job that added it.
 
 ## API v1

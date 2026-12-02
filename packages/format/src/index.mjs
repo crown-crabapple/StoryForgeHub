@@ -263,3 +263,6 @@ export { CANON_SCHEMA, CANON_DIR, CANON_OBJECTS_DIR, canonObjectPath, isCanonSlu
 export { RICH_SCHEMA_VERSION, RichSerializeError, markdownToDoc, docToMarkdown, normalizeDoc, parseInline as parseRichInline } from './rich.mjs';
 // v3 Phase 9 M4 (ADR 0012): a book's editions (pure).
 export { includeOf, virtualEdition, editionOfDoc, editionsOf, pickEdition } from './editions.mjs';
+
+// Engine integration J1 (ADR 0017): the optional `ai_made` mark and the helpers that stamp it and check whether an item is still AI-owned. Pure. Additive within v1.
+export { AI_MADE_WARNING, aiMadeProblem, stripAiMade, aiMadeHash, stampAiMade, readAiMade, isAiOwned } from './ai-made.mjs';

@@ -1149,6 +1149,42 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
       return { ok: true, code: 'OK', items };
     },
 
+    /**
+     * ADR 0017: undo everything one plugin grant (one agent run) did in a book. `actorId` is the journal actor id (the grant id). The actor's done, not yet undone
+     * journal entries are restored newest first through restoreOp; it stops at the first one that is not undoable or whose restore fails and never skips past it.
+     * Result: `{ ok: true, code: 'OK', undone, opIds, stopped_at: null | { opId, reason } }`; `reason` is 'not_undoable' or the restore's error code (e.g. REFUSED_FILES_CHANGED).
+     * @param {string} bookId @param {string} actorId
+     */
+    async undoActorOps(bookId, actorId) {
+      if (typeof actorId !== 'string' || actorId === '') return fail('BAD_ARGS', { message: 'actorId must be a non-empty string' });
+      const found = await findBook(bookId);
+      if (!found) return fail('NOT_FOUND');
+      const store = await openStore(bookRootOf(found.book), { recover: false });
+      const entries = (await store.journal()).filter((e) => e.state === 'done');
+      const undone = new Set(entries.filter((e) => e.op === 'restoreOp' && typeof e.args?.opId === 'string').map((e) => e.args.opId));
+      const mine = entries.filter((e) => e.actor?.id === actorId && e.op !== 'restoreOp' && !undone.has(e.opId)); // journal() is newest first
+      const opIds = [];
+      const skipped = []; // ADR 0017: a created chapter or scene is archived by the author, never undone; skip it and go on (an older op that touched the same file then stops on its own)
+      for (const e of mine) {
+        if (e.op === 'insertScene' || e.op === 'createChapter') {
+          skipped.push({ opId: e.opId, reason: 'archive_only' });
+          continue;
+        }
+        let undoable;
+        try {
+          const raw = await store.readTrash(e.opId, 'op.json');
+          undoable = raw ? opUndoable(JSON.parse(raw.toString('utf8'))) : false;
+        } catch {
+          undoable = false;
+        }
+        if (!undoable) return { ok: true, code: 'OK', undone: opIds.length, opIds, skipped, stopped_at: { opId: e.opId, reason: 'not_undoable' } };
+        const r = await methods.restoreOp(bookId, e.opId, {});
+        if (!r.ok) return { ok: true, code: 'OK', undone: opIds.length, opIds, skipped, stopped_at: { opId: e.opId, reason: r.code ?? 'not_undoable' } };
+        opIds.push(e.opId);
+      }
+      return { ok: true, code: 'OK', undone: opIds.length, opIds, skipped, stopped_at: null };
+    },
+
     /** Snapshots of a scene, newest first. */
     async listRevisions(bookId, sceneId) {
       const ctx = await sceneContext(bookId, sceneId, { live: false });

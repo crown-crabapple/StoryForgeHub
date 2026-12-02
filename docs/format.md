@@ -414,6 +414,26 @@ Structure beats use the same codes: `E102` (malformed beat, or a beat id used tw
 
 Clue fields use the same codes: `E102` (bad shape), `I401` (unknown knower key), `E301` (unknown scene, or unknown knower entry) and `W303` (archived scene or entry).
 
+## The AI mark: `ai_made`
+
+Additive within v1, ADR 0017. When the StoryForge engine writes an item for you, it marks the file:
+
+```yaml
+ai_made:
+  run: run_01J9Z8K3
+  at: 2026-12-01T09:30:00Z
+  sha256: 3f5c0b6e9a1d4c7e8b2a6f0d1e3c5a7b9d2f4e6a8c0b1d3f5a7c9e1b3d5f7a90
+```
+
+- Optional on scenes, Codex entries, threads, events, structures, arcs, clues, relationships, synopses, scene plans and the story plan. A scene keeps its `origin: ai` as well. On a canvas the same object sits under a top-level `"storyforge"` key (`"storyforge": { "ai_made": { ... } }`); other JSON Canvas readers ignore it.
+- `run` is the id of the agent run that wrote the item (a non-empty string), `at` is an ISO 8601 time, and `sha256` is the SHA-256 of the whole file with the `ai_made` block removed (the `ai_made:` key and its nested lines in the front matter; `storyforge.ai_made` in a canvas, with `storyforge` itself removed if that leaves it empty, and the rest written the way StoryForge writes a canvas), as 64 lower-case hex characters. A Markdown file with no front matter gets one when it is marked, and loses it again when the mark is removed.
+- An item is **AI-made** only while its `sha256` still matches its content. Any change by anyone else (an edit in the app, in another editor, a sync pull) breaks the match, and from then on the item is the author's. The author can also drop the field with **Mark as mine**; nothing else changes. The app's own saves drop it.
+- A malformed `ai_made` (not a mapping, an empty `run`, an `at` that is not an ISO 8601 time, a `sha256` that is not 64 lower-case hex characters) is `W323` at `ai_made` (in a canvas, `storyforge.ai_made`), never an error, and the mark is ignored. `@storyforge/format` exports `stampAiMade`, `stripAiMade`, `aiMadeHash`, `readAiMade` and `isAiOwned` for tools that write or check the mark.
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| `W323` | warning | An `ai_made` mark is malformed |
+
 ## Continuity exceptions: `planning/continuity/<slug>.md`
 
 ```yaml
