@@ -1,5 +1,5 @@
 // M08-J05: the GitHub Actions workflow and the local CI script say the same thing. The workflow is never run here (no remote), so this is its check:
-// it parses, runs on the three systems with Node 24 and an npm cache, and calls `npm run ci -- --install`; the script's steps come in the contract's order.
+// it parses, runs on Linux and Windows (macOS is off for now) with Node 24 and an npm cache, and calls `npm run ci -- --install`; the script's steps come in the contract's order.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,11 +11,11 @@ import { GROUPS, buildSteps, resolveFiles } from '../../../scripts/ci.mjs';
 const workflow = YAML.parse(fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'));
 const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
 
-test('the workflow parses and runs the CI job on ubuntu, windows and macos', () => {
+test('the workflow parses and runs the CI job on ubuntu and windows (macos is off for now)', () => {
   const job = workflow.jobs.ci;
   assert.ok(job, 'a job named ci');
   assert.equal(job.strategy['fail-fast'], false, 'one system failing does not hide the others');
-  assert.deepEqual([...job.strategy.matrix.os].sort(), ['macos-latest', 'ubuntu-latest', 'windows-latest']);
+  assert.deepEqual([...job.strategy.matrix.os].sort(), ['ubuntu-latest', 'windows-latest']);
   assert.equal(job['runs-on'], '${{ matrix.os }}');
 });
 
