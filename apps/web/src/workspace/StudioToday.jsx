@@ -2,6 +2,7 @@
 // what needs the author, and the agent's recent runs. Presentational: WorkspaceView.jsx fetches and writes, so a test can render every state from fixtures.
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '../router.jsx';
+import { UndoRunDialog } from './UndoRun.jsx';
 import { attentionItems, claudePrompt, nextAction, recentRuns } from './studio-model.js';
 
 /**
@@ -47,10 +48,13 @@ export function CopyPrompt({ text }) {
 /**
  * @param {{ bookId: string, title: string, engine: any | null, readOnly?: boolean, busy?: boolean, running?: boolean, agentAvailable?: boolean, openSuggestions?: number,
  *   runs?: { runs?: any[] } | null, error?: string | null, message?: string | null, readerToggle?: import('react').ReactNode,
- *   onContinue?: () => void, onRefresh?: () => void, onSetup?: () => void, onGate?: (g: { stage: string, action: 'confirm' }) => void }} props
+ *   onContinue?: () => void, onRefresh?: () => void, onSetup?: () => void, onGate?: (g: { stage: string, action: 'confirm' }) => void,
+ *   onUndoRun?: ((runId: string) => Promise<{ status: number, json: any }>) | null }} props
+ * `onUndoRun` (ADR 0017): sends "Undo this run"; without it, or for a reader, a finished run has no Undo button
  * `engine`: the GET /engine answer, null while it loads; `runs`: the GET /agent/runs answer, null when the agent is not available (the list is left out then)
  */
-export function StudioToday({ bookId, title, engine, readOnly = false, busy = false, running = false, agentAvailable = false, openSuggestions = 0, runs = null, error = null, message = null, readerToggle = null, onContinue = () => {}, onRefresh = () => {}, onSetup = () => {}, onGate = () => {} }) {
+export function StudioToday({ bookId, title, engine, readOnly = false, busy = false, running = false, agentAvailable = false, openSuggestions = 0, runs = null, error = null, message = null, readerToggle = null, onContinue = () => {}, onRefresh = () => {}, onSetup = () => {}, onGate = () => {}, onUndoRun = null }) {
+  const [undoing, setUndoing] = useState(/** @type {any} */ (null));
   const next = nextAction(engine, { agentAvailable, readOnly });
   const items = attentionItems({ bookId, engine, openSuggestions });
   const rows = runs ? recentRuns(runs, engine) : null;
@@ -144,12 +148,18 @@ export function StudioToday({ bookId, title, engine, readOnly = false, busy = fa
                       {part}
                     </span>
                   ))}
+                  {r.canUndo && onUndoRun && !readOnly && (
+                    <button type="button" className="btn btn-small aw-run-undo" aria-label={`Undo this run: ${[r.stage, r.when].filter(Boolean).join(', ') || r.id}`} onClick={() => setUndoing(r)}>
+                      Undo this run
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
         </section>
       )}
+      {undoing && onUndoRun && <UndoRunDialog run={undoing} onUndo={onUndoRun} onClose={() => setUndoing(null)} />}
     </section>
   );
 }

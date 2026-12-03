@@ -20,6 +20,7 @@ import { canvasHref, canvasUrl, history, parseCanvasSearch, record, redo, undo }
 import { buildPlanCanvas } from './plan/build.js';
 import { legacyPlanTarget, resolvePlanTarget } from './plan/deepLink.js';
 import { Inspector, InspectorHint } from './plan/Inspector.jsx';
+import { AiBadge, MarkAsMine } from '../shared/AiBadge.jsx';
 import { buildPlanList, locateListItem } from './plan/listModel.js';
 import { PlanList } from './plan/PlanList.jsx';
 import { PlanDrawer } from './plan/PlanDrawer.jsx';
@@ -220,8 +221,10 @@ export function CanvasPage({ bookId, list, slug, search = '', onBuildPlan = null
             <li key={c.slug}>
               <Link to={canvasHref(bookId, c.slug)} aria-current={c.slug === slug ? 'page' : undefined} className="cv-list-item">
                 <span>{c.title}</span>
+                <AiBadge item={c} />
                 <span className="muted">{c.problem ? 'cannot be read' : `${c.nodes} ${c.nodes === 1 ? 'card' : 'cards'}`}</span>
               </Link>
+              <MarkAsMine bookId={bookId} item={c} readOnly={readOnlySession} onDone={() => onSaved()} />
             </li>
           ))}
         </ul>

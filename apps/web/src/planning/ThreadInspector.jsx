@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { codexHref } from '../codex/model.js';
 import { ProseView } from '../ProseView.jsx';
 import { Link } from '../router.jsx';
+import { AiBadge, MarkAsMine } from '../shared/AiBadge.jsx';
 import { StateChip, Suggestions, ThreadCounts } from './ThreadsView.jsx';
 import { ROLES, chapterShort, sceneHref, stateLabel, stateOptions } from './model.js';
 
@@ -44,9 +45,10 @@ function ScenePicker({ model, role, thread, onAdd }) {
  *   objects?: { id: string, kind: string, slug: string | null, title: string | null, type?: string | null }[] | null,
  *   onState?: (thread: any, status: string) => void, onSuggest?: (thread: any, to: string) => void, onEditText?: (thread: any) => void,
  *   onAddScene?: (thread: any, list: string, sceneId: string) => void, onRemoveScene?: (thread: any, list: string, sceneId: string) => void,
- *   onSetCharacters?: (thread: any, characters: string[]) => void }} props
+ *   onSetCharacters?: (thread: any, characters: string[]) => void, onMarkedMine?: () => void }} props
+ * An AI-owned thread (ADR 0017) shows the "AI" badge; with `onMarkedMine` it also offers "Mark as mine".
  */
-export function ThreadInspector({ bookId, thread, model, body = null, objects = null, onState, onSuggest, onEditText, onAddScene, onRemoveScene, onSetCharacters }) {
+export function ThreadInspector({ bookId, thread, model, body = null, objects = null, onState, onSuggest, onEditText, onAddScene, onRemoveScene, onSetCharacters, onMarkedMine }) {
   const [character, setCharacter] = useState('');
   if (!thread) return <p className="muted">Select a thread to see its details.</p>;
   const entries = (objects ?? []).filter((o) => o.kind === 'entry');
@@ -56,6 +58,8 @@ export function ThreadInspector({ bookId, thread, model, body = null, objects = 
     <div className="thread-inspector" data-thread-id={thread.id}>
       <div className="thread-inspector-head">
         <h2>{thread.title}</h2>
+        <AiBadge item={thread} />
+        <MarkAsMine bookId={bookId} item={thread} readOnly={!onMarkedMine} onDone={() => onMarkedMine?.()} />
         <span className="muted">{thread.kind ?? 'no kind'}</span>
         <StateChip state={thread.status} />
         <ThreadCounts counts={thread.counts} />

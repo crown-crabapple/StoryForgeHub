@@ -5,6 +5,7 @@ import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { checkContinuity, readSettings } from '@storyforge/continuity';
+import { aiOwnership } from './ai-owned.mjs';
 import { discover, escapesRoot, extractDocs, extractShared, isFile, loadDoc, loadPrompts, validate, walkMarkdown } from '@storyforge/format';
 import { bookFacts, buildGraph, subGraph } from '@storyforge/index';
 import { MAX_ATTACHMENT_BYTES, applyRepair, fieldLabels, planRepair } from '@storyforge/manuscript';
@@ -80,7 +81,8 @@ function splitFile(text) {
 async function readParsed(file) {
   try {
     const bytes = await readFile(file);
-    return { ...splitFile(bytes.toString('utf8')), sha256: createHash('sha256').update(bytes).digest('hex') };
+    const text = bytes.toString('utf8');
+    return { ...splitFile(text), text, sha256: createHash('sha256').update(bytes).digest('hex') };
   } catch {
     return null;
   }
@@ -310,6 +312,7 @@ export function createFsRepository(libraryRoot, options = {}) {
         const body = parsed ? parsed.body : '';
         const fm = parsed ? parsed.fm : {};
         const sha256 = parsed ? parsed.sha256 : null;
+        const ownership = aiOwnership(parsed?.text); // ADR 0017: only an AI-owned scene carries the fields
         /** @type {SceneSummary} */
         const summary = {
           id: s.id,
@@ -324,6 +327,7 @@ export function createFsRepository(libraryRoot, options = {}) {
           path: s.path,
           ...(fm.origin === 'ai' ? { origin: 'ai' } : {}),
           ...(labelsOfDoc(fm).length > 0 ? { labels: labelsOfDoc(fm) } : {}),
+          ...(ownership.ai_owned ? ownership : {}),
         };
         return { summary, fm, body, sha256 };
       }),
@@ -1155,6 +1159,7 @@ export function createFsRepository(libraryRoot, options = {}) {
           slug: str(doc.fm.slug),
           path: doc.file,
           sha256: file?.sha256 ?? null,
+          ...aiOwnership(file?.text),
           body: file?.body ?? doc.body,
           name: str(doc.fm.name),
           type: str(doc.fm.type),
@@ -1224,6 +1229,7 @@ export function createFsRepository(libraryRoot, options = {}) {
         const image = str(doc.fm.image);
         const c = isShared ? { state: 'none' } : await resolveCover(book.path, image);
         const st = await stat(abs(doc.file)).catch(() => null);
+        const ai = aiOwnership(await readFile(abs(doc.file), 'utf8').catch(() => null));
         entries.push({
           ...(isShared && !inUniverse && series ? { shared: true, scope: 'series', series: { slug: series.slug, title: series.title } } : {}),
           ...(inUniverse && universe ? { shared: true, scope: 'universe', universe: { slug: universe.slug, title: universe.title } } : {}),
@@ -1244,6 +1250,7 @@ export function createFsRepository(libraryRoot, options = {}) {
           facts: (Array.isArray(doc.fm.facts) ? doc.fm.facts : []).filter((f) => f && typeof f.text === 'string').map((f) => (typeof f.scene === 'string' ? { text: f.text, scene: f.scene } : { text: f.text })),
           states: (Array.isArray(doc.fm.states) ? doc.fm.states : []).filter((st) => st && typeof st.name === 'string').map((st) => ({ name: st.name, ...(typeof st.from === 'string' ? { from: st.from } : {}), ...(typeof st.to === 'string' ? { to: st.to } : {}), ...(typeof st.note === 'string' ? { note: st.note } : {}) })),
           path: doc.file,
+          ...ai,
           archived: doc.archived,
           updated_at: st ? new Date(st.mtimeMs).toISOString() : null,
           sections: entrySections(doc.body, { markdown: true }),
@@ -1287,6 +1294,7 @@ export function createFsRepository(libraryRoot, options = {}) {
           previous_slugs: ids(doc.fm.previous_slugs),
           path: doc.file,
           sha256: file?.sha256 ?? null,
+          ...aiOwnership(file?.text),
           problems: result.diagnostics.filter((d) => d.file === doc.file && (d.severity === 'error' || d.severity === 'warning')).map((d) => ({ code: d.code, severity: d.severity, location: d.location, message: d.message })),
         });
       }

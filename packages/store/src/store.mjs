@@ -11,7 +11,8 @@ import { absOf, atomicWrite, fsyncDir, kindOf, mkdirTracked, moveFile, readOrNul
 import { escapesRoot } from './contain.mjs';
 import { fault } from './faults.mjs';
 import { acquireLock, releaseLock, updateLock } from './instance-lock.mjs';
-import { currentActor } from './actor.mjs';
+import { currentActor, currentAiMadeRun, noteAiWrite, noteAuthorOwned } from './actor.mjs';
+import { guardWrite, itemKind, movesAuthorOwned } from './ai-guard.mjs';
 import { OP_ID_RE, archiveJournal, listJournal, makeOpId, writeJournal } from './journal.mjs';
 import { withRootLock } from './lock.mjs';
 import { notifyWrite } from './write-hooks.mjs';
@@ -83,6 +84,12 @@ export async function openStore(projectRoot, { recover: doRecover = true } = {})
         return failure;
       };
 
+      /** ADR 0017: the refusal for an item the author owns; the path is also noted on the running request. */
+      const authorOwned = (rel) => {
+        noteAuthorOwned(rel);
+        return refuse(fail('AUTHOR_OWNED', { path: rel, message: `${rel} belongs to the author (they edited it); nothing was written` }));
+      };
+
       /** Shared conflict check for write/move sources. */
       function checkBase(v, baseSha256) {
         if (baseSha256 !== null && typeof baseSha256 !== 'string') return fail('BAD_ARGS', { message: 'baseSha256 must be a hex string or null' });
@@ -105,6 +112,8 @@ export async function openStore(projectRoot, { recover: doRecover = true } = {})
           if (!Buffer.isBuffer(bytes)) return refuse(fail('BAD_ARGS', { message: 'bytes must be a Buffer' }));
           const v = await view(r);
           if (v.bytes !== null || v.dir) return refuse(fail('EXISTS'));
+          const run = currentAiMadeRun();
+          if (run) bytes = guardWrite(r, null, bytes, run).bytes;
           v.bytes = bytes;
           v.group ??= changes.length;
           changes.push({ from: null, to: r, before_sha256: null, after_sha256: sha256(bytes) });
@@ -118,6 +127,12 @@ export async function openStore(projectRoot, { recover: doRecover = true } = {})
           if (baseSha256 === undefined) return refuse(fail('BAD_ARGS', { message: 'baseSha256 is required (a hex string, or null for "must not exist")' }));
           const v = await view(r);
           if (v.dir) return refuse(fail('EXISTS'));
+          const run = currentAiMadeRun();
+          if (run) {
+            const g = guardWrite(r, v.bytes, bytes, run);
+            if (g.refuse) return authorOwned(r);
+            bytes = g.bytes;
+          }
           const bad = baseSha256 === null && v.bytes === null ? null : checkBase(v, baseSha256);
           if (bad) return refuse(bad);
           const before = v.bytes ? sha256(v.bytes) : null;
@@ -136,11 +151,14 @@ export async function openStore(projectRoot, { recover: doRecover = true } = {})
           if (baseSha256 === undefined) return refuse(fail('BAD_ARGS', { message: 'baseSha256 is required' }));
           const vf = await view(from);
           if (vf.dir || vf.bytes === null) return refuse(fail('NOT_FOUND'));
+          const run = currentAiMadeRun();
+          if (run && movesAuthorOwned(from, vf.bytes)) return authorOwned(from);
           const bad = checkBase(vf, baseSha256);
           if (bad) return refuse(bad);
           const vt = await view(to);
           if (vt.bytes !== null || vt.dir) return refuse(fail('EXISTS'));
-          const content = bytes ?? vf.bytes;
+          let content = bytes ?? vf.bytes;
+          if (run && bytes !== undefined && !from.startsWith('archive/') && !to.startsWith('archive/')) content = guardWrite(to, vf.bytes, bytes, run).bytes; // a renamed item keeps the mark current
           const before = sha256(vf.bytes);
           vt.bytes = content;
           vf.bytes = null;
@@ -157,6 +175,7 @@ export async function openStore(projectRoot, { recover: doRecover = true } = {})
           if (baseSha256 === undefined) return refuse(fail('BAD_ARGS', { message: 'baseSha256 is required' }));
           const v = await view(r);
           if (v.dir || v.bytes === null) return refuse(fail('NOT_FOUND'));
+          if (currentAiMadeRun() && movesAuthorOwned(r, v.bytes)) return authorOwned(r);
           const bad = checkBase(v, baseSha256);
           if (bad) return refuse(bad);
           const before = sha256(v.bytes);
@@ -314,6 +333,7 @@ export async function openStore(projectRoot, { recover: doRecover = true } = {})
           ...(rollbackErrors ? { rollbackErrors } : {}),
         });
       }
+      if (currentAiMadeRun()) for (const f of planned) if (f.bytes && itemKind(f.rel, [f.origBytes ? f.origBytes.toString('utf8') : null, f.bytes.toString('utf8')])) noteAiWrite(f.rel, f.before_sha256 === null);
       await covered?.sink.afterDisk?.({ opId, op: opName, paths: dbFiles.map((f) => f.path) });
       return success;
     });

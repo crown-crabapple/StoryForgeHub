@@ -137,7 +137,7 @@ export function explainAgentFailure(status, json) {
 // ---- what comes back: events become one live agent message
 
 /** An agent message with nothing in it yet; `live` marks it as still being written. */
-export const emptyLive = () => ({ id: 'live', role: /** @type {const} */ ('agent'), text: '', thinking: '', tools: /** @type {any[]} */ ([]), cost: /** @type {number | null} */ (null), error: /** @type {string | null} */ (null), done: false, ok: /** @type {boolean | null} */ (null), live: true });
+export const emptyLive = () => ({ id: 'live', role: /** @type {const} */ ('agent'), text: '', thinking: '', tools: /** @type {any[]} */ ([]), cost: /** @type {number | null} */ (null), error: /** @type {string | null} */ (null), done: false, ok: /** @type {boolean | null} */ (null), live: true, made: /** @type {any[]} */ ([]) });
 
 /**
  * One event applied to the live message (a new object; the old one is not changed). Text and thinking inside a sub-agent (parent set) stay out of the reply:
@@ -145,6 +145,11 @@ export const emptyLive = () => ({ id: 'live', role: /** @type {const} */ ('agent
  * @param {ReturnType<typeof emptyLive>} live @param {any} ev
  */
 export function applyEvent(live, ev) {
+  // ADR 0017: what the engine made, updated, proposed or was refused (`type: 'made'`; its `kind` is the kind of item)
+  if (ev?.type === 'made') {
+    if (typeof ev.id !== 'string') return live;
+    return { ...live, made: [...(live.made ?? []), { kind: String(ev.kind ?? ''), id: ev.id, title: String(ev.title ?? ''), href: String(ev.href ?? ''), op: String(ev.op ?? '') }] };
+  }
   switch (ev?.kind) {
     case 'text':
       return ev.parent ? live : { ...live, text: live.text + String(ev.delta ?? '') };
@@ -205,9 +210,36 @@ export function statusText({ running, live }) {
   return 'thinking';
 }
 
-/** The messages on screen: the conversation, the message just sent while the server has not listed it yet, and the live reply. @param {{ session: any, pendingUser: any, live: any }} s */
-export function visibleMessages({ session, pendingUser, live }) {
-  return [...(session?.messages ?? []), ...(pendingUser ? [pendingUser] : []), ...(live ? [live] : [])];
+/**
+ * The messages on screen: the conversation, the message just sent while the server has not listed it yet, and the live reply.
+ * The run log of the run that just ended (`lastMade`; the stored messages do not keep it) goes under the last agent message while no run is live.
+ * @param {{ session: any, pendingUser: any, live: any, lastMade?: any[] }} s
+ */
+export function visibleMessages({ session, pendingUser, live, lastMade = [] }) {
+  const stored = [...(session?.messages ?? [])];
+  if (!live && lastMade.length > 0) {
+    const at = stored.map((m) => m.role).lastIndexOf('agent');
+    if (at >= 0) stored[at] = { ...stored[at], made: lastMade };
+  }
+  return [...stored, ...(pendingUser ? [pendingUser] : []), ...(live ? [live] : [])];
+}
+
+/** @type {Record<string, { verb: string, icon: string }>} */
+const RUN_LOG_OPS = { created: { verb: 'Made', icon: '+' }, updated: { verb: 'Updated', icon: '~' }, proposed: { verb: 'Suggested', icon: '?' }, refused: { verb: 'Kept yours', icon: '=' } };
+
+/**
+ * The run log of a run: one row per `made` event, in order. A refused write reads "Kept yours: <title> — sent a suggestion instead" only when a later `proposed` row names the same id.
+ * @param {{ kind: string, id: string, title: string, href: string, op: string }[] | null | undefined} made
+ * @returns {{ key: string, op: string, verb: string, icon: string, kind: string, title: string, href: string, note: string }[]}
+ */
+export function runLogRows(made) {
+  const list = made ?? [];
+  return list.flatMap((m, i) => {
+    const o = RUN_LOG_OPS[m.op];
+    if (!o) return [];
+    const sent = m.op === 'refused' && list.slice(i + 1).some((x) => x.op === 'proposed' && x.id === m.id);
+    return [{ key: `${i}:${m.op}:${m.id}`, op: m.op, verb: o.verb, icon: o.icon, kind: m.kind, title: m.title || m.id, href: m.href, note: sent ? ' — sent a suggestion instead' : '' }];
+  });
 }
 
 /**

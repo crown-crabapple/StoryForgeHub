@@ -49,6 +49,19 @@
     "level": "advisor"
   },
   {
+    "method": "POST",
+    "re": "^\\/api\\/v1\\/books\\/([^/]+)\\/proposals\\/changes$",
+    "need": "propose",
+    "book": true,
+    "level": "advisor"
+  },
+  {
+    "method": "GET",
+    "re": "^\\/api\\/v1\\/books\\/([^/]+)\\/changes$",
+    "need": "read",
+    "book": true
+  },
+  {
     "method": "GET",
     "re": "^\\/api\\/v1\\/books\\/([^/]+)\\/plan$",
     "need": "read",
@@ -197,6 +210,13 @@
     "method": "POST",
     "re": "^\\/api\\/v1\\/books\\/([^/]+)\\/timeline\\/events\\/[^/]{1,120}$",
     "need": "workspace",
+    "book": true,
+    "level": "planner"
+  },
+  {
+    "method": "POST",
+    "re": "^\\/api\\/v1\\/books\\/([^/]+)\\/timeline\\/events$",
+    "need": "plan",
     "book": true,
     "level": "planner"
   },

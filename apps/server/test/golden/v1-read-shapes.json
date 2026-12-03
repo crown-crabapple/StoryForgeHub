@@ -33,7 +33,8 @@
     "GET /api/v1/books/:book/continuity .findings[].related": "the first finding has no related items",
     "GET /api/v1/books/:book/continuity .stale_exceptions": "the dismissed finding is still live, so no exception is stale",
     "GET /api/v1/books/:book/continuity .suppressed[].finding.related": "the dismissed finding has no related items",
-    "GET /api/v1/books/:book/context?chapter=1 .truncated": "the pack fits its budget, so nothing is truncated"
+    "GET /api/v1/books/:book/context?chapter=1 .truncated": "the pack fits its budget, so nothing is truncated",
+    "GET /api/v1/books/:book/changes?since=2020-01-01T00:00:00Z .changes": "the sample book has no author edits in the op journal (setup writes are plugin writes, which are left out)"
   },
   "routes": {
     "GET /api/v1": {
@@ -281,6 +282,14 @@
         ]
       }
     },
+    "GET /api/v1/books/:book/changes?since=2020-01-01T00:00:00Z": {
+      "status": 200,
+      "shape": {
+        "changes": [],
+        "count": "number",
+        "since": "string"
+      }
+    },
     "GET /api/v1/books/:book/plan": {
       "status": 200,
       "shape": {
@@ -360,6 +369,8 @@
       "shape": {
         "archived": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "arc_type": "string",
             "body": "string",
             "character": {
@@ -387,6 +398,8 @@
         ],
         "arcs": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "arc_type": "string",
             "body": "string",
             "character": {
@@ -438,6 +451,8 @@
         ],
         "structures": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "beats": [
               {
                 "id": "string",
@@ -490,6 +505,8 @@
               "slug": "string",
               "type": "string"
             },
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "b": {
               "id": "string",
               "name": "string",
@@ -524,6 +541,8 @@
       "shape": {
         "archived": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "basis": "null",
             "id": "string",
             "name": "string",
@@ -537,6 +556,8 @@
         ],
         "synopses": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "basis": "null",
             "id": "string",
             "name": "string",
@@ -561,6 +582,8 @@
         ],
         "clues": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "body": "string",
             "fact": "string",
             "id": "string",
@@ -668,7 +691,10 @@
         "archived": [],
         "canvases": [
           {
+            "ai_made": "null",
+            "ai_owned": "boolean",
             "edges": "number",
+            "file": "string",
             "nodes": "number",
             "path": "string",
             "problem": "null",

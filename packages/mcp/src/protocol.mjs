@@ -75,6 +75,10 @@ function makeApi(call, origin = '') {
   const unwrap = (res) => {
     if (res.status >= 200 && res.status < 300) return res.body;
     const b = res.body ?? {};
+    // ADR 0017: the Story Engine wrote to an item the author owns; tell it to propose instead and not to retry
+    if (res.status === 409 && b.code === 'AUTHOR_OWNED') {
+      throw new ToolError(`${b.kind ?? 'item'} ${b.id ?? b.path} belongs to the author (they edited it). Do not retry the write. Propose it instead with codex_propose_edit (scene, entry, thread, event) or codex_propose_change (anything else).`);
+    }
     throw new ToolError(`StoryForge said ${res.status}${b.code ? ' ' + b.code : ''}: ${b.message ?? b.error}`);
   };
   return {

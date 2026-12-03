@@ -44,11 +44,16 @@ test('the policy: both paths need workspace at level planner; other event and en
     assert.equal(refused.ok, false, p);
     assert.match(refused.body.message, /"workspace"/, p);
   }
-  for (const [method, p] of [['POST', '/codex/entries/maren-hollis'], ['POST', '/codex/entries/maren-hollis/fields'], ['POST', '/timeline/events/the-flood/fields'], ['POST', '/timeline/events'], ['GET', '/timeline/events/the-flood'], ['PUT', '/timeline/events/the-flood'], ['POST', '/entries/maren-hollis/fields']]) {
+  for (const [method, p] of [['POST', '/codex/entries/maren-hollis'], ['POST', '/codex/entries/maren-hollis/fields'], ['POST', '/timeline/events/the-flood/fields'], ['GET', '/timeline/events/the-flood'], ['PUT', '/timeline/events/the-flood'], ['POST', '/entries/maren-hollis/fields']]) {
     const d = decide(['read', 'plan', 'canvas', 'propose', 'workspace', 'draft'], method, p);
     assert.equal(d.ok, false, `${method} ${p}`);
   }
   assert.equal(v1RouteOf('POST', `${base}/timeline/events/the-flood`), 'event-scenes');
+  // ADR 0017: a new event is the 'plan' permission's (the app's event-create route)
+  assert.equal(v1RouteOf('POST', `${base}/timeline/events`), 'event-create');
+  const created = decide(['read', 'plan'], 'POST', '/timeline/events');
+  assert.deepEqual([created.ok, created.need, created.level], [true, 'plan', 'planner']);
+  assert.equal(decide(['read', 'workspace'], 'POST', '/timeline/events').ok, false);
   assert.equal(v1RouteOf('POST', `${base}/codex/entries/x/first-appearance`), 'entry-first-appearance');
 });
 
@@ -84,18 +89,19 @@ test('an event: scenes pointing into archive/ (W303) are repointed to a live sce
   assert.equal((await t.plugin(rw, 'POST', `${base}/timeline/events/no-such-event`, { body: { scenes: [LIVE] } })).status, 404);
 });
 
-test('an event: only scenes, add, remove, two_sided and base_sha256 are forwarded (title, order and the rest are ignored)', async () => {
+test('an event: title, order, when, date, characters, locations, scenes, add, remove, two_sided and base_sha256 are forwarded (ADR 0017); other keys are ignored', async () => {
   const t = await bootPersonal();
   const rw = (await t.grant({ plugin: 'repointer', permissions: ['read', 'workspace'] })).token;
-  const r = await t.plugin(rw, 'POST', `${base}/timeline/events/the-flood`, { body: { title: 'Hijacked', order: 5, when: 'never', characters: ['pell'], scenes: [OTHER] } });
+  const r = await t.plugin(rw, 'POST', `${base}/timeline/events/the-flood`, { body: { title: 'Renamed', order: 5, when: 'never', characters: ['pell'], status: 'hijacked', body: 'x', scenes: [OTHER] } });
   assert.equal(r.status, 200, r.text);
   const file = await text(t.root, EVENT);
-  assert.match(file, /^title: The spring flood$/m);
-  assert.match(file, /^order: 100$/m);
-  assert.match(file, /^when: "Spring, year 0"$/m);
-  assert.doesNotMatch(file, /characters/);
+  assert.match(file, /^title: Renamed$/m);
+  assert.match(file, /^order: 5$/m);
+  assert.match(file, /^when: "?never"?$/m);
+  assert.match(file, /^characters: \[pell\]$/m);
+  assert.doesNotMatch(file, /hijacked/);
   assert.match(file, new RegExp(`^scenes: \\[${OTHER}\\]$`, 'm'));
-  const nothing = await t.plugin(rw, 'POST', `${base}/timeline/events/the-flood`, { body: { title: 'Only a title' } });
+  const nothing = await t.plugin(rw, 'POST', `${base}/timeline/events/the-flood`, { body: { slug: 'only-a-slug' } });
   assert.equal(nothing.status, 400, nothing.text);
 });
 

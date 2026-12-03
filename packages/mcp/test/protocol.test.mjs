@@ -72,16 +72,16 @@ test('ping answers with an empty result', async () => {
   assert.deepEqual((await setup().rpc('ping')).result, {});
 });
 
-test('tools/list shows 39 tools with read+propose, 45 with canvas too, and 36 read-only tools without', async () => {
+test('tools/list shows 41 tools with read+propose, 47 with canvas too, and 37 read-only tools without', async () => {
   const all = (await setup().rpc('tools/list')).result.tools;
-  assert.equal(all.length, 39);
+  assert.equal(all.length, 41);
   assert.deepEqual(Object.keys(all[0]).sort(), ['annotations', 'description', 'inputSchema', 'name', 'title']);
   const ro = (await setup(['read']).rpc('tools/list')).result.tools;
-  assert.equal(ro.length, 36);
-  assert.equal((await setup(['read', 'propose', 'canvas']).rpc('tools/list')).result.tools.length, 45);
-  assert.equal((await setup(['read', 'canvas']).rpc('tools/list')).result.tools.length, 42);
+  assert.equal(ro.length, 37);
+  assert.equal((await setup(['read', 'propose', 'canvas']).rpc('tools/list')).result.tools.length, 47);
+  assert.equal((await setup(['read', 'canvas']).rpc('tools/list')).result.tools.length, 43);
   assert.ok(ro.every((t) => t.annotations.readOnlyHint === true));
-  assert.equal(TOOLS.filter((t) => t.need === 'propose').length, 3);
+  assert.equal(TOOLS.filter((t) => t.need === 'propose').length, 4);
   assert.equal(TOOLS.filter((t) => t.need === 'canvas').length, 6);
 });
 

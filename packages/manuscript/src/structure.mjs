@@ -818,7 +818,7 @@ export function mergeScenes(bookRoot, firstId, secondId, args = {}) {
 // ------------------------------------------------------------------ undo
 
 /** Operations whose created files restoreOp may remove again. */
-const CREATION_UNDOABLE = new Set(['createContinuityException', 'createStyleDismissal', 'decideSuggestion', 'createLink', 'saveScenePlan', 'saveStoryPlan', 'createArc', 'createStructure', 'createRelationship', 'createSynopsis', 'createClue', 'syncApply']); // M13-J03: a style dismissal is a planning file too. Story Planner M1-M8: a new link, scene plan, story plan, arc, structure, relationship, synopsis or clue is planning data only, so undo may remove it again (to the trash). ADR 0016: a sync batch may create files; undo moves them to the trash
+const CREATION_UNDOABLE = new Set(['createContinuityException', 'createStyleDismissal', 'decideSuggestion', 'createLink', 'saveScenePlan', 'saveStoryPlan', 'createArc', 'createStructure', 'createRelationship', 'createSynopsis', 'createClue', 'syncApply', 'createEntry', 'createThread', 'createCanvas', 'createEvent', 'saveWorkspaceDoc', 'appendWorkspaceDoc']); // M13-J03: a style dismissal is a planning file too. Story Planner M1-M8: a new link, scene plan, story plan, arc, structure, relationship, synopsis or clue is planning data only, so undo may remove it again (to the trash). ADR 0016: a sync batch may create files; undo moves them to the trash. ADR 0017: a new Codex entry, thread, canvas, timeline event or workspace doc (what an agent run builds) is undoable the same way
 
 /**
  * Could restoreOp undo this recorded operation (`trash/<opId>/op.json`), judging by what it recorded alone? The same test restoreOp starts with; whether the files

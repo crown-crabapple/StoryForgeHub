@@ -504,8 +504,8 @@ const WORKSPACE_TOOLS = [
   },
   {
     name: 'codex_update_event',
-    title: 'Repoint the scenes of a timeline event',
-    description: `Changes which scenes a timeline event points at: scenes replaces the whole list, add and remove change the current list. Give at least one of scenes, add, remove. Only scene ids of live scenes are accepted; an archived or unknown scene is refused. Use it to fix an event whose scenes point into archive/. Optional base_sha256 refuses the change if the event file changed since. ${WORKSPACE_NOTE} ${BOOK_DOC}`,
+    title: 'Update a timeline event',
+    description: `Changes a timeline event: its title, order, when, date, characters and locations (each replaces the field), and which scenes it points at (scenes replaces the whole list, add and remove change the current list). Give at least one field. Only scene ids of live scenes are accepted; an archived or unknown scene is refused. Use it to fix an event whose scenes point into archive/. Optional base_sha256 refuses the change if the event file changed since. ${WORKSPACE_NOTE} ${BOOK_DOC}`,
     need: 'workspace',
     inputSchema: schema({
       book: bookArg,
@@ -513,12 +513,18 @@ const WORKSPACE_TOOLS = [
       scenes: sceneIdList('Scene ids the event points at (the whole list).'),
       add: sceneIdList('Scene ids to add to the current list.'),
       remove: sceneIdList('Scene ids to remove from the current list.'),
+      title: { type: 'string', minLength: 1, maxLength: 300, description: 'The new title.' },
+      order: { type: 'number', description: 'The new place on the timeline (events are shown by order).' },
+      when: { type: 'string', maxLength: 200, description: 'When it happens, in words.' },
+      date: { type: 'string', maxLength: 10, description: 'A date: "", YYYY, YYYY-MM or YYYY-MM-DD.' },
+      characters: { type: 'array', items: { type: 'string' }, description: 'Codex slugs or ids of the characters involved (the whole list).' },
+      locations: { type: 'array', items: { type: 'string' }, description: 'Codex slugs or ids of the places involved (the whole list).' },
       base_sha256: planShaOpt,
     }, ['book', 'event']),
     annotations: PLAN,
     async run(args, api) {
-      const fields = given(args, ['scenes', 'base_sha256']);
-      if (args.scenes === undefined && args.add === undefined && args.remove === undefined) throw new ToolError('give at least one of scenes, add, remove');
+      const fields = given(args, ['title', 'order', 'when', 'date', 'characters', 'locations', 'scenes', 'base_sha256']);
+      if (['title', 'order', 'when', 'date', 'characters', 'locations', 'scenes', 'add', 'remove'].every((k) => args[k] === undefined)) throw new ToolError('give at least one of title, order, when, date, characters, locations, scenes, add, remove');
       const body = { ...fields, ...(args.add !== undefined ? { add: { scenes: args.add } } : {}), ...(args.remove !== undefined ? { remove: { scenes: args.remove } } : {}) };
       const r = await api.post(`${bookPath(args.book)}/timeline/events/${seg(args.event)}`, body);
       return result({ ...r, note: WORKSPACE_NOTE });
@@ -770,6 +776,60 @@ const COWRITER_TOOLS = [
     async run(args, api) {
       const r = await api.put(`${bookPath(args.book)}/scenes/${seg(args.scene)}/draft`, given(args, ['body', 'base_sha256']));
       return result({ sha256: r.sha256, words: r.words, note: DRAFT_NOTE });
+    },
+  },
+];
+
+/** ADR 0017: the tools the Story Engine builds the timeline and proposes changes with, and the one that tells it what the author changed. @type {Tool[]} */
+const ENGINE_TOOLS = [
+  {
+    name: 'codex_create_event',
+    title: 'Create a timeline event',
+    description: `Creates a timeline event (a new file in planning/timeline/). order defaults to after the last event. characters and locations are Codex slugs or ids; scenes are live scene ids. ${PLAN_NOTE} ${BOOK_DOC}`,
+    need: 'plan',
+    inputSchema: schema({
+      book: bookArg,
+      title: { type: 'string', minLength: 1, maxLength: 300, description: 'The event, in a line.' },
+      slug: { type: 'string', minLength: 1, maxLength: 60, description: 'Optional slug (default: made from the title).' },
+      order: { type: 'number', description: 'Place on the timeline (default: after the last event).' },
+      when: { type: 'string', maxLength: 200, description: 'When it happens, in words.' },
+      date: { type: 'string', maxLength: 10, description: 'A date: YYYY, YYYY-MM or YYYY-MM-DD.' },
+      characters: { type: 'array', items: { type: 'string' }, description: 'Codex slugs or ids of the characters involved.' },
+      locations: { type: 'array', items: { type: 'string' }, description: 'Codex slugs or ids of the places involved.' },
+      scenes: sceneIdList('Scene ids the event happens in.'),
+    }, ['book', 'title']),
+    annotations: PLAN,
+    async run(args, api) {
+      const r = await api.post(`${bookPath(args.book)}/timeline/events`, given(args, ['title', 'slug', 'order', 'when', 'date', 'characters', 'locations', 'scenes']));
+      return result({ ...r, note: PLAN_NOTE });
+    },
+  },
+  {
+    name: 'codex_propose_change',
+    title: 'Propose a change to an item',
+    description: `Proposes a change to any item (a canvas, structure, arc, clue, relationship, synopsis, scene plan, story plan, or anything the edit tools cannot reach) as a Review task for the author, holding the fields you propose and your reason. Nothing is changed. Use this when a write was refused because the item belongs to the author. For the body of a scene, entry, thread or event use codex_propose_edit. ${BOOK_DOC}`,
+    need: 'propose',
+    inputSchema: schema({
+      book: bookArg,
+      target: { type: 'string', minLength: 1, maxLength: 300, description: 'The item: its id, slug or path.' },
+      fields: { type: 'object', description: 'The fields you propose, as { name: value }.' },
+      reason: { type: 'string', minLength: 1, maxLength: 20000, description: 'Why the author should accept this change.' },
+    }, ['book', 'target', 'fields', 'reason']),
+    annotations: PROPOSE,
+    async run(args, api) {
+      const r = await api.post(`${bookPath(args.book)}/proposals/changes`, given(args, ['target', 'fields', 'reason']));
+      return result({ ...r, note: 'Nothing was changed. The author sees this in Review and decides.' });
+    },
+  },
+  {
+    name: 'codex_get_changes',
+    title: 'What the author changed',
+    description: `Lists what the author changed in the book since a time: one line per item with kind, id, title and what happened (created, edited, archived, restored, took over, accepted, declined, undone). Your own writes are left out. since is an ISO time (for example the start of the last run). Read only. ${BOOK_DOC}`,
+    need: 'read',
+    inputSchema: schema({ book: bookArg, since: { type: 'string', minLength: 1, maxLength: 40, description: 'An ISO 8601 time, for example 2026-12-01T09:30:00Z.' } }, ['book', 'since']),
+    annotations: READ,
+    async run(args, api) {
+      return result(await api.get(`${bookPath(args.book)}/changes`, { since: args.since }));
     },
   },
 ];
@@ -1326,6 +1386,7 @@ export const TOOLS = [
   },
   ...PLAN_WRITE_TOOLS,
   ...WORKSPACE_TOOLS,
+  ...ENGINE_TOOLS,
   ...CONTINUITY_TOOLS,
   ...COWRITER_TOOLS,
 ];

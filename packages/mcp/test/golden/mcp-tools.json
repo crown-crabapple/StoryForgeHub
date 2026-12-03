@@ -743,6 +743,80 @@
       }
     },
     {
+      "name": "codex_create_event",
+      "title": "Create a timeline event",
+      "need": "plan",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The book: its slug or its id."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The event, in a line."
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Optional slug (default: made from the title)."
+          },
+          "order": {
+            "type": "number",
+            "description": "Place on the timeline (default: after the last event)."
+          },
+          "when": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "When it happens, in words."
+          },
+          "date": {
+            "type": "string",
+            "maxLength": 10,
+            "description": "A date: YYYY, YYYY-MM or YYYY-MM-DD."
+          },
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Codex slugs or ids of the characters involved."
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Codex slugs or ids of the places involved."
+          },
+          "scenes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Scene ids the event happens in."
+          }
+        },
+        "required": [
+          "book",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "codex_create_link",
       "title": "Create a planner link",
       "need": "plan",
@@ -1293,6 +1367,39 @@
         },
         "required": [
           "book"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "codex_get_changes",
+      "title": "What the author changed",
+      "need": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The book: its slug or its id."
+          },
+          "since": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "An ISO 8601 time, for example 2026-12-01T09:30:00Z."
+          }
+        },
+        "required": [
+          "book",
+          "since"
         ],
         "additionalProperties": false
       },
@@ -2191,6 +2298,51 @@
         "required": [
           "book",
           "words"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "codex_propose_change",
+      "title": "Propose a change to an item",
+      "need": "propose",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The book: its slug or its id."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The item: its id, slug or path."
+          },
+          "fields": {
+            "type": "object",
+            "description": "The fields you propose, as { name: value }."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "Why the author should accept this change."
+          }
+        },
+        "required": [
+          "book",
+          "target",
+          "fields",
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -3901,7 +4053,7 @@
     },
     {
       "name": "codex_update_event",
-      "title": "Repoint the scenes of a timeline event",
+      "title": "Update a timeline event",
       "need": "workspace",
       "inputSchema": {
         "type": "object",
@@ -3938,6 +4090,40 @@
               "type": "string"
             },
             "description": "Scene ids to remove from the current list."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The new title."
+          },
+          "order": {
+            "type": "number",
+            "description": "The new place on the timeline (events are shown by order)."
+          },
+          "when": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "When it happens, in words."
+          },
+          "date": {
+            "type": "string",
+            "maxLength": 10,
+            "description": "A date: \"\", YYYY, YYYY-MM or YYYY-MM-DD."
+          },
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Codex slugs or ids of the characters involved (the whole list)."
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Codex slugs or ids of the places involved (the whole list)."
           },
           "base_sha256": {
             "type": "string",

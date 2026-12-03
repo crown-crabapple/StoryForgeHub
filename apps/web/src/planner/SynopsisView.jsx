@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { AiBadge } from '../shared/AiBadge.jsx';
 import { wordDiff } from '../ai/diff.js';
 import { hostOf } from '../ai/model.js';
 import { CloudConfirm, ContextPreview, LocalityBadge, StreamingReply } from '../ai/parts.jsx';
@@ -350,7 +351,8 @@ export function SynopsisView({ bookId, list, detail, detailLoading = false, sele
               <li key={s.slug} className="sy-item">
                 <Link to={planHref(bookId, { view: 'synopsis', synopsis: s.slug })} aria-current={s.slug === selected ? 'page' : undefined}>
                   <strong>{s.name || typeLabel(s.type)}</strong>
-                </Link>{' '}
+                </Link>
+                <AiBadge item={s} />{' '}
                 <span className="muted">{typeLabel(s.type)}</span> <span>{targetText(s.words ?? 0, s.target_words)}</span>
                 {s.stale && <span className="badge badge-warn sy-badge">Sources changed</span>}
               </li>

@@ -45,7 +45,7 @@ test('the workspace tools: six read tools need only read, eight write tools need
     assert.equal(rw.some((t) => t.name === n), false);
   }
   for (const n of [...READS, ...WRITES]) assert.equal(NOT_OFFERED.includes(n), false, `${n} is offered now`);
-  assert.equal(TOOLS.length, 95); // + codex_create_entry, codex_export_check
+  assert.equal(TOOLS.length, 98); // + codex_create_entry, codex_export_check, codex_create_event, codex_propose_change, codex_get_changes
 });
 
 test('a token without workspace is refused a write tool, with no request', async () => {

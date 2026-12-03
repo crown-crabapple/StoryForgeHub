@@ -45,6 +45,7 @@ import { SORTS, STATUS_FILTERS, filterEntries, headerCounts, nextCardIndex, next
  *   pendingByEntry?: Record<string, number> | null, // pending suggestions per entry id: the badge on the cards
  *   bookTitle?: string | null,            // the studio explorer's heading: "World (<title>)"
  *   outline?: any | null,                 // GET /api/books/:id: its chapters and scenes feed the state ranges, the fact sources and the arc stepper
+ *   onMarkedMine?: () => void,            // ADR 0017: "Mark as mine" on an AI-owned entry has been done (absent when the author cannot change the entry)
  *   arcPanel?: ((entry: any) => import('react').ReactNode) | null, // Story Planner: the Arc section under the inspector (the page gives it for a live entry; the callback decides which types)
  * }} props
  */
@@ -82,6 +83,7 @@ export function CodexPage({
   onLabel,
   banner = null,
   arcPanel = null,
+  onMarkedMine,
   outline = null,
   suggestionsPanel = null,
   pendingByEntry = null,
@@ -154,6 +156,7 @@ export function CodexPage({
         labelDefs={labelDefs}
         linkOf={linkOf}
         suggestions={cur && suggestionsPanel ? suggestionsPanel(cur) : null}
+        onMarkedMine={onMarkedMine}
       />
       {cur && !cur.archived && arcPanel ? arcPanel(cur) : null}
     </>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AiBadge } from '../shared/AiBadge.jsx';
 import { Link } from '../router.jsx';
 import { sceneHref, viewHref } from '../planning/model.js';
 import { Dialog } from '../shell/Dialog.jsx';
@@ -85,6 +86,7 @@ export function ArcList({ arcs, nodeById, selected, selectedMilestone, onSelectA
         <section key={arc.id} className="plan-block arc-list-arc" aria-labelledby={`arc-h-${arc.slug}`} aria-current={arc.slug === selected ? 'true' : undefined}>
           <h2 id={`arc-h-${arc.slug}`}>
             {arcName(arc)}
+            <AiBadge item={arc} />
             {arc.arc_type && <span className="muted arc-list-type">{` · ${ARC_TYPES.find((t) => t.value === arc.arc_type)?.label ?? arc.arc_type}`}</span>}
           </h2>
           <p>
@@ -227,7 +229,10 @@ export function RelationshipList({ relationships, nodeById, selected, selectedDe
         const b = rel.b?.name ?? 'B';
         return (
           <section key={rel.slug} className="plan-block arc-list-arc" aria-labelledby={`rel-h-${rel.slug}`} aria-current={rel.slug === selected ? 'true' : undefined}>
-            <h3 id={`rel-h-${rel.slug}`}>{name}</h3>
+            <h3 id={`rel-h-${rel.slug}`}>
+              {name}
+              <AiBadge item={rel} />
+            </h3>
             {(rel.baseline || rel.end_state) && <p className="muted">{[rel.baseline && `Baseline: ${rel.baseline}`, rel.end_state && `Ends as: ${rel.end_state}`].filter(Boolean).join(' · ')}</p>}
             <p>
               <button type="button" className="btn btn-small" aria-label={`Edit the relationship ${name}`} onClick={() => onSelectRelationship?.(rel.slug)}>

@@ -297,6 +297,7 @@ export function CodexView({ bookId, search = '', places = false }) {
             : null
         }
         pendingByEntry={suggestionsOn ? pendingByEntry : null}
+        onMarkedMine={readOnly ? undefined : () => setBump((n) => n + 1)}
         arcPanel={prefs.moduleOn('planner') ? (entry) => (entry.type === 'character' ? <ArcPanel key={entry.id} bookId={bookId} entry={entry} /> : null) : null}
         editor={
           editor ? (

@@ -227,6 +227,7 @@ export function PlanningWorkspace({ book, planning, objects = null, view, mode =
         onEditText={(t) => setEditing(t)}
         onAddScene={(t, list, sceneId) => markList(t, list, sceneId, true)}
         onRemoveScene={(t, list, sceneId) => markList(t, list, sceneId, false)}
+        onMarkedMine={() => onChanged?.()}
         onSetCharacters={(t, list) =>
           previewThread(`Change the characters of "${t.title}"`, threadCharactersRequest(bookId, t, list), 'Characters changed.')
         }

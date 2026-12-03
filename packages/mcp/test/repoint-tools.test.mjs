@@ -52,11 +52,11 @@ test('codex_update_event posts scenes, add and remove (as { scenes } lists) to t
   }
 });
 
-test('codex_update_event refuses a call with none of scenes, add, remove before any request', async () => {
+test('codex_update_event refuses a call with none of its fields before any request', async () => {
   const { calls, tool } = setup(['read', 'workspace']);
   const r = await tool('codex_update_event', { event: 'the-flood', base_sha256: SHA });
   assert.equal(r.isError, true);
-  assert.match(r.content[0].text, /at least one of scenes, add, remove/);
+  assert.match(r.content[0].text, /at least one of title, order, when, date, characters, locations, scenes, add, remove/);
   assert.equal(calls.length, 0);
 });
 

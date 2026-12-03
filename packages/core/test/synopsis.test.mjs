@@ -99,7 +99,7 @@ test('listSynopses / getSynopsis: the fixture synopsis, shapes, words, order, ar
     assert.equal(list.synopses.length, 1);
     assert.deepEqual(list.archived, []);
     const s = list.synopses[0];
-    assert.deepEqual(Object.keys(s).sort(), ['basis', 'id', 'name', 'path', 'sha256', 'slug', 'stale', 'target_words', 'type', 'words']);
+    assert.deepEqual(Object.keys(s).sort(), ['ai_made', 'ai_owned', 'basis', 'file', 'id', 'name', 'path', 'sha256', 'slug', 'stale', 'target_words', 'type', 'words']);
     assert.equal(s.slug, 'one-page');
     assert.equal(s.path, 'planning/synopses/one-page.md');
     assert.equal(s.type, 'one-page');

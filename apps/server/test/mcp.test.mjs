@@ -31,10 +31,12 @@ const READ_TOOLS = ['codex_status', 'codex_list_books', 'codex_list_chapters', '
   'codex_continuity_check',
   // M12 W6: the chapter context pack (a read)
   'codex_get_context', 'codex_export_check',
+  // ADR 0017: what the author changed since a time
+  'codex_get_changes',
   // the ChatGPT connector pair
   'search', 'fetch'];
 const CANVAS_TOOLS = ['codex_create_canvas', 'codex_save_canvas', 'codex_edit_canvas', 'codex_archive_canvas', 'codex_restore_canvas', 'codex_add_plan_cards'];
-const PROPOSE_TOOLS = ['codex_save_chapter', 'codex_save_entry', 'codex_propose_edit'];
+const PROPOSE_TOOLS = ['codex_save_chapter', 'codex_save_entry', 'codex_propose_edit', 'codex_propose_change'];
 
 /** Search is indexed in the background: retry a bounded number of times until the query has hits. */
 async function searchUntilHits(t, token, args) {
@@ -64,15 +66,15 @@ test('initialize names the server "storyforge" and answers with a supported prot
   assert.notEqual(other.json.result.protocolVersion, '1999-01-01');
 });
 
-test('tools/list: a read+propose token sees 39 tools, read+propose+canvas all 45, a read-only token the 36 read tools and no codex_save_*', async () => {
+test('tools/list: a read+propose token sees 41 tools, read+propose+canvas all 45, a read-only token the 37 read tools and no codex_save_*', async () => {
   const t = await bootPersonal();
   const both = (await t.grant({ plugin: 'both', permissions: ['read', 'propose'] })).token;
   const ro = (await t.grant({ plugin: 'ro', permissions: ['read'] })).token;
   const all = (await rpc(t, both, 'tools/list')).json.result.tools.map((x) => x.name);
-  assert.equal(all.length, 39);
+  assert.equal(all.length, 41);
   assert.deepEqual([...all].sort(), [...READ_TOOLS, ...PROPOSE_TOOLS].sort());
   const some = (await rpc(t, ro, 'tools/list')).json.result.tools.map((x) => x.name);
-  assert.equal(some.length, 36);
+  assert.equal(some.length, 37);
   assert.deepEqual([...some].sort(), [...READ_TOOLS].sort());
   assert.equal(some.some((n) => n.startsWith('codex_save_')), false);
 });

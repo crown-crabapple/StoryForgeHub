@@ -3,6 +3,7 @@
 // No filesystem access here: listing and reading are the `listDir` / `readFileAt` functions fs-repository.mjs passes in.
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { aiOwnership } from './ai-owned.mjs';
 import { CANVAS_DIR, CANVAS_EXT, canvasTitle, parseCanvas, validate } from '@storyforge/format';
 import { archiveCanvas, createCanvas, restoreCanvas, saveCanvas } from '@storyforge/manuscript';
 import { storyIndex } from './resolve-ref.mjs';
@@ -42,6 +43,8 @@ export function createCanvasMethods({ root, readValidate = () => validate(root),
         edges: parsed.ok ? parsed.canvas.edges.length : 0,
         sha256: sha(f.bytes),
         updated_at: new Date(f.mtimeMs).toISOString(),
+        file: `${ctx.prefix}${rel}`,
+        ...aiOwnership(f.bytes.toString('utf8'), 'canvas'),
         problem: parsed.ok ? null : parsed.message,
       });
     }
@@ -84,7 +87,7 @@ export function createCanvasMethods({ root, readValidate = () => validate(root),
       const canvas = parsed.ok ? parsed.canvas : { nodes: [], edges: [] };
       const refs = {};
       for (const n of canvas.nodes) if (typeof n?.storyforge?.ref === 'string') refs[n.id] = resolve(n.storyforge.ref);
-      return { slug, title: parsed.ok ? canvasTitle(canvas, slug) : slug, path: rel, sha256: sha(f.bytes), canvas, problem: parsed.ok ? null : parsed.message, refs, targets };
+      return { slug, title: parsed.ok ? canvasTitle(canvas, slug) : slug, path: rel, file: `${ctx.prefix}${rel}`, ...aiOwnership(text, 'canvas'), sha256: sha(f.bytes), canvas, problem: parsed.ok ? null : parsed.message, refs, targets };
     },
 
     async createCanvas(bookId, args = {}) {

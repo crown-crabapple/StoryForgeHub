@@ -50,7 +50,7 @@ test('listStructures / getStructure: empty, then a created structure with the fu
     assert.deepEqual(list.archived, []);
     assert.equal(list.structures.length, 1);
     s = list.structures[0];
-    assert.deepEqual(Object.keys(s).sort(), ['beats', 'body', 'counts', 'id', 'name', 'primary', 'sha256', 'slug', 'template', 'template_version'].sort());
+    assert.deepEqual(Object.keys(s).sort(), ['ai_made', 'ai_owned', 'file', 'beats', 'body', 'counts', 'id', 'name', 'primary', 'sha256', 'slug', 'template', 'template_version'].sort());
     assert.equal(s.id, c.id);
     assert.equal(s.slug, 'main-structure');
     assert.equal(s.name, 'Main structure');

@@ -2,7 +2,7 @@
 // @storyforge/store (the single writer) or @storyforge/manuscript (which uses the store).
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { AI_LEVELS, DRAFT_VERSION_MAX, EDITION_MAX, GRAMMAR_DIALECTS, MILESTONE_KEYS, GRAMMAR_RULE_RE, INTERIOR_DEFAULTS, MAX_GRAMMAR_WORDS, STYLE_RULE_IDS, extractDocs, isGrammarWord, isValidIsbn, preferenceProblems, validate } from '@storyforge/format';
+import { AI_LEVELS, DRAFT_VERSION_MAX, EDITION_MAX, GRAMMAR_DIALECTS, MILESTONE_KEYS, GRAMMAR_RULE_RE, INTERIOR_DEFAULTS, MAX_GRAMMAR_WORDS, STYLE_RULE_IDS, extractDocs, isGrammarWord, isValidIsbn, preferenceProblems, readAiMade, stripAiMade, validate } from '@storyforge/format';
 import { isMap, isScalar, parseDocument } from 'yaml';
 import {
   archiveArc,
@@ -1147,6 +1147,65 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
         items.push({ opId: e.opId, at: e.at, actor: { kind: e.actor.kind, id: e.actor.id, name: e.actor.name }, op: e.op, summary: aiActivitySummary(e.op, files), files, undone: undone.has(e.opId), undoable, archivable, target });
       }
       return { ok: true, code: 'OK', items };
+    },
+
+    /**
+     * ADR 0017: undo everything one plugin grant (one agent run) did in a book. `actorId` is the journal actor id (the grant id). The actor's done, not yet undone
+     * journal entries are restored newest first through restoreOp; it stops at the first one that is not undoable or whose restore fails and never skips past it.
+     * Result: `{ ok: true, code: 'OK', undone, opIds, stopped_at: null | { opId, reason } }`; `reason` is 'not_undoable' or the restore's error code (e.g. REFUSED_FILES_CHANGED).
+     * @param {string} bookId @param {string} actorId
+     */
+    async undoActorOps(bookId, actorId) {
+      if (typeof actorId !== 'string' || actorId === '') return fail('BAD_ARGS', { message: 'actorId must be a non-empty string' });
+      const found = await findBook(bookId);
+      if (!found) return fail('NOT_FOUND');
+      const store = await openStore(bookRootOf(found.book), { recover: false });
+      const entries = (await store.journal()).filter((e) => e.state === 'done');
+      const undone = new Set(entries.filter((e) => e.op === 'restoreOp' && typeof e.args?.opId === 'string').map((e) => e.args.opId));
+      const mine = entries.filter((e) => e.actor?.id === actorId && e.op !== 'restoreOp' && !undone.has(e.opId)); // journal() is newest first
+      const opIds = [];
+      const skipped = []; // ADR 0017: a created chapter or scene is archived by the author, never undone; skip it and go on (an older op that touched the same file then stops on its own)
+      for (const e of mine) {
+        if (e.op === 'insertScene' || e.op === 'createChapter') {
+          skipped.push({ opId: e.opId, reason: 'archive_only' });
+          continue;
+        }
+        let undoable;
+        try {
+          const raw = await store.readTrash(e.opId, 'op.json');
+          undoable = raw ? opUndoable(JSON.parse(raw.toString('utf8'))) : false;
+        } catch {
+          undoable = false;
+        }
+        if (!undoable) return { ok: true, code: 'OK', undone: opIds.length, opIds, skipped, stopped_at: { opId: e.opId, reason: 'not_undoable' } };
+        const r = await methods.restoreOp(bookId, e.opId, {});
+        if (!r.ok) return { ok: true, code: 'OK', undone: opIds.length, opIds, skipped, stopped_at: { opId: e.opId, reason: r.code ?? 'not_undoable' } };
+        opIds.push(e.opId);
+      }
+      return { ok: true, code: 'OK', undone: opIds.length, opIds, skipped, stopped_at: null };
+    },
+
+    /**
+     * ADR 0017, Mark as mine: drop the `ai_made` mark from one item file (a Markdown file or a canvas) and change nothing else, as an ordinary author write.
+     * `itemPath` is the item's path as the lists give it (library-relative). A file without a mark is left alone (`changed: false`).
+     * @param {string} bookId @param {string} itemPath
+     */
+    async markItemMine(bookId, itemPath) {
+      if (typeof itemPath !== 'string' || itemPath === '' || !/\.(md|canvas)$/.test(itemPath)) return fail('BAD_ARGS', { message: 'path must be the path of a Markdown file or a canvas' });
+      const found = await findBook(bookId);
+      if (!found) return fail('NOT_FOUND');
+      const rel = toBookRel(found.book, itemPath);
+      if (rel === null || rel.startsWith('archive/')) return fail('NOT_FOUND');
+      const store = await openStore(bookRootOf(found.book), { recover: false });
+      const cur = await store.read(rel);
+      if (!cur) return fail('NOT_FOUND');
+      const kind = rel.endsWith('.canvas') ? 'canvas' : 'markdown';
+      const text = cur.bytes.toString('utf8');
+      if (readAiMade(text, kind) === null) return { ok: true, code: 'OK', changed: false, path: itemPath, sha256: cur.sha256 };
+      const r = await store.write(rel, Buffer.from(stripAiMade(text, kind), 'utf8'), { baseSha256: cur.sha256 });
+      if (!r.ok) return r.code === 'CONFLICT' ? fail('CONFLICT', { current: r.current ?? null }) : fail(r.code, r.message ? { message: r.message } : {});
+      afterWrite(found.book.path);
+      return { ok: true, code: 'OK', changed: true, path: itemPath, sha256: r.sha256 };
     },
 
     /** Snapshots of a scene, newest first. */

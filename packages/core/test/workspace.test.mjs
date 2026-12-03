@@ -339,3 +339,49 @@ test('setup profile engine: creates the engine docs too, skips existing ones; de
     await fs.rm(fresh.root, { recursive: true, force: true });
   }
 });
+
+// ADR 0017: undoActorOps undoes every op one plugin grant made, newest first, and stops safely.
+test('undoActorOps: undoes one actor\'s five creations newest first, stops at a file the author changed, never touches another actor', async () => {
+  const { root, repo } = await setup();
+  const { runAsActor } = await import('@storyforge/store');
+  const A = { kind: 'plugin', id: 'grant_a', name: 'agent a' };
+  const B = { kind: 'plugin', id: 'grant_b', name: 'agent b' };
+  try {
+    const made = [];
+    made.push(await runAsActor(A, () => repo.createEntry(BOOK, { type: 'character', name: 'Ada Quill' })));
+    made.push(await runAsActor(A, () => repo.createThread(BOOK, { title: 'Missing Ferry' })));
+    made.push(await runAsActor(A, () => repo.createCanvas(BOOK, { title: 'Harbour Map' })));
+    made.push(await runAsActor(A, () => repo.createEvent(BOOK, { title: 'Great Gale', order: 5 })));
+    made.push(await runAsActor(A, () => repo.saveWorkspaceDoc(BOOK, { path: 'workspace/style', body: '# Style\n\nShort.\n' })));
+    for (const m of made) assert.equal(m.ok, true, JSON.stringify(m));
+    const other = await runAsActor(B, () => repo.createThread(BOOK, { title: 'Other Thread' }));
+    assert.equal(other.ok, true);
+
+    // all five, newest first; B's op is untouched
+    const all = await repo.undoActorOps(BOOK, 'grant_a');
+    assert.deepEqual([all.ok, all.undone, all.stopped_at], [true, 5, null], JSON.stringify(all));
+    assert.deepEqual(all.opIds, made.map((m) => m.opId).reverse());
+    assert.equal(await exists(root, other.path), true);
+    for (const m of made.slice(0, 4)) if (m.path) assert.equal(await exists(root, m.path), false);
+    assert.equal((await repo.undoActorOps(BOOK, 'grant_a')).undone, 0, 'already undone ops are skipped');
+
+    // again, with the author editing one created file after the actor's write
+    const e1 = await runAsActor(A, () => repo.createThread(BOOK, { title: 'Thread One' }));
+    const e2 = await runAsActor(A, () => repo.createCanvas(BOOK, { title: 'Canvas Two' }));
+    const e3 = await runAsActor(A, () => repo.createEvent(BOOK, { title: 'Event Three', order: 9 }));
+    const file = path.join(root, ...e2.path.split('/'));
+    await fs.appendFile(file, '\n');
+    const r = await repo.undoActorOps(BOOK, 'grant_a');
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.opIds, [e3.opId]);
+    assert.equal(r.undone, 1);
+    assert.deepEqual(r.stopped_at, { opId: e2.opId, reason: 'REFUSED_FILES_CHANGED' });
+    assert.equal(await exists(root, e2.path), true, 'the edited file stays');
+    assert.equal(await exists(root, e1.path), true, 'older ops are left alone');
+    assert.equal(await exists(root, other.path), true);
+    assert.equal(await exists(root, e3.path), false);
+  } finally {
+    await repo.close?.();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

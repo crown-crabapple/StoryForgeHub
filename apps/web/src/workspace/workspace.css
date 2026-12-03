@@ -1401,3 +1401,58 @@
     order: -1;
   }
 }
+
+/* ADR 0017: the run log under a reply, and Undo this run in the run history */
+.aw-runlog {
+  list-style: none;
+  margin: var(--s2) 0 0;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--divider);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  font-size: var(--fs-13, 13px);
+}
+.aw-runlog-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  align-items: baseline;
+  padding: 2px 0;
+}
+.aw-runlog-icon {
+  width: 1.2em;
+  text-align: center;
+  color: var(--muted);
+  font-weight: 700;
+}
+.aw-runlog-verb {
+  font-weight: 600;
+}
+.aw-runlog-kind {
+  text-transform: capitalize;
+}
+.aw-run-undo {
+  margin-left: var(--s2);
+}
+.aw-undo-result {
+  margin: var(--s2) 0 0;
+}
+.aw-undo-result p {
+  margin: 0 0 var(--s1);
+}
+.ai-owned-badge {
+  margin-left: var(--s1);
+  vertical-align: middle;
+  cursor: help;
+}
+.ai-owned-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s1) 0;
+}
+.ai-mark-mine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}

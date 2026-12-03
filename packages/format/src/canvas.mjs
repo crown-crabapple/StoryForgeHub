@@ -2,6 +2,8 @@
 // Pure: no filesystem access. parseCanvas() checks a document and returns a normalised copy (coordinates rounded, unknown keys kept); serializeCanvas() is the
 // one way a canvas is written, so a file StoryForge saves always has the same shape (two-space JSON, trailing newline).
 
+import { aiMadeProblem, AI_MADE_WARNING } from './ai-made.mjs';
+
 export const CANVAS_SCHEMA = 'storyforge.canvas/v1';
 export const CANVAS_DIR = 'planning/canvases';
 export const CANVAS_EXT = '.canvas';
@@ -26,10 +28,10 @@ export function isCanvasFilePath(p) {
 }
 
 /**
- * Check a canvas document (an object, or the JSON text of one). Returns { ok: true, canvas } with a normalised copy, or { ok: false, message } naming the
+ * Check a canvas document (an object, or the JSON text of one). Returns { ok: true, canvas } (plus `warnings` when there are any: W323 for a malformed storyforge.ai_made) with a normalised copy, or { ok: false, message } naming the
  * first rule broken. Unknown keys are kept as they are.
  * @param {unknown} input
- * @returns {{ ok: true, canvas: { nodes: any[], edges: any[], [k: string]: unknown } } | { ok: false, message: string }}
+ * @returns {{ ok: true, canvas: { nodes: any[], edges: any[], [k: string]: unknown }, warnings?: { code: string, location: string, message: string }[] } | { ok: false, message: string }}
  */
 export function parseCanvas(input) {
   let doc = input;
@@ -41,6 +43,8 @@ export function parseCanvas(input) {
       return bad(`not JSON: ${String(/** @type {any} */ (e)?.message ?? e)}`);
     }
   }
+  /** @type {{ code: string, location: string, message: string }[]} */
+  const warnings = [];
   if (!isObject(doc)) return bad('a canvas is a JSON object with "nodes" and "edges"');
   const d = /** @type {Record<string, any>} */ (doc);
   const nodesIn = d.nodes ?? [];
@@ -52,6 +56,11 @@ export function parseCanvas(input) {
   if (d.storyforge !== undefined) {
     if (!isObject(d.storyforge)) return bad('"storyforge" must be an object');
     if (d.storyforge.title !== undefined && !shortText(d.storyforge.title, 300)) return bad('storyforge.title must be text of at most 300 characters');
+    // ADR 0017: a malformed ai_made mark is a warning, never a refusal; the canvas is kept as it is
+    if (d.storyforge.ai_made !== undefined) {
+      const why = aiMadeProblem(d.storyforge.ai_made);
+      if (why) warnings.push({ code: AI_MADE_WARNING, location: 'storyforge.ai_made', message: `ai_made ${why}; the mark is ignored` });
+    }
   }
   const ids = new Set();
   const nodes = [];
@@ -105,7 +114,7 @@ export function parseCanvas(input) {
   }
   const canvas = { ...d, nodes, edges };
   if (Buffer.byteLength(serializeCanvas(canvas), 'utf8') > CANVAS_LIMITS.bytes) return bad('the canvas is larger than 5 MB');
-  return { ok: true, canvas };
+  return warnings.length > 0 ? { ok: true, canvas, warnings } : { ok: true, canvas };
 }
 
 /** The bytes StoryForge writes for a canvas: `nodes`, `edges`, then the other keys in their order; two-space JSON and a final newline. @param {Record<string, any>} canvas */

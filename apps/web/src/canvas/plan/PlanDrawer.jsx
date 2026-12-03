@@ -1,6 +1,8 @@
 // The wide right drawer of the canvas (M10 C6): the existing Plan-tab editors for the picked card, for the long forms the Inspector does not hold.
 // Non-modal (the board stays usable): focus moves in on open, Escape or Close shuts it, and focus goes back to where it was (else the board).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { abilities } from '../../collab/model.js';
+import { useSession } from '../../shared/session.jsx';
 import { useApi } from '../../api.js';
 import { ArcEditor } from '../../planner/ArcEditor.jsx';
 import { BeatSheetEditor } from '../../planner/BeatSheetEditor.jsx';
@@ -18,6 +20,7 @@ import { entriesUrl, explainLinkFailure, isStaleWrite, planOverviewUrl, storyPla
 import { useWrites } from '../../shell/writes.jsx';
 import { explainFailure, send } from '../../structure/helpers.js';
 import { planItemFor } from './selectors.js';
+import { AiBadge, MarkAsMine } from '../../shared/AiBadge.jsx';
 
 const noop = () => {};
 
@@ -106,6 +109,8 @@ export function PlanDrawer({ bookId, plan, refInfo, structure, onClose }) {
   const item = planItemFor(plan, refInfo);
   const kind = refInfo.kind;
   const scenes = plan?.scenes ?? [];
+  const owner = kind === 'beat' ? (item?.structure ?? null) : kind === 'scene' || kind === 'story-plan' ? null : item; // ADR 0017: the file the engine may own
+  const readOnlySession = abilities(useSession()).readOnly;
   let body;
   if (kind === 'scene') body = <ScenePlanSection key={refInfo.id} book={book} sceneId={refInfo.id} onChanged={refresh} />;
   else if (kind === 'story-plan') body = <StoryPlanEditor bookId={bookId} structure={structure} refresh={refresh} version={version} />;
@@ -158,7 +163,15 @@ export function PlanDrawer({ bookId, plan, refInfo, structure, onClose }) {
           Close
         </button>
       </header>
-      <div className="cv-drawer-body">{body}</div>
+      <div className="cv-drawer-body">
+        {owner && (
+          <div className="ai-owned-row">
+            <AiBadge item={owner} />
+            <MarkAsMine bookId={bookId} item={owner} readOnly={readOnlySession} onDone={refresh} />
+          </div>
+        )}
+        {body}
+      </div>
     </aside>
   );
 }

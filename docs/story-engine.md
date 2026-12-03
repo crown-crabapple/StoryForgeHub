@@ -40,7 +40,42 @@ In the book's Workspace (the AI Workspace tab):
 - `state/chapter-NN/` (situation, characters, knowledge, inventory), one set per chapter
 - `development/...` for world-building and revision records
 
-Planner material (story plan, structure, arcs, clues, threads) goes into the Story Planner. Changes to your text, and to entries you wrote, arrive as suggestions you accept or reject.
+Planner material (story plan, structure, arcs, clues, threads), timeline events and canvases go into their own views in StoryForge. Changes to your text, and to entries you wrote, arrive as suggestions you accept or reject.
+
+## What the engine builds as it goes
+
+The engine writes to the book as each stage runs, not at the end. Its writes land directly and each one can be undone.
+
+| Stage | What it makes |
+|---|---|
+| S2 World build | Codex entries, arcs, relationships, clues and threads; a "World map" canvas (main characters, factions and places, with their relationships) |
+| S3 Scaffold | Outline (story plan, synopsis, structure and beats, chapters, scenes, scene plans), threads, planned timeline events, a "Plot board" canvas |
+| S4 Chapter loop | Cast, knowledge and state records, each chapter's timeline events, thread status as threads advance, seed entries for new names |
+| S6 to S8 | Updates to items that are still the engine's; proposals for anything you own |
+
+The engine keeps working notes in the Workspace (for example `workspace/timeline-current`). The Timeline view shows the events, not the notes.
+
+## The AI mark
+
+Everything the engine writes carries an AI mark. Items that are still the engine's show a small **AI** badge: "Made by the Story Engine on <date>. Edit it, or choose Mark as mine, to make it yours."
+
+An item is the engine's only until you edit it, in Larry or anywhere else, or use Mark as mine. After that it is yours and the badge goes.
+
+## Mark as mine
+
+Choose **Mark as mine** in an item's menu to take it over without changing it. The badge goes and the engine treats the item as yours from then on.
+
+## Undo this run
+
+In AI Studio, a run's history has **Undo this run**. It undoes the run's writes newest first, and stops at the first one that can no longer be undone, for example an item you have edited since. It reports how many it undid and where it stopped. Created items go to the book's trash. Chapters and scenes are archived, not undone.
+
+## Your edits win
+
+The server refuses an engine write to an item that is yours. Nothing is changed. The engine then proposes the change instead: as a suggestion on a scene, entry, thread or event, or as a Review task on a canvas, structure, arc, clue, relationship, synopsis, scene plan or story plan. Items that existed before this feature have no mark, so they are yours. The engine can always make new items.
+
+## The change digest
+
+At the start of each run, the engine is told what you changed since the last run ended: what you created, edited, archived, restored, took over, accepted, declined, or undid. It reads that first, treats those items as your canon, re-reads them, adjusts its plan and notes, and tells you in a line or two what it adjusted. It does not bring back anything you archived or deleted. The message lists up to 60 changes; the engine fetches the rest with `codex_get_changes`.
 
 ## Your voice files
 

@@ -5,6 +5,7 @@ import { RowMenu } from './structure/RowMenu.jsx';
 import { actKey, chapterKey, chaptersInView, collapse, compactWords, expand, isCollapsed, readCollapsed, readScope, writeCollapsed, writeScope, NEAR_MIN_CHAPTERS } from './structure/collapse.js';
 import { STATUSES, actName, archivedName, archivedScenes, chapterName, povInitial, wordsOf } from './structure/helpers.js';
 import { useShortcuts } from './shortcuts/ShortcutsContext.jsx';
+import { AiBadge } from './shared/AiBadge.jsx';
 import { chapterDropTarget, dropTarget, halfOf, keyboardTarget } from './structure/move-target.js';
 import { useStructure } from './structure/useStructure.jsx';
 import { bookProgress, chapterProgress } from './writing/scene-context.js';
@@ -145,6 +146,7 @@ function SceneRow({ book, scene, next, activeId, chapterNode, act, start, dropMa
             <span className="sr-only">AI draft</span>
           </span>
         )}
+        {!(scene.origin === 'ai' && scene.status === 'drafting') && <AiBadge item={scene} />}
         <span className="outline-words outline-words-detail" title={`${scene.word_count} words`}>
           <span aria-hidden="true">{compactWords(scene.word_count)}</span>
           <span className="sr-only">{scene.word_count} words</span>

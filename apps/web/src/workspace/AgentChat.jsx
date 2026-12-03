@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { MarkdownView } from '../MarkdownView.jsx';
 import { Link } from '../router.jsx';
 import { AgentDot } from './AgentPipeline.jsx';
-import { PATH_TOOLS, formatCost, isNearBottom, thinkingTokens, toolLabel, toolTree } from './agent-model.js';
+import { PATH_TOOLS, formatCost, isNearBottom, runLogRows, thinkingTokens, toolLabel, toolTree } from './agent-model.js';
 import { workspaceHref } from './model.js';
 import { limitsText, outcomeText } from './studio-model.js';
 
@@ -70,11 +70,45 @@ function ToolCard({ tool }) {
   );
 }
 
+/**
+ * The run log (ADR 0017): what the Story Engine made, updated or suggested in the run, and what it left alone because the author had edited it. Each title links to the item
+ * (a suggestion and a kept item link to the Review queue). Nothing when the run made nothing.
+ * @param {{ made?: any[] }} props
+ */
+export function RunLog({ made }) {
+  const rows = runLogRows(made);
+  if (rows.length === 0) return null;
+  return (
+    <ul className="aw-runlog" aria-label="What the Story Engine made in this run">
+      {rows.map((r) => (
+        <li key={r.key} className="aw-runlog-row" data-op={r.op}>
+          <span className="aw-runlog-icon" aria-hidden="true">
+            {r.icon}
+          </span>
+          <span className="aw-runlog-verb">{r.verb}</span>
+          {r.op === 'refused' ? (
+            <>
+              <span>: </span>
+              <Link to={r.href}>{r.title}</Link>
+              <span>{r.note}</span>
+            </>
+          ) : (
+            <>
+              <span className="muted aw-runlog-kind">{r.kind}</span>
+              <Link to={r.href}>{r.title}</Link>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** @param {{ message: any, agent: string, entryHref?: (id: string) => string }} props */
 export function AgentMessage({ message, agent }) {
   const tree = toolTree(message.tools ?? []);
   const outcome = outcomeText(message.outcome);
-  const empty = !message.text && !message.thinking && tree.length === 0 && !message.error && !outcome;
+  const empty = !message.text && !message.thinking && tree.length === 0 && !message.error && !outcome && !(message.made?.length > 0);
   return (
     <article className="aw-msg aw-msg-agent" aria-label={`${agent} message`} aria-busy={message.live && !message.done ? 'true' : undefined} data-live={message.live ? 'true' : undefined}>
       <p className="aw-who">
@@ -97,6 +131,7 @@ export function AgentMessage({ message, agent }) {
         </ul>
       )}
       {message.text && <MarkdownView source={message.text} className="aw-md" />}
+      <RunLog made={message.made} />
       {empty && message.live && <p className="aw-working muted">Working&hellip;</p>}
       {outcome && (
         <p className="aw-msg-outcome" data-outcome={message.outcome}>

@@ -37,6 +37,8 @@ const PLAN_WRITES = [
   ['codex_archive_structure', { slug: 's1' }, '/plan/structures/s1/archive', {}],
   ['codex_restore_structure', { slug: 's1' }, '/plan/structures/s1/restore', {}],
   ['codex_create_arc', { character: 'entry_9', arc_type: 'positive', fields: { want: 'w' } }, '/plan/arcs', { character: 'entry_9', arc_type: 'positive', fields: { want: 'w' } }],
+  // ADR 0017: a new timeline event (permission plan)
+  ['codex_create_event', { title: 'The ferry stops', order: 5, characters: ['pell'] }, '/timeline/events', { title: 'The ferry stops', order: 5, characters: ['pell'] }],
   ['codex_update_arc', { slug: 'a1', arc_type: null, notes: 'x', base_sha256: SHA }, '/plan/arcs/a1', { arc_type: null, body: 'x', base_sha256: SHA }],
   ['codex_set_arc_milestones', { slug: 'a1', milestones: [{ scene: 'scene_1', choice: 'c' }], base_sha256: SHA }, '/plan/arcs/a1/milestones', { milestones: [{ scene: 'scene_1', choice: 'c' }], base_sha256: SHA }],
   ['codex_archive_arc', { slug: 'a1' }, '/plan/arcs/a1/archive', {}],
@@ -62,7 +64,7 @@ test('M11: plan tools are listed only with the plan permission, as non-destructi
   const withPlan = (await setup(['read', 'plan']).rpc('tools/list')).result.tools;
   const without = (await setup(['read', 'propose', 'canvas']).rpc('tools/list')).result.tools;
   const planNames = TOOLS.filter((t) => t.need === 'plan').map((t) => t.name);
-  assert.equal(planNames.length, 30);
+  assert.equal(planNames.length, 31);
   assert.deepEqual([...new Set(PLAN_WRITES.map((w) => w[0]))].sort(), [...planNames].sort(), 'every plan write tool is exercised below');
   for (const n of [...planNames, 'codex_get_scene_plan', 'codex_get_plan_check', 'codex_list_structure_templates']) assert.ok(withPlan.some((t) => t.name === n), `${n} listed with plan`);
   for (const n of planNames) assert.equal(without.some((t) => t.name === n), false, `${n} hidden without plan`);
@@ -71,7 +73,7 @@ test('M11: plan tools are listed only with the plan permission, as non-destructi
     assert.deepEqual(t.annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, n);
     assert.match(t.description, /the author can Undo it in StoryForge/, n);
   }
-  assert.equal(withPlan.length, 36 + 30, 'read + plan');
+  assert.equal(withPlan.length, 37 + 31, 'read + plan');
   // the plan read tools need only read
   const ro = (await setup(['read']).rpc('tools/list')).result.tools.map((t) => t.name);
   for (const n of ['codex_get_scene_plan', 'codex_get_plan_check', 'codex_list_structure_templates']) assert.ok(ro.includes(n), n);

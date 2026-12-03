@@ -58,6 +58,7 @@ export const EMPTY = {
   'GET /api/v1/books/:book/continuity .stale_exceptions': 'the dismissed finding is still live, so no exception is stale',
   'GET /api/v1/books/:book/continuity .suppressed[].finding.related': 'the dismissed finding has no related items',
   'GET /api/v1/books/:book/context?chapter=1 .truncated': 'the pack fits its budget, so nothing is truncated',
+  'GET /api/v1/books/:book/changes?since=2020-01-01T00:00:00Z .changes': 'the sample book has no author edits in the op journal (setup writes are plugin writes, which are left out)',
 };
 
 /** Paths of the arrays that are empty in a shape, like `.a[].b`. */
@@ -78,6 +79,7 @@ export const CONCRETE = {
   '^\\/api\\/v1\\/books\\/([^/]+)\\/(entries|threads|events)$': [`${B}/entries`, `${B}/threads`, `${B}/events`],
   '^\\/api\\/v1\\/books\\/([^/]+)\\/entries\\/[^/]+$': [`${B}/entries/ferry-bell`],
   '^\\/api\\/v1\\/books\\/([^/]+)\\/(search|graph|diagnostics)$': [`${B}/search?q=bell`, `${B}/graph`, `${B}/diagnostics`],
+  '^\\/api\\/v1\\/books\\/([^/]+)\\/changes$': [`${B}/changes?since=2020-01-01T00:00:00Z`],
   '^\\/api\\/v1\\/books\\/([^/]+)\\/plan$': [`${B}/plan`],
   '^\\/api\\/v1\\/books\\/([^/]+)\\/plan\\/(links|arcs|structures|relationships|synopses|clues)$': ['links', 'arcs', 'structures', 'relationships', 'synopses', 'clues'].map((x) => `${B}/plan/${x}`),
   '^\\/api\\/v1\\/books\\/([^/]+)\\/plan\\/scene-plans\\/[^/]{1,120}$': [`${B}/plan/scene-plans/${SCENE}`],

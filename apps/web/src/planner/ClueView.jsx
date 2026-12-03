@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AiBadge } from '../shared/AiBadge.jsx';
 import { Link } from '../router.jsx';
 import { sceneHref } from '../planning/model.js';
 import { CLUE_KINDS, READER, blankKnower, clueGrid, kindLabel, knowerRows, plainKnowers, plantedText, revealedText, validateKnowers } from './clues.js';
@@ -322,7 +323,8 @@ export function ClueView({ bookId, list, detail, detailLoading = false, selected
               <li key={c.slug} className="cl-item">
                 <Link to={planHref(bookId, { view: 'clues', clue: c.slug })} aria-current={c.slug === selected ? 'page' : undefined}>
                   <strong>{c.fact}</strong>
-                </Link>{' '}
+                </Link>
+                <AiBadge item={c} />{' '}
                 <span className="muted">{kindLabel(c.kind)}</span> <span>{plantedText(c)}</span> <span>{revealedText(c)}</span>
                 {c.red_herring && <span className="badge cl-badge">Red herring</span>}
                 {(c.problems ?? []).length > 0 && <span className="badge badge-warn cl-badge">{`${c.problems.length} ${c.problems.length === 1 ? 'problem' : 'problems'}`}</span>}
