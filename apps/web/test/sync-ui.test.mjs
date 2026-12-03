@@ -89,6 +89,10 @@ describe('the model', () => {
     assert.equal(m.errorText(500, { message: 'Boom' }), 'Boom');
     assert.equal(m.resultLine({ title: 'A', ok: true, pushed: 2, pulled: 0, conflicts_left: 1 }).text, 'sent 2 files, got none, 1 conflict left to decide');
     assert.equal(m.resultLine({ title: 'A', ok: false, code: 'UNREACHABLE' }).ok, false);
+    assert.match(m.resultLine({ title: 'A', ok: false, code: 'FOLDER_EXISTS' }).text, /folder name/);
+    assert.equal(m.resultLine({ title: 'A', ok: false, code: 'ROLE' }).text, 'Your role on the server does not allow this.');
+    assert.equal(m.resultLine({ title: 'A', ok: false, code: 'HTTP_500' }).text, 'Not synced (HTTP_500).');
+    assert.equal(m.resultLine({ title: 'A', ok: false }).text, 'Not synced.');
     assert.equal(m.resultSummary([{ ok: true }, { ok: false }]), 'Synced 1 book; 1 book could not be synced.');
     assert.equal(m.resultSummary([{ ok: true, conflicts_left: 2 }]), 'Synced 1 book. 2 conflicts left to decide.');
   });

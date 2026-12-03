@@ -141,6 +141,18 @@ export function errorText(status, json) {
       return 'This computer is not connected to a server. Connect one in Settings, Sync with a server.';
     case 'PLAN_CHANGED':
       return 'Something changed since the preview. Check again.';
+    case 'ROLE':
+      return 'Your role on the server does not allow this.';
+    case 'FOLDER_EXISTS':
+      return 'Every folder name for this book is already taken on the server. Rename or archive the other book with that name, then sync again.';
+    case 'LOCAL_CHANGED':
+      return 'This book changed on this computer during the sync. Sync again.';
+    case 'SERVER_CHANGED':
+      return 'This book changed on the server during the sync. Sync again.';
+    case 'EXISTS':
+      return 'This book is already on both sides. Check again.';
+    case 'NOT_FOUND':
+      return 'This book was not found. Check again.';
     default:
       if (typeof json?.message === 'string' && json.message !== '') return json.message;
       return status === 0 ? 'The server could not be reached.' : `Something went wrong (${status}).`;
@@ -150,7 +162,10 @@ export function errorText(status, json) {
 /** One book's line in the result. @param {{ id?: string, title?: string, ok?: boolean, code?: string, pushed?: number, pulled?: number, conflicts_left?: number, created?: boolean }} r */
 export function resultLine(r) {
   const title = r.title || r.id || 'Untitled';
-  if (!r.ok) return { title, ok: false, text: r.code ? errorText(0, { code: r.code }) : 'Not synced.' };
+  if (!r.ok) {
+    const known = r.code ? errorText(1, { code: r.code }) : '';
+    return { title, ok: false, text: !r.code ? 'Not synced.' : known.startsWith('Something went wrong') ? `Not synced (${r.code}).` : known };
+  }
   const parts = [];
   if (r.created) parts.push('copied as a new book');
   parts.push(`sent ${filesText(n(r.pushed))}`, `got ${filesText(n(r.pulled))}`);

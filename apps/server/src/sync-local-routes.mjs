@@ -517,11 +517,17 @@ async function pushNewBook(conn, entry) {
     files.push({ path: f.path, bytes: got.bytes });
     base[f.path] = shaOf(got.bytes);
   }
-  try {
-    await conn.client.createBook(entry.folder || entry.slug, files);
-  } catch (e) {
-    if (e instanceof SyncError && (e.code === 'FORBIDDEN' || e.code === 'ROLE')) return { ok: false, code: 'ROLE', pushed: 0, base: {} };
-    throw e;
+  // the host may already have another book in this folder: try `<folder>-2`, `-3`, ... (the book id, not the folder, is what sync matches on)
+  const folder = entry.folder || entry.slug;
+  for (let n = 1; n <= MAX_FOLDER_TRIES; n++) {
+    try {
+      await conn.client.createBook(n === 1 ? folder : `${folder}-${n}`, files);
+      return { ok: true, pushed: files.length, base };
+    } catch (e) {
+      if (e instanceof SyncError && (e.code === 'FORBIDDEN' || e.code === 'ROLE')) return { ok: false, code: 'ROLE', pushed: 0, base: {} };
+      if (e instanceof SyncError && e.code === 'FOLDER_EXISTS') continue;
+      throw e;
+    }
   }
-  return { ok: true, pushed: files.length, base };
+  return { ok: false, code: 'FOLDER_EXISTS', pushed: 0, base: {} };
 }
