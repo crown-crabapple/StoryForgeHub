@@ -12,7 +12,7 @@ import { interiorUrls, layoutOf } from '../interior/requests.js';
 import { ShellExplorer, ShellInspector, useInStudio } from '../platform/regions.jsx';
 import { useSession } from '../shared/session.jsx';
 import { bookItems, exportItems, interiorItems, interiorLink, runExportChecks } from './checks.js';
-import { ALL_FIELDS, PLAN_KEYS, detailProblems, detailsUrls, normalised, parseDetails, patchOf, saveDetails } from './details.js';
+import { ALL_FIELDS, PLAN_KEYS, STATUS_FIELD, STATUS_KEYS, STATUS_OPTIONS, detailProblems, detailsUrls, normalised, parseDetails, patchOf, saveDetails } from './details.js';
 import { EditionEditor } from './editions/EditionEditor.jsx';
 import { EditionSwitcher, IsbnNotice } from './editions/EditionSwitcher.jsx';
 import { ExportHistoryCard } from './editions/ExportHistoryCard.jsx';
@@ -86,6 +86,10 @@ export function DetailsPanel({ values, loadError = null, readOnly = false, phase
                 <dd>{(values[f.key] ?? '') === '' ? <span className="secondary">Not set</span> : values[f.key]}</dd>
               </div>
             ))}
+            <div className="preflight-readonly-row">
+              <dt>{STATUS_FIELD.label}</dt>
+              <dd>{STATUS_OPTIONS.find((o) => o.value === values.status)?.label ?? <span className="secondary">Not set</span>}</dd>
+            </div>
           </dl>
         </>
       ) : (
@@ -125,6 +129,31 @@ export function DetailsPanel({ values, loadError = null, readOnly = false, phase
               </div>
             );
           })}
+          <div className="field">
+            <label htmlFor="preflight-status">{STATUS_FIELD.label}</label>
+            <select
+              id="preflight-status"
+              value={values.status ?? ''}
+              aria-invalid={problems.status ? 'true' : undefined}
+              aria-describedby={problems.status ? 'preflight-status-help preflight-status-error' : 'preflight-status-help'}
+              onChange={(e) => onChange(STATUS_FIELD.key, e.target.value)}
+            >
+              {(values.status ?? '') === '' && <option value="">Not set</option>}
+              {STATUS_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <p className="secondary field-hint" id="preflight-status-help">
+              {STATUS_FIELD.help}
+            </p>
+            {problems.status && (
+              <p className="field-error" id="preflight-status-error">
+                {problems.status}
+              </p>
+            )}
+          </div>
           <div className="preflight-save">
             <button type="submit" className="btn btn-primary" disabled={!dirty || invalid || phase === 'saving'}>
               {phase === 'saving' ? 'Saving…' : 'Save book details'}
@@ -243,7 +272,7 @@ export function PreflightView({ bookId, search = '' }) {
   // the book's own values, each time book.md is read (state set while rendering, keyed by the answer, like a reset)
   const [read, setRead] = useState(/** @type {any} */ (null));
   if (raw.data !== read && raw.data && typeof raw.data.body === 'string') {
-    const values = { ...parseDetails(raw.data.body), ...parseDetails(raw.data.body, PLAN_KEYS) };
+    const values = { ...parseDetails(raw.data.body), ...parseDetails(raw.data.body, PLAN_KEYS), ...parseDetails(raw.data.body, STATUS_KEYS) };
     setRead(raw.data);
     setSaved(values);
     setForm(values);

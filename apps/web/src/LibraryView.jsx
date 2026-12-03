@@ -23,5 +23,5 @@ export function LibraryView() {
     return mergeSearchHits(results, books, states);
   }, [query, books, results, status]);
   const search = query ? { query, hits, searching, failed: Boolean(searchError), onClear: clear } : null;
-  return <LibraryPage books={books} library={library} error={error} loading={loading} onRetry={() => setAttempt((n) => n + 1)} search={search} />;
+  return <LibraryPage books={books} library={library} error={error} loading={loading} onRetry={() => setAttempt((n) => n + 1)} onBooksChanged={() => setAttempt((n) => n + 1)} search={search} />;
 }

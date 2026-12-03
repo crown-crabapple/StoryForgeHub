@@ -157,7 +157,9 @@ export function withAiLevel(bytes, level) {
 }
 
 /** v3 Phase 4: the book.md keys the Preflight "Book details & edition" form may change, and how long each text may be. */
-export const BOOK_METADATA_KEYS = ['subtitle', 'pen_name', 'genre', 'language', 'edition', 'isbn', 'cover', 'draft_version', 'word_target', 'planned_chapters', 'planned_scenes', 'milestones'];
+export const BOOK_METADATA_KEYS = ['subtitle', 'pen_name', 'genre', 'language', 'edition', 'isbn', 'cover', 'draft_version', 'word_target', 'planned_chapters', 'planned_scenes', 'milestones', 'status'];
+/** The book statuses book.md may carry (the format schema's list); `status` is required in book.md, so it can be set but not removed. */
+const BOOK_STATUSES = ['planning', 'drafting', 'revising', 'complete', 'archived'];
 /** v3 Phase 9 M1: whole-number keys; `word_target` may be 0, the planned totals start at 1. */
 const BOOK_INT_KEYS = { word_target: 0, planned_chapters: 1, planned_scenes: 1 };
 const MAX_BOOK_INT = 10_000_000;
@@ -213,6 +215,11 @@ export function checkBookMetadata(patch) { // v3 Phase 9 M1: also draft_version,
   const values = {};
   for (const [key, raw] of Object.entries(patch)) {
     if (!BOOK_METADATA_KEYS.includes(key)) return bad(key, `${key} cannot be changed here; allowed: ${BOOK_METADATA_KEYS.join(', ')}`);
+    if (key === 'status') {
+      if (typeof raw !== 'string' || !BOOK_STATUSES.includes(raw.trim())) return bad(key, `status must be one of ${BOOK_STATUSES.join(', ')}; it cannot be removed`);
+      values[key] = raw.trim();
+      continue;
+    }
     if (raw === null || raw === undefined) {
       values[key] = null;
       continue;
@@ -970,7 +977,7 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
     },
 
     /**
-     * v3 Phase 4 (Preflight): set or remove the book details `subtitle`, `pen_name`, `genre`, `language`, `edition`, `isbn` in book.md (any subset; null or '' removes a key).
+     * v3 Phase 4 (Preflight): set or remove the book details `subtitle`, `pen_name`, `genre`, `language`, `edition`, `isbn` in book.md (any subset; null or '' removes a key, except `status`, which is one of planning, drafting, revising, complete, archived and cannot be removed).
      * `baseSha256` is the book.md the author saw; a stale one gives CONFLICT (nothing is written). Only those front-matter lines change: title, slug, folder, the other keys and the
      * body stay as they are; one journaled store write. `changed` lists the keys whose value is different now.
      * @param {string} bookId @param {Record<string, any>} patch @param {{ baseSha256?: string }} [opts]
