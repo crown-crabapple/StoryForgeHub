@@ -93,6 +93,7 @@ describe('the model', () => {
     assert.equal(m.resultLine({ title: 'A', ok: false, code: 'ROLE' }).text, 'Your role on the server does not allow this.');
     assert.equal(m.resultLine({ title: 'A', ok: false, code: 'HTTP_500' }).text, 'Not synced (HTTP_500).');
     assert.equal(m.resultLine({ title: 'A', ok: false }).text, 'Not synced.');
+    assert.equal(m.resultLine({ title: 'A', ok: false, code: 'HTTP_500', message: 'E101 book.md: bad' }).text, 'Not synced (HTTP_500). The server said: E101 book.md: bad');
     assert.equal(m.resultSummary([{ ok: true }, { ok: false }]), 'Synced 1 book; 1 book could not be synced.');
     assert.equal(m.resultSummary([{ ok: true, conflicts_left: 2 }]), 'Synced 1 book. 2 conflicts left to decide.');
   });

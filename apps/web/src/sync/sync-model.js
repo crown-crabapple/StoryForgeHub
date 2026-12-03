@@ -159,12 +159,13 @@ export function errorText(status, json) {
   }
 }
 
-/** One book's line in the result. @param {{ id?: string, title?: string, ok?: boolean, code?: string, pushed?: number, pulled?: number, conflicts_left?: number, created?: boolean }} r */
+/** One book's line in the result. @param {{ id?: string, title?: string, ok?: boolean, code?: string, message?: string, pushed?: number, pulled?: number, conflicts_left?: number, created?: boolean }} r */
 export function resultLine(r) {
   const title = r.title || r.id || 'Untitled';
   if (!r.ok) {
     const known = r.code ? errorText(1, { code: r.code }) : '';
-    return { title, ok: false, text: !r.code ? 'Not synced.' : known.startsWith('Something went wrong') ? `Not synced (${r.code}).` : known };
+    const text = !r.code ? 'Not synced.' : known.startsWith('Something went wrong') ? `Not synced (${r.code}).` : known;
+    return { title, ok: false, text: typeof r.message === 'string' && r.message !== '' ? `${text} The server said: ${r.message}` : text };
   }
   const parts = [];
   if (r.created) parts.push('copied as a new book');

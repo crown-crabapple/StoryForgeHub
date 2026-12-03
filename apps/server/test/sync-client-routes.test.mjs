@@ -26,7 +26,7 @@ const CONFLICT_FILE_2 = 'codex/objects/ferry-bell.md';
 // ---------------------------------------------------------------- a small multi-book host
 
 /** @param {{ books?: Record<string, { role: string, slug: string, title: string, files: Map<string, Buffer> }>, canCreate?: boolean }} options */
-async function startHost({ books = {}, canCreate = true, takenFolders = [] } = {}) {
+async function startHost({ books = {}, canCreate = true, takenFolders = [], invalid = false } = {}) {
   const state = { requests: [], applies: [], created: [] };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -43,6 +43,7 @@ async function startHost({ books = {}, canCreate = true, takenFolders = [] } = {
     if (req.method === 'GET' && url.pathname === '/api/sync/v1/books') return send(200, { books: Object.entries(books).map(([id, b]) => ({ id, slug: b.slug, title: b.title, role: b.role })) });
     if (req.method === 'POST' && url.pathname === '/api/sync/v1/books') {
       if (!canCreate) return send(403, { code: 'ROLE' });
+      if (invalid) return send(400, { error: 'bad_request', code: 'TEMPLATE_INVALID', message: 'the book could not be created', diagnostics: [{ code: 'E101', severity: 'error', file: 'book.md', message: 'status is not allowed' }] });
       if (takenFolders.includes(body.folder)) return send(409, { error: 'conflict', code: 'FOLDER_EXISTS', message: 'that folder is taken' });
       state.created.push(body);
       return send(201, { ok: true, book: { id: 'x', slug: body.folder, title: body.folder } });
@@ -98,14 +99,14 @@ afterEach(async () => {
 });
 
 /** A personal-mode server over a fresh library (one book, in a folder) and a host with the same book. */
-async function boot({ role = 'owner', hostBooks = true, canCreate = true, takenFolders = [] } = {}) {
+async function boot({ role = 'owner', hostBooks = true, canCreate = true, takenFolders = [], invalid = false } = {}) {
   const bookDir = await copyFixture('valid/salt-orchard');
   const library = path.dirname(bookDir);
   const repository = createFsRepository(library, { watch: false, pollMs: 0 });
   const server = createServer({ repository });
   const port = await listen(server);
   const hostFiles = await readTree(bookDir);
-  const host = await startHost({ books: hostBooks ? { [BOOK]: { role, slug: 'salt-orchard', title: 'The Salt Orchard', files: hostFiles } } : {}, canCreate, takenFolders });
+  const host = await startHost({ books: hostBooks ? { [BOOK]: { role, slug: 'salt-orchard', title: 'The Salt Orchard', files: hostFiles } } : {}, canCreate, takenFolders, invalid });
   const api = async (method, url, body) => {
     const res = await fetch(`http://127.0.0.1:${port}${url}`, { method, headers: method === 'GET' ? {} : GOOD, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, json: await res.json() };
@@ -388,6 +389,16 @@ test('push_new picks a free folder when the host has another book in the same fo
   assert.equal(r2.json.ok, false);
   assert.equal(r2.json.results[0].code, 'FOLDER_EXISTS');
   assert.equal(t2.host.state.created.length, 0);
+});
+
+test('push_new reports the host validation finding when it refuses the book', async () => {
+  const t = await boot({ hostBooks: false, invalid: true });
+  assert.equal((await t.connect()).status, 200);
+  const r = await t.api('POST', '/api/sync/run', { books: [], push_new: [BOOK] });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.results[0].ok, false);
+  assert.equal(r.json.results[0].code, 'TEMPLATE_INVALID');
+  assert.equal(r.json.results[0].message, 'E101 book.md: status is not allowed');
 });
 
 test('shared mode answers 404 on every client route and sends nothing', async () => {

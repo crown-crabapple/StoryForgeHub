@@ -74,6 +74,14 @@ function keystoreRefusal(e) {
   return refuse(503, 'KEY_FAILED', e?.message ?? 'the key store failed');
 }
 
+/** The host's reason for a refusal, for the result line: its first validation finding, else its message. @param {unknown} e */
+function hostReason(e) {
+  if (!(e instanceof SyncError)) return null;
+  const d = /** @type {any[]} */ (/** @type {any} */ (e).diagnostics ?? []).find((x) => x && typeof x.message === 'string');
+  const text = d ? `${d.code ? `${d.code} ` : ''}${d.file ? `${d.file}: ` : ''}${d.message}` : e.message;
+  return typeof text === 'string' && text !== '' ? text.slice(0, 300) : null;
+}
+
 /** Map a host or transport failure to a reply; anything else is rethrown. @param {any} e */
 function hostRefusal(e) {
   if (e instanceof SyncError) {
@@ -458,7 +466,7 @@ async function run(repository, body, state) {
     } catch (err) {
       const refusal = hostRefusal(err);
       if (refusal.body.code === 'TOKEN' || refusal.body.code === 'UNREACHABLE') fatal = { code: refusal.body.code, message: refusal.body.message };
-      results.push({ id, title: e.title, ok: false, code: refusal.body.code, pushed: 0, pulled: 0, conflicts_left: 0 });
+      results.push({ id, title: e.title, ok: false, code: refusal.body.code, ...(hostReason(err) ? { message: hostReason(err) } : {}), pushed: 0, pulled: 0, conflicts_left: 0 });
     }
   }
 
