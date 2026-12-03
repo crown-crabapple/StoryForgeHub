@@ -235,7 +235,8 @@ export function SyncDialog({ config = null, onClose }) {
     setStage('running');
     try {
       const r = await postJson('/api/sync/run', buildRunRequest(plan, selected, resolutions));
-      if (r.status === 200 && r.json?.ok) {
+      // 200 with ok: false means some books failed; each result line says why
+      if (r.status === 200 && Array.isArray(r.json?.results)) {
         setResults(r.json.results ?? []);
         setStage('done');
       } else if (r.status === 409 && r.json?.code === 'PLAN_CHANGED') {
