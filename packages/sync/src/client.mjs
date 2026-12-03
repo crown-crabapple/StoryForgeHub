@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { syncRequest } from './sync-transport.mjs';
 
 export class SyncError extends Error {
-  /** @param {string} code @param {string} message */
-  constructor(code, message) {
+  /** @param {string} code @param {string} message @param {any[]} [diagnostics] the host's validation findings, when it sent any */
+  constructor(code, message, diagnostics = []) {
     super(message);
     this.name = 'SyncError';
     this.code = code;
+    this.diagnostics = diagnostics;
   }
 }
 
@@ -24,7 +25,7 @@ export function createSyncClient({ url, key, request = syncRequest }) {
     if (res.status === 401) throw new SyncError('TOKEN', 'the server did not accept the sync key');
     const code = typeof res.json?.code === 'string' ? res.json.code : `HTTP_${res.status}`;
     const message = typeof res.json?.message === 'string' ? res.json.message : typeof res.json?.error === 'string' ? res.json.error : `the server answered ${res.status}`;
-    throw new SyncError(code, message);
+    throw new SyncError(code, message, Array.isArray(res.json?.diagnostics) ? res.json.diagnostics : []);
   }
 
   /** @param {string} route @param {{ method?: string, body?: unknown }} [init] */
