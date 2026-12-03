@@ -56,6 +56,7 @@ function Hero({ cover, title }) {
  *   error?: string | null,
  *   loading?: boolean,
  *   onRetry?: () => void,
+ *   onBooksChanged?: () => void,
  *   search?: { query: string, hits: Record<string, any> | null, searching?: boolean, failed?: boolean, onClear?: () => void } | null,
  *   initial?: Partial<typeof DEFAULT_FILTERS> & { layout?: 'grid' | 'list', tab?: 'books' | 'universes' | 'templates' },
  *   recent?: Record<string, { opened?: string, edited?: string }>,
@@ -63,7 +64,7 @@ function Hero({ cover, title }) {
  *   `search`: the top-bar query and its per-book content matches (see mergeSearchHits); null when no search is active.
  *   `initial`: starting filter state (for tests; the page owns the state). `recent`: when each book was last touched here (tests; default: this browser's).
  */
-export function LibraryPage({ books, library = null, error = null, loading = false, onRetry, search = null, initial, recent: recentProp }) {
+export function LibraryPage({ books, library = null, error = null, loading = false, onRetry, search = null, initial, recent: recentProp, onBooksChanged }) {
   const { layout: initialLayout, tab: initialTab, ...initialFilters } = initial ?? {};
   const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, ...initialFilters });
   const [layout, setLayoutState] = useState(initialLayout ?? readLayout);
@@ -105,7 +106,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
     setFilters({ ...DEFAULT_FILTERS });
     search?.onClear?.();
   };
-  const cardProps = (b) => ({ book: b, match: hits ? hits[b.id] : null, query, recent: recent[b.id] ?? null });
+  const cardProps = (b) => ({ book: b, match: hits ? hits[b.id] : null, query, recent: recent[b.id] ?? null, onChanged: onBooksChanged });
   const hasBooks = books !== null && books !== undefined && books.length > 0;
   const seriesTitle = stats.series.find((s) => s.slug === filters.series)?.title;
   const viewTitle = launchpad ? null : chosen ? chosen.name : filters.series === STANDALONE ? 'Standalone' : filters.series !== ALL ? (seriesTitle ?? filters.series) : 'All books';

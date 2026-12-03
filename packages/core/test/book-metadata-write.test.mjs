@@ -62,3 +62,32 @@ test('CRLF files stay CRLF', () => {
   assert.match(out, /\r\nlanguage: fr # a comment\r\n/);
   assert.match(out, /\r\nisbn: "0306406152"\r\n---\r\n/);
 });
+
+const SRC_STATUS = '---\nschema: storyforge.book/v1\ntitle: T\nstatus: drafting # keep\nlanguage: en\n---\nBody.\n';
+
+test('status: a valid status is saved and only the status line changes', () => {
+  for (const status of ['planning', 'drafting', 'revising', 'complete', 'archived']) {
+    const r = apply({ status }, SRC_STATUS);
+    assert.equal(r.changed, status !== 'drafting');
+  }
+  const r = apply({ status: 'archived' }, SRC_STATUS);
+  assert.equal(r.buf.toString('utf8'), SRC_STATUS.replace('status: drafting', 'status: archived'));
+});
+
+test('status: an unknown status is BAD_ARGS naming the field', () => {
+  for (const bad of ['finished', 'Archived', 5, true, [], {}]) {
+    const c = checkBookMetadata({ status: bad });
+    assert.equal(c.ok, false, JSON.stringify(bad));
+    assert.equal(c.code, 'BAD_ARGS');
+    assert.equal(c.field, 'status');
+  }
+});
+
+test('status: null and the empty string are BAD_ARGS, status cannot be removed', () => {
+  for (const bad of [null, undefined, '', '  ']) {
+    const c = checkBookMetadata({ status: bad });
+    assert.equal(c.ok, false, JSON.stringify(bad));
+    assert.equal(c.code, 'BAD_ARGS');
+    assert.equal(c.field, 'status');
+  }
+});

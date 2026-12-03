@@ -8,6 +8,7 @@ import { highlight } from '../SearchBox.jsx';
 import { bookLabel } from './filter.js';
 import { kindLine } from './ResumeRow.jsx';
 import { ago } from './recent.js';
+import { archiveQuestion, toggleArchived } from './archive-model.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const plural = (n, one, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
@@ -53,11 +54,24 @@ export function WordProgress({ words, target }) {
 
 /**
  * The pin button and the "Add to collection…" menu of a book card. They sit next to the card's link, never inside it. Pins and collections are the author's own (the workspace document).
- * @param {{ book: any, title: string }} props
+ * It also holds "Archive book" / "Restore book": one save of the book's status, `onChanged` is called after it worked so the library lists the new state.
+ * @param {{ book: any, title: string, onChanged?: () => void }} props
  */
-function CardActions({ book, title }) {
+function CardActions({ book, title, onChanged = undefined }) {
   const { workspace, update } = useWorkspace();
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(/** @type {string | null} */ (null));
+  async function archive() {
+    if (!book.archived && !window.confirm(archiveQuestion(title))) return;
+    setOpen(false);
+    setBusy(true);
+    setProblem(null);
+    const r = await toggleArchived(book);
+    setBusy(false);
+    if (r.ok) onChanged?.();
+    else setProblem(r.message);
+  }
   const pinned = isPinned(workspace, book.id);
   const collections = collectionsOf(workspace);
   return (
@@ -102,19 +116,30 @@ function CardActions({ book, title }) {
                 </li>
               );
             })}
+            <li role="separator" className="lp-menu-sep" />
+            <li role="none">
+              <button type="button" role="menuitem" disabled={busy} onClick={archive}>
+                {book.archived ? 'Restore book' : 'Archive book'}
+              </button>
+            </li>
           </ul>
         )}
       </div>
+      {problem && (
+        <p role="alert" className="field-error card-action-error">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }
 
 /**
  * One book. The card's link holds no controls: the pin button and the collection menu are its siblings.
- * @param {{ book: any, match?: { count: number, snippet: string | null, indexing: boolean } | null, query?: string }} props
+ * @param {{ book: any, match?: { count: number, snippet: string | null, indexing: boolean } | null, query?: string, onChanged?: () => void }} props
  *   `match` is the book's content-search result while a search is active. `recent` (recent.js): when it was last opened or edited in this browser.
  */
-export function CoverCard({ book, match = null, query = '', recent = null }) {
+export function CoverCard({ book, match = null, query = '', recent = null, onChanged = undefined }) {
   const title = book.title ?? book.slug ?? book.id;
   const problem = COVER_PROBLEMS[book.cover_state];
   const attention = book.index_state === 'invalid' || book.error_count > 0;
@@ -167,7 +192,7 @@ export function CoverCard({ book, match = null, query = '', recent = null }) {
           )}
         </span>
       </Link>
-      <CardActions book={book} title={title} />
+      <CardActions book={book} title={title} onChanged={onChanged} />
     </li>
   );
 }

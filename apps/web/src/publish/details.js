@@ -36,6 +36,17 @@ export const PLAN_KEYS = PLAN_FIELDS.map((f) => f.key);
 export const ALL_FIELDS = [...FIELDS, ...PLAN_FIELDS];
 const planField = (/** @type {string} */ key) => PLAN_FIELDS.find((f) => f.key === key);
 
+/** The book statuses book.md may carry, as the select offers them. The server takes exactly these and never removes the key. */
+export const STATUS_OPTIONS = [
+  { value: 'planning', label: 'Planning' },
+  { value: 'drafting', label: 'Drafting' },
+  { value: 'revising', label: 'Revising' },
+  { value: 'complete', label: 'Complete' },
+  { value: 'archived', label: 'Archived' },
+];
+export const STATUS_FIELD = { key: 'status', label: 'Status', help: 'Where the book stands. An archived book is hidden from the library until you restore it; nothing is deleted.' };
+export const STATUS_KEYS = [STATUS_FIELD.key];
+
 /** The addresses the form uses. @param {string} bookId */
 export const detailsUrls = (bookId) => ({
   book: `/api/books/${enc(bookId)}`,
@@ -149,7 +160,7 @@ export function parseDetails(markdown, keys = FIELD_KEYS) {
 
 /** The values as the server will read them: texts trimmed, genre as "a, b". The draft version and planned totals are included only when `values` has them. @param {Record<string, any>} values @returns {Record<string, string>} */
 export function normalised(values) {
-  const keys = [...FIELD_KEYS, ...PLAN_KEYS.filter((k) => values && Object.hasOwn(values, k))];
+  const keys = [...FIELD_KEYS, ...PLAN_KEYS.filter((k) => values && Object.hasOwn(values, k)), ...STATUS_KEYS.filter((k) => values && Object.hasOwn(values, k))];
   return Object.fromEntries(keys.map((k) => [k, k === 'genre' ? genreList(values?.[k]).join(', ') : String(values?.[k] ?? '').trim()]));
 }
 
@@ -178,6 +189,7 @@ export function detailProblems(values) {
     if (v.draft_version.length > DRAFT_VERSION_MAX) out.draft_version = `Draft version can be at most ${DRAFT_VERSION_MAX} characters (now ${v.draft_version.length}).`;
     else if (hasControl(v.draft_version)) out.draft_version = 'Draft version must be one line.';
   }
+  if (typeof v.status === 'string' && v.status !== '' && !STATUS_OPTIONS.some((o) => o.value === v.status)) out.status = 'Choose one of the listed statuses.';
   for (const f of PLAN_FIELDS) {
     if (f.min === undefined || typeof v[f.key] !== 'string' || v[f.key] === '') continue;
     if (!isWholeNumber(v[f.key], f.min)) out[f.key] = `${f.label} must be a whole number${f.min > 0 ? ` of ${f.min} or more` : ''}, up to ${MAX_PLAN_INT.toLocaleString('en-US')}.`;
@@ -196,6 +208,7 @@ export function patchOf(saved, values) {
   const patch = {};
   for (const k of Object.keys(b)) {
     if ((a[k] ?? '') === b[k]) continue;
+    if (k === 'status' && b[k] === '') continue; // the status cannot be removed
     patch[k] = b[k] === '' ? null : k === 'genre' ? genreList(b[k]) : planField(k)?.min !== undefined ? Number(b[k]) : b[k];
   }
   return patch;

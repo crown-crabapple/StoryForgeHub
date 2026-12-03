@@ -1428,10 +1428,10 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       };
     }
     case 'book-metadata': {
-      if (body === null || typeof body !== 'object' || Array.isArray(body)) return badRefs('expected { base_sha256: string, subtitle?, pen_name?, genre?, language?, edition?, isbn?, draft_version?, word_target?, planned_chapters?, planned_scenes?, milestones? }');
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) return badRefs('expected { base_sha256: string, subtitle?, pen_name?, genre?, language?, edition?, isbn?, draft_version?, word_target?, planned_chapters?, planned_scenes?, milestones?, status? }');
       if (typeof body.base_sha256 !== 'string' || body.base_sha256 === '') return badRefs('base_sha256 is required: the sha256 of book.md as you read it');
       const { base_sha256: baseSha256, ...patch } = body;
-      if (Object.keys(patch).length === 0) return badRefs('nothing to change: send at least one of subtitle, pen_name, genre, language, edition, isbn, draft_version, word_target, planned_chapters, planned_scenes, milestones');
+      if (Object.keys(patch).length === 0) return badRefs('nothing to change: send at least one of subtitle, pen_name, genre, language, edition, isbn, draft_version, word_target, planned_chapters, planned_scenes, milestones, status');
       const r = await repository.setBookMetadata(bookId, patch, { baseSha256 });
       if (r.ok) return { status: 200, body: { ok: true, changed: r.changed, sha256: r.sha256, ...(r.unchanged ? { unchanged: true } : {}) } };
       if (r.code === 'NOT_FOUND') return NOT_FOUND;

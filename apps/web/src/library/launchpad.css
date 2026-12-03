@@ -400,6 +400,15 @@
   flex: 1 1 100%;
   margin: 0;
 }
+.lp-menu-sep {
+  height: 1px;
+  margin: var(--s2) 0;
+  background: var(--border);
+}
+.card-action-error {
+  margin: var(--s2) 0 0;
+  font-size: var(--fs-12);
+}
 .lp-menu-head,
 .lp-menu-empty {
   padding: var(--s2) var(--s3);
