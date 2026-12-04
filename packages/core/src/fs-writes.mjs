@@ -622,12 +622,13 @@ const errKey = (d) => `${d.code}\0${d.file}\0${d.location}`;
 
 /**
  * @param {{ root: string, getScene: (bookId: string, sceneId: string) => Promise<any>,
- *           afterWrite?: (bookPath: string) => void, reconcile?: (bookPath: string) => Promise<any>,
+ *           afterWrite?: (bookPath: string) => void, reconcile?: (bookPath: string) => Promise<any>, reconcileChanged?: (bookPath: string) => Promise<any>,
  *           activity?: ReturnType<typeof import('./activity.mjs').createActivity>, now?: () => number | Date,
  *           receipts?: ReturnType<typeof import('./receipts.mjs').createReceiptEngine> }} deps
  *   `afterWrite` runs after every successful change; `reconcile` (structure commands) brings the book's index up to date before the call returns
+ *   (a full rebuild); `reconcileChanged` does the same by re-reading only the files that changed (suggestion decisions use it).
  */
-export function createWriteMethods({ root, getScene, afterWrite = () => {}, reconcile, activity, now = () => Date.now(), receipts = createReceiptEngine({ root, now }), readValidate }) {
+export function createWriteMethods({ root, getScene, afterWrite = () => {}, reconcile, reconcileChanged, activity, now = () => Date.now(), receipts = createReceiptEngine({ root, now }), readValidate }) {
   const bookRootOf = (book) => (book.path === '' ? root : path.join(root, ...book.path.split('/')));
   const toLibRel = (book, p) => (book.path === '' ? p : `${book.path}/${p}`);
   const toBookRel = (book, p) => (book.path === '' ? p : p.startsWith(`${book.path}/`) ? p.slice(book.path.length + 1) : null);
@@ -1452,7 +1453,7 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
     ...createContinuityExceptionMethods({ root, afterWrite, reconcile, now }),
     ...createStyleDismissalMethods({ root, afterWrite, reconcile, now }),
     // ---- M05-J06: suggestions (suggestions/<YYYY>/*.md, through the store; a target changes only on accept) and the read-only scene check
-    ...createSuggestionMethods({ root, afterWrite, reconcile, now, receipts, readValidate }),
+    ...createSuggestionMethods({ root, afterWrite, reconcile, reconcileChanged, now, receipts, readValidate }),
     // ---- M07-J03b: comments (comments/<YYYY>/*.md, through the store; they never change the file they are about)
     ...createCommentMethods({ root, afterWrite, reconcile, now, readValidate }),
     ...createCheckMethods({ root, now, receipts }),

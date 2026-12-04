@@ -1454,7 +1454,7 @@ export function createFsRepository(libraryRoot, options = {}) {
   }));
   // test hook: the cache itself (not enumerable, so it is not part of the repository's surface)
   Object.defineProperty(repository, '__validateCache', { value: vcache, enumerable: false });
-  Object.assign(repository, createWriteMethods({ root, getScene: (b, s) => repository.getScene(b, s), afterWrite: (p) => manager.afterWrite(p), reconcile: (p) => manager.reconcile(p, 'write', { full: true }), activity, now: options.clock, receipts, readValidate }));
+  Object.assign(repository, createWriteMethods({ root, getScene: (b, s) => repository.getScene(b, s), afterWrite: (p) => manager.afterWrite(p), reconcile: (p) => manager.reconcile(p, 'write', { full: true }), reconcileChanged: (p) => manager.reconcile(p, 'write'), activity, now: options.clock, receipts, readValidate }));
   // M07-J01b: shared worlds, labels, link targets and templates. Wraps the entry writes (a shared entry is written in the series folder).
   Object.assign(
     repository,

@@ -1812,6 +1812,12 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       if (body.decision !== 'accept' && body.decision !== 'decline') return badRequest("expected { decision: 'accept' | 'decline' }");
       const ids = body.ids;
       if (!Array.isArray(ids) || ids.length < 1 || ids.length > 50 || ids.some((x) => typeof x !== 'string' || x === '') || new Set(ids).size !== ids.length) return badRequest('expected { ids: 1 to 50 different suggestion ids }');
+      // decideSuggestions looks at the library once and updates the index once for the whole batch (each id is still its own change)
+      if (typeof repository.decideSuggestions === 'function') {
+        const all = await repository.decideSuggestions(bookId, ids, { decision: body.decision });
+        const results = all.ok ? all.results : ids.map((id) => ({ id, ok: false, code: all.code, message: all.message ?? all.code }));
+        return { status: 200, body: { results } };
+      }
       const results = [];
       for (const id of ids) {
         const r = await repository.decideSuggestion(bookId, id, { decision: body.decision });

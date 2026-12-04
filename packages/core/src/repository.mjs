@@ -141,6 +141,7 @@
  *   listSuggestions(bookId: string, args?: { target?: string, state?: 'open' | 'decided' }): Promise<WriteResult & { suggestions?: Record<string, any>[] }>,
  *   getSuggestion(bookId: string, suggestionId: string): Promise<WriteResult & { suggestion?: Record<string, any> }>,
  *   decideSuggestion(bookId: string, suggestionId: string, args: { decision: 'accept' | 'decline', hunkId?: string }): Promise<WriteResult & Record<string, any>>,
+ *   decideSuggestions?(bookId: string, ids: string[], args: { decision: 'accept' | 'decline' }): Promise<WriteResult & { results?: Record<string, any>[] }>,
  *   suggestFromStaleSave(bookId: string, sceneId: string, body: string): Promise<WriteResult & { suggestion?: { id: string, path: string, hunks: any[] } | null }>,
  *   createComment(bookId: string, args: { target: string, line: number, lines?: number, quote?: string, text: string, by?: { id?: string, name: string } }): Promise<WriteResult & Record<string, any>>,
  *   replyToComment(bookId: string, commentId: string, args: { text: string, by?: { id?: string, name: string } }): Promise<WriteResult & Record<string, any>>,

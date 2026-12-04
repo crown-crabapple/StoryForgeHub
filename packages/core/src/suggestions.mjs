@@ -41,6 +41,14 @@ function frontMatterEnd(buf) {
   return -1;
 }
 
+const statusOf = (text) => {
+  try {
+    const st = parseSuggestion(text).fm.status;
+    return st === undefined || st === null ? null : String(st);
+  } catch {
+    return null;
+  }
+};
 const isoSeconds = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 /** The `diff` of a provenance event: the decided hunks as they stand in the suggestion. */
@@ -62,10 +70,12 @@ async function emit(event, ctx) {
 }
 
 /**
- * @param {{ root: string, afterWrite?: (bookPath: string) => void, reconcile?: (bookPath: string) => Promise<any>, now?: () => number | Date,
- *   receipts?: ReturnType<typeof createReceiptEngine> }} p
+ * @param {{ root: string, afterWrite?: (bookPath: string) => void, reconcile?: (bookPath: string) => Promise<any>, reconcileChanged?: (bookPath: string) => Promise<any>,
+ *   now?: () => number | Date, receipts?: ReturnType<typeof createReceiptEngine>, readValidate?: () => Promise<any> }} p
+ *   `reconcileChanged` brings the book's index up to date by re-reading only the files that changed (preferred over `reconcile`, a full rebuild:
+ *   a suggestion decision changes one or two files). `readValidate` is the library's shared, always-fresh validate() result.
  */
-export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile, now = () => Date.now(), receipts = createReceiptEngine({ root, now }), readValidate = () => validate(root) }) {
+export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile, reconcileChanged, now = () => Date.now(), receipts = createReceiptEngine({ root, now }), readValidate = () => validate(root) }) {
   const bookRootOf = (book) => (book.path === '' ? root : path.join(root, ...book.path.split('/')));
   const nowMs = () => Number(now());
 
@@ -80,7 +90,8 @@ export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile
   const titleOf = (d) => (typeof d.fm.title === 'string' ? d.fm.title : typeof d.fm.name === 'string' ? d.fm.name : path.posix.basename(d.rel, '.md'));
 
   async function refresh(book) {
-    if (reconcile) await reconcile(book.path);
+    const r = reconcileChanged ?? reconcile;
+    if (r) await r(book.path);
     else afterWrite(book.path);
   }
 
@@ -215,6 +226,11 @@ export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile
   async function getSuggestion(bookId, suggestionId) {
     const found = await findBook(bookId, true);
     if (!found || typeof suggestionId !== 'string') return fail('NOT_FOUND');
+    return describe(found, suggestionId);
+  }
+
+  /** getSuggestion() against a validate() result the caller already has (`found`); the suggestion and its target are read from the disk. */
+  async function describe(found, suggestionId) {
     const store = await openStore(bookRootOf(found.book), { recover: false });
     const docs = live(found);
     const doc = docs.find((d) => d.kind === 'suggestion' && d.fm.id === suggestionId);
@@ -266,11 +282,64 @@ export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile
    * @param {string} bookId @param {string} suggestionId @param {{ decision?: string, hunkId?: string }} args
    */
   async function decideSuggestion(bookId, suggestionId, args = {}) {
+    const bad = badDecision(args);
+    if (bad) return bad;
+    // The shared validate() result is enough to find the files: it is dropped on every write and watch event, and the batch below
+    // re-reads the suggestion and the target and writes them only on the hashes it read.
+    const found = await findBook(bookId, true);
+    if (!found || typeof suggestionId !== 'string') return fail('NOT_FOUND');
+    const d = await decideIn(found, bookId, suggestionId, args);
+    if (!d.ok) return d;
+    await refresh(found.book);
+    const again = await describe(d.found, suggestionId); // the validate() the decision already ran, not another one
+    return { ...d.result, ...(again.ok ? { suggestion: again.suggestion } : {}) };
+  }
+
+  /**
+   * Decide several whole suggestions, in order, each on its own (its own batch, its own opId; one refusal does not stop the rest), with one look at
+   * the library at the start and one index update at the end. Each accept is still checked for new validation errors against the state left by the one before.
+   * @param {string} bookId @param {string[]} ids @param {{ decision?: string }} args
+   * @returns {Promise<{ ok: true, code: 'OK', results: Record<string, any>[] } | { ok: false, code: string, message?: string }>}
+   */
+  async function decideSuggestions(bookId, ids, args = {}) {
+    const bad = badDecision({ decision: args?.decision });
+    if (bad) return bad;
+    if (!Array.isArray(ids)) return fail('BAD_ARGS', { message: 'ids must be a list' });
+    const first = await findBook(bookId, true);
+    if (!first) return fail('NOT_FOUND');
+    let found = first;
+    let changed = false;
+    const results = [];
+    for (const id of ids) {
+      const d = typeof id === 'string' ? await decideIn(found, bookId, id, { decision: args.decision }) : fail('NOT_FOUND');
+      if (d.ok) {
+        found = d.found;
+        changed = true;
+        results.push({ id, ok: true, opId: d.result.opId ?? null, status: d.status ?? null });
+      } else {
+        results.push({ id, ok: false, code: d.code, message: d.message ?? d.code });
+      }
+    }
+    if (changed) await refresh(first.book);
+    return { ok: true, code: 'OK', results };
+  }
+
+  function badDecision(args) {
     const { decision, hunkId } = args ?? {};
     if (decision !== 'accept' && decision !== 'decline') return fail('BAD_ARGS', { message: "decision must be 'accept' or 'decline'" });
     if (hunkId !== undefined && typeof hunkId !== 'string') return fail('BAD_ARGS', { message: 'hunkId must be a string' });
-    const found = await findBook(bookId);
-    if (!found || typeof suggestionId !== 'string') return fail('NOT_FOUND');
+    return null;
+  }
+
+  /**
+   * One decision against `found` (a validate() result that is current). Writes, notifies provenance, and returns the public result plus `found` as the
+   * library is after the change (the validate() an accept runs to check for new errors; for a decline the paths are unchanged, so `found` itself).
+   * Does not update the index or describe the suggestion: the callers do that once.
+   */
+  async function decideIn(found, bookId, suggestionId, args) {
+    const bad = badDecision(args);
+    if (bad) return bad;
+    const { decision, hunkId } = args;
     const docs = live(found);
     const doc = docs.find((d) => d.kind === 'suggestion' && d.fm.id === suggestionId);
     if (!doc) return fail('NOT_FOUND');
@@ -280,6 +349,10 @@ export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile
     const targetId = typeof doc.fm.target === 'string' ? doc.fm.target : '';
     const targetDoc = targetId ? docs.find((d) => d.fm.id === targetId && TARGET_KINDS.includes(/** @type {string} */ (d.kind))) : null;
 
+    /** @type {any} the library after an accept, from the check below (reused for the reply and the next decision of a batch) */
+    let post = null;
+    /** @type {string | null} the suggestion's derived status after the decision */
+    let status = null;
     const r = await store.batch(
       'decideSuggestion',
       { suggestionId, decision, ...(hunkId ? { hunkId } : {}), path: doc.rel },
@@ -305,6 +378,7 @@ export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile
 
         if (decision === 'decline') {
           const text = setHunkStatus(sugCur.bytes.toString('utf8'), ids, 'declined', decidedAt);
+          status = statusOf(text);
           await tx.write(doc.rel, Buffer.from(text, 'utf8'), { baseSha256: sugCur.sha256 });
           // M05-J07: the decline receipt (and the flush of the target's pending author changes) is part of this batch
           if (targetDoc) {
@@ -350,6 +424,7 @@ export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile
         if (targetId === '') await tx.create(targetRel, bytes);
         else await tx.write(targetRel, bytes, { baseSha256: /** @type {string} */ (before) });
         const text = setHunkStatus(sugCur.bytes.toString('utf8'), ids, 'accepted', decidedAt);
+        status = statusOf(text);
         await tx.write(doc.rel, Buffer.from(text, 'utf8'), { baseSha256: sugCur.sha256 });
         // M05-J07: the accept receipt (and the flush of the author's pending changes before it) is part of this batch: target and receipt land together
         try {
@@ -363,7 +438,8 @@ export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile
       {
         verify: async () => {
           if (decision !== 'accept') return;
-          const after = (await validate(root)).diagnostics;
+          post = await validate(root);
+          const after = post.diagnostics;
           const fresh = after.filter((d) => d.severity === 'error' && !known.has(errKey(d)));
           if (fresh.length) {
             const err = new Error('the change would introduce new errors');
@@ -379,7 +455,6 @@ export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile
     }
     const v = r.value;
     if (!v.ok) return v;
-    await refresh(found.book);
     const base = typeof doc.fm.base_sha256 === 'string' && doc.fm.base_sha256 !== '' ? doc.fm.base_sha256 : null;
     notifyProvenance({
       kind: decision === 'accept' ? 'suggestion.accept' : 'suggestion.decline',
@@ -391,8 +466,13 @@ export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile
       after_sha256: decision === 'accept' ? v.after : base,
       diff: diffOf(v.parsed, v.ids),
     });
-    const again = await getSuggestion(bookId, suggestionId);
-    return { ok: true, code: 'OK', decision, hunkIds: v.ids, sha256: decision === 'accept' ? v.after : null, opId: r.opId ?? null, undo: r.opId ? { op: r.opId } : null, ...(again.ok ? { suggestion: again.suggestion } : {}) };
+    const after = post ? { book: post.books.find((/** @type {any} */ b) => b.id === bookId) ?? found.book, result: post } : found;
+    return {
+      ok: true,
+      found: after,
+      status,
+      result: { ok: true, code: 'OK', decision, hunkIds: v.ids, sha256: decision === 'accept' ? v.after : null, opId: r.opId ?? null, undo: r.opId ? { op: r.opId } : null },
+    };
   }
 
   /**
@@ -418,5 +498,5 @@ export function createSuggestionMethods({ root, afterWrite = () => {}, reconcile
     return r.ok ? { ok: true, code: 'OK', suggestion: { id: r.id, path: r.path, hunks: r.hunks } } : r;
   }
 
-  return { createSuggestion, listSuggestions, getSuggestion, decideSuggestion, suggestFromStaleSave };
+  return { createSuggestion, listSuggestions, getSuggestion, decideSuggestion, decideSuggestions, suggestFromStaleSave };
 }

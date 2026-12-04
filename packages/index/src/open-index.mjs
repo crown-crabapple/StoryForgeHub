@@ -42,11 +42,13 @@ function listShared(seriesDir) {
 
 /**
  * @param {string} bookRoot
- * @param {{ store: { writeMeta: Function }, libraryRoot?: string }} options
+ * @param {{ store: { writeMeta: Function }, libraryRoot?: string, validate?: (validateRoot: string) => Promise<any> }} options
  *   `libraryRoot`: when the book sits inside a library, validation runs over the whole library (series
  *   and cross-book diagnostics) and only this book's part is kept.
+ *   `validate`: what a build calls instead of a fresh validate() of that root, so a library that keeps one shared, always-fresh
+ *   result (core's validate-cache) does not validate the whole library again for every book it reindexes. It must not be stale.
  */
-export function openIndex(bookRoot, { store, libraryRoot } = /** @type {any} */ ({})) {
+export function openIndex(bookRoot, { store, libraryRoot, validate } = /** @type {any} */ ({})) {
   if (!store || typeof store.writeMeta !== 'function') throw new TypeError('openIndex needs { store } from @storyforge/store');
   const root = path.resolve(bookRoot);
   const validateRoot = libraryRoot ? path.resolve(libraryRoot) : root;
@@ -229,7 +231,7 @@ export function openIndex(bookRoot, { store, libraryRoot } = /** @type {any} */ 
     let prev = null;
     try {
       if (full) cache.clear();
-      const params = { bookRoot: root, validateRoot, bookPath, cache };
+      const params = { bookRoot: root, validateRoot, bookPath, cache, ...(validate ? { validate } : {}) };
       let built;
       if (reconcile) {
         prev = openPrevious();
