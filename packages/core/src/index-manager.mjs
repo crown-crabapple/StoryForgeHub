@@ -43,7 +43,7 @@ export function createIndexManager(root, { readValidate = () => validate(root) }
       p = openStore(bookRootOf(bookPath), { recover: false }).then((store) => ({
         bookPath,
         store,
-        idx: openIndex(bookRootOf(bookPath), { store, libraryRoot: root }),
+        idx: openIndex(bookRootOf(bookPath), { store, libraryRoot: root, validate: () => readValidate() }), // the library's shared, always-fresh result (validate-cache.mjs): one validate per change, not one per reindex
       }));
       p.catch(() => entries.delete(bookPath));
       entries.set(bookPath, p);

@@ -54,9 +54,9 @@ async function readFiles(bookRoot, cache) {
 }
 
 /** Read the book's files and validate it: everything a build (normal or reconciling) starts from. */
-async function load({ bookRoot, validateRoot, bookPath, cache }) {
+async function load({ bookRoot, validateRoot, bookPath, cache, validate: validateFn = validate }) {
   const files = await readFiles(bookRoot, cache);
-  const result = await validate(validateRoot);
+  const result = await validateFn(validateRoot);
   const book = result.books.find((b) => b.path === bookPath);
   if (!book) throw Object.assign(new Error(`no book at ${bookPath || '.'}`), { code: 'NOT_A_BOOK' });
 
@@ -111,8 +111,8 @@ function factsMeta(facts) {
 }
 
 /**
- * @param {{ bookRoot: string, validateRoot: string, bookPath: string, cache: Map<string, any> }} p
- *   validateRoot is the folder handed to validate(): the library root, or the book root itself.
+ * @param {{ bookRoot: string, validateRoot: string, bookPath: string, cache: Map<string, any>, validate?: (root: string) => Promise<any> }} p
+ *   validateRoot is the folder handed to validate(): the library root, or the book root itself. `validate` replaces the plain validate() (see openIndex).
  * @returns {Promise<{ bytes: Buffer, counts: object }>}
  */
 export async function buildIndex(p) {
