@@ -2,7 +2,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { editionsOf, extractDocs, loadDoc, pickEdition, validate } from '@storyforge/format';
-import { ExportError, cleanBody, sceneKey } from './text.mjs';
+import { ExportError, cleanBody, sceneKey, sceneText } from './text.mjs';
 
 /**
  * @typedef {{ id: string, title: string, markdown: string }} MScene
@@ -194,7 +194,7 @@ export async function assembleManuscript(bookRoot, options = {}) {
   return manuscript;
 }
 
-/** Every included scene in reading order, with its search key per format. @param {Manuscript} m @param {string} format */
+/** Every included scene in reading order, with its search key and whole normalised text per format. @param {Manuscript} m @param {string} format */
 export function sceneList(m, format) {
-  return m.parts.flatMap((p) => p.chapters.flatMap((c) => c.scenes)).map((s) => ({ id: s.id, key: sceneKey(s.markdown, format) }));
+  return m.parts.flatMap((p) => p.chapters.flatMap((c) => c.scenes)).map((s) => ({ id: s.id, key: sceneKey(s.markdown, format), text: sceneText(s.markdown, format) }));
 }
