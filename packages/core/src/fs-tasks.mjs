@@ -68,13 +68,14 @@ export async function readTasks(store) {
 }
 
 /**
- * @param {{ root: string, afterWrite?: (bookPath: string) => void, reconcile?: (bookPath: string) => Promise<any>, now?: () => number | Date }} p
+ * @param {{ root: string, afterWrite?: (bookPath: string) => void, reconcile?: (bookPath: string) => Promise<any>, now?: () => number | Date, readValidate?: () => Promise<any> }} p
  */
-export function createTaskMethods({ root, afterWrite = () => {}, reconcile, now = () => Date.now() }) {
+export function createTaskMethods({ root, afterWrite = () => {}, reconcile, now = () => Date.now(), readValidate = () => validate(root) }) {
   const bookRootOf = (book) => (book.path === '' ? root : path.join(root, ...book.path.split('/')));
 
-  async function findBook(bookId) {
-    const result = await validate(root);
+  // reads use the library's shared, always-fresh validate() result (validate-cache.mjs: dropped on every write and watch event); writes scan the disk themselves
+  async function findBook(bookId, cached = false) {
+    const result = await (cached ? readValidate() : validate(root));
     const book = result.books.find((/** @type {any} */ b) => b.id === bookId);
     return book ? { book, result } : null;
   }
@@ -90,7 +91,7 @@ export function createTaskMethods({ root, afterWrite = () => {}, reconcile, now 
    * @param {string} bookId @param {{ status?: string, label?: string, source?: string, for?: string }} [filter]
    */
   async function listTasks(bookId, filter = {}) {
-    const found = await findBook(bookId);
+    const found = await findBook(bookId, true);
     if (!found) return fail('NOT_FOUND');
     const store = await openStore(bookRootOf(found.book), { recover: false });
     const all = await readTasks(store);
@@ -109,7 +110,7 @@ export function createTaskMethods({ root, afterWrite = () => {}, reconcile, now 
    * `ref` is the task's id or slug. @param {string} bookId @param {string} ref
    */
   async function getTask(bookId, ref) {
-    const found = await findBook(bookId);
+    const found = await findBook(bookId, true);
     if (!found || typeof ref !== 'string') return fail('NOT_FOUND');
     const store = await openStore(bookRootOf(found.book), { recover: false });
     const task = (await readTasks(store)).find((t) => t.id === ref || t.slug === ref);
