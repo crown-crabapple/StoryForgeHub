@@ -1488,8 +1488,8 @@ export function createFsRepository(libraryRoot, options = {}) {
   // M07-J02: goals and session rows, revision tasks, the Insights numbers
   const reconcileBook = (p) => manager.reconcile(p, 'write', { full: true });
   Object.assign(repository, createGoalMethods({ root, activity, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook }));
-  Object.assign(repository, createTaskMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock }));
-  Object.assign(repository, createPassMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M2
+  Object.assign(repository, createTaskMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock, readValidate }));
+  Object.assign(repository, createPassMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock, readValidate })); // v3 Phase 9 M2
   Object.assign(repository, createDecisionMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M3
   Object.assign(repository, createEditionMethods({ root, afterWrite: (p) => manager.afterWrite(p), reconcile: reconcileBook, now: options.clock })); // v3 Phase 9 M4 (ADR 0012)
   Object.assign(repository, createLedgerMethods({ repository, readValidate, activity })); // M12 W3: ledgers, chapter cast, knowledge and state events, AI words

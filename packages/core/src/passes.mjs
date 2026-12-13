@@ -80,13 +80,14 @@ function passOf(d) {
 }
 
 /**
- * @param {{ root: string, afterWrite?: (bookPath: string) => void, reconcile?: (bookPath: string) => Promise<any>, now?: () => number }} p
+ * @param {{ root: string, afterWrite?: (bookPath: string) => void, reconcile?: (bookPath: string) => Promise<any>, now?: () => number, readValidate?: () => Promise<any> }} p
  */
-export function createPassMethods({ root, afterWrite = () => {}, reconcile, now = () => Date.now() }) {
+export function createPassMethods({ root, afterWrite = () => {}, reconcile, now = () => Date.now(), readValidate = () => validate(root) }) {
   const bookRootOf = (book) => (book.path === '' ? root : path.join(root, ...book.path.split('/')));
 
-  async function findBook(bookId) {
-    const result = await validate(root);
+  // reads use the library's shared, always-fresh validate() result (validate-cache.mjs: dropped on every write and watch event); writes scan the disk themselves
+  async function findBook(bookId, cached = false) {
+    const result = await (cached ? readValidate() : validate(root));
     const book = result.books.find((/** @type {any} */ b) => b.id === bookId);
     return book ? { book, result } : null;
   }
@@ -120,7 +121,7 @@ export function createPassMethods({ root, afterWrite = () => {}, reconcile, now 
 
   /** Every live pass of the book, newest first by created then title. Null for an unknown book. @param {string} bookId */
   async function listPasses(bookId) {
-    const found = await findBook(bookId);
+    const found = await findBook(bookId, true);
     if (!found) return null;
     const store = await openStore(bookRootOf(found.book), { recover: false });
     const out = [];
@@ -235,8 +236,11 @@ export function createPassMethods({ root, afterWrite = () => {}, reconcile, now 
 
   /** The deferred list as stored ([] when the file is absent). Null for an unknown book. @param {string} bookId */
   async function getDeferred(bookId) {
-    const found = await findBook(bookId);
-    if (!found) return null;
+    const found = await findBook(bookId, true);
+    return found ? deferredOf(found) : null;
+  }
+  /** The deferred list in a validate() result the caller already has. @param {{ book: any, result: any }} found */
+  function deferredOf(found) {
     const doc = extractDocs(found.result, found.book.path).find((d) => d.kind === 'review-state' && !d.archived && d.rel === DEFERRED_FILE);
     const list = doc && Array.isArray(doc.fm.deferred) ? doc.fm.deferred : [];
     return list.filter((d) => d && typeof d.ref === 'string' && REVIEW_REF_RE.test(d.ref)).map((d) => ({ ref: d.ref, at: String(d.at ?? ''), ...(typeof d.by === 'string' ? { by: d.by } : {}) }));
@@ -251,7 +255,7 @@ export function createPassMethods({ root, afterWrite = () => {}, reconcile, now 
     if (typeof ref !== 'string' || !REVIEW_REF_RE.test(ref)) return fail('BAD_ARGS', { field: 'ref', message: 'ref must look like suggestion:<id>, task:<id> or continuity:<fingerprint>' });
     const found = await findBook(bookId);
     if (!found) return fail('NOT_FOUND');
-    const list = /** @type {any[]} */ (await getDeferred(bookId)) ?? [];
+    const list = deferredOf(found); // the fresh validate() above, not the shared result
     const has = list.some((d) => d.ref === ref);
     if (on === has) return { ok: true, code: 'OK', unchanged: true, ref, deferred: on };
     if (on && list.length >= PASS_LIMITS.deferred) return fail('BAD_ARGS', { message: `at most ${PASS_LIMITS.deferred} items can be deferred` });
