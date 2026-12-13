@@ -21,7 +21,7 @@ const STATE_WORDS = { done: 'set up', attention: 'needs you', idle: '' };
  * Scrolls a sideways row (the steps on a phone, a long run of tabs) so its current item is in view. Only the row scrolls, never the page; a row that fits does nothing.
  * @param {{ current: HTMLElement | null }} ref the element holding the row (an `ul` or `ol`) @param {unknown} key run again when this changes
  */
-function useCurrentInView(ref, key) {
+export function useCurrentInView(ref, key) {
   useEffect(() => {
     const row = ref.current?.querySelector('ol, ul');
     const cur = ref.current?.querySelector('[aria-current="page"]')?.closest('li');

@@ -67,7 +67,14 @@ export function StudioToday({ bookId, title, engine, readOnly = false, busy = fa
           <h1 id="aw-today-h">{heading}</h1>
           {engine !== null && next.setUp && <p className="muted aw-today-stage">{next.progressText}</p>}
         </div>
-        {readerToggle}
+        <div className="aw-today-actions">
+          {engine !== null && next.setUp && (
+            <button type="button" className="btn" disabled={busy} onClick={onRefresh}>
+              Refresh
+            </button>
+          )}
+          {readerToggle}
+        </div>
       </header>
       {error && (
         <p role="alert" className="error aw-today-note">
@@ -92,9 +99,9 @@ export function StudioToday({ bookId, title, engine, readOnly = false, busy = fa
         </div>
       ) : (
         <>
-          <section className="aw-today-card" aria-labelledby="aw-next-h">
+          <section className="aw-today-card aw-next" aria-labelledby="aw-next-h">
             <h2 id="aw-next-h">Next action</h2>
-            <p>{next.stageLabel ? `Work on ${next.stageLabel}.` : 'No stage is in progress.'}</p>
+            {!next.stageLabel && <p>No stage is in progress.</p>}
             <div className="aw-today-actions">
               {next.canContinue && (
                 <button type="button" className="btn btn-primary" disabled={running || busy} onClick={onContinue}>
@@ -102,16 +109,13 @@ export function StudioToday({ bookId, title, engine, readOnly = false, busy = fa
                 </button>
               )}
               <CopyPrompt text={claudePrompt({ title, bookId, stageId: next.stageId, stageLabel: next.stageLabel })} />
-              <button type="button" className="btn" disabled={busy} onClick={onRefresh}>
-                Refresh
-              </button>
             </div>
             {running && <p className="muted aw-today-note">The agent is working on this book now.</p>}
             {!agentAvailable && <p className="muted aw-today-note">The in-app agent is not available here. Copy the prompt to carry on in Claude.</p>}
           </section>
           {next.gate && (
-            <section className="aw-today-card" aria-labelledby="aw-gate-h">
-              <h2 id="aw-gate-h">Gate</h2>
+            <section className="aw-today-card aw-gate" aria-labelledby="aw-gate-h">
+              <h2 id="aw-gate-h">Gate approval</h2>
               <p>{next.gate.note}</p>
               <button type="button" className="btn" disabled={busy} aria-label={`Confirm ${next.gate.label}`} onClick={() => onGate({ stage: next.gate.stage, action: 'confirm' })}>
                 Confirm

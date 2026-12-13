@@ -485,7 +485,7 @@ describe('render: the pipeline column', () => {
     assert.ok(text(markup).includes('Planner'));
     assert.ok(text(markup).includes('5,164 words'));
     assert.ok(text(markup).includes('Pipeline Stage 4 of 14'));
-    assert.deepEqual([...markup.matchAll(/<p class="aw-group-label" aria-hidden="true">([^<]*)<\/p>/g)].map((x) => x[1]), ['Set up', 'Conceive', 'Draft', 'Revise', 'Finish', 'Workspace']);
+    assert.deepEqual([...markup.matchAll(/<p class="aw-group-label" aria-hidden="true">([^<]*)<\/p>/g)].map((x) => x[1]), ['Set up', 'Conceive', 'Draft', 'Revise', 'Finish']);
     assert.equal([...markup.matchAll(/<li class="aw-stage"/g)].length, 14);
     assert.match(markup, /<li class="aw-stage" data-status="current">[\s\S]*?Stage S3[\s\S]*?Architect/);
     assert.match(markup, /<li class="aw-stage" data-status="confirmed">[\s\S]*?Stage S0[\s\S]*?Voice Setup/);
@@ -498,6 +498,7 @@ describe('render: the pipeline column', () => {
 
   test('the workspace group links the sections, the open one marked', () => {
     const markup = pipe({ section: 'docs' });
+    assert.match(markup, /<nav aria-label="AI Studio sections"[\s\S]*<\/nav>\s*<aside/);
     assert.deepEqual(hrefs(markup), [`/books/${BOOK}/workspace?section=chat`, `/books/${BOOK}/workspace?section=docs`, `/books/${BOOK}/workspace?section=state`, `/books/${BOOK}/workspace?section=ledgers`, `/books/${BOOK}/workspace?section=tasks`, `/books/${BOOK}/workspace?section=suggestions`, `/books/${BOOK}/workspace?section=activity`]);
     assert.match(markup, /aria-current="page"[^>]*data-state="[^"]*"><span>Workspace docs<\/span>|aria-current="page"[^>]*><span>Workspace docs<\/span>/);
     assert.equal([...markup.matchAll(/aria-current="page"/g)].length, 1);

@@ -180,7 +180,7 @@ describe('render: Today', () => {
     assert.ok(text(markup).includes('Stage 4 of 14'));
     assert.ok(text(markup).includes('The Salt Archive'));
     const names = buttons(markup).map((b) => b.text);
-    assert.deepEqual(names.filter((t) => /Continue|Copy|Refresh|Confirm/.test(t)), ['Continue with the agent', 'Copy Claude prompt', 'Refresh', 'Confirm']);
+    assert.deepEqual(names.filter((t) => /Continue|Copy|Refresh|Confirm/.test(t)), ['Refresh', 'Continue with the agent', 'Copy Claude prompt', 'Confirm']);
     assert.ok(buttons(markup).some((b) => b.text === 'Confirm' && /aria-label="Confirm Stage S3"/.test(b.attrs)));
     assert.ok(text(markup).includes('records your approval of Stage S3'));
     assert.ok(!text(markup).includes('Ready for approval'));

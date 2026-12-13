@@ -495,6 +495,7 @@
    From 1200 px three columns; 768-1199 px the reader is a panel over the chat behind the Reader button; below 768 px one column, the pipeline folded behind a button.
    Only tokens: the accent marks the current stage and the main action, --ok what is confirmed. No animation, so nothing needs the reduced-motion block. */
 .aw-grid {
+  grid-template-rows: auto minmax(0, 1fr);
   position: relative;
   flex: 1 1 auto;
   display: grid;
@@ -698,9 +699,26 @@
   margin: 0 var(--s3) var(--s1) 36px;
 }
 .aw-links {
-  margin-top: auto;
-  padding-bottom: var(--s3);
-  border-top: 1px solid var(--divider);
+  grid-column: 1 / -1;
+  position: relative;
+  min-width: 0;
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+.aw-links ul {
+  display: flex;
+  width: max-content;
+  padding: 0 var(--s2);
+}
+.aw-links li {
+  display: flex;
+  min-height: 44px;
+}
+.aw-links .aw-link:focus-visible {
+  outline-offset: -3px;
 }
 .aw-link {
   display: flex;
@@ -720,7 +738,7 @@
 }
 .aw-link[aria-current='page'] {
   background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
   color: var(--text);
   font-weight: 600;
 }
@@ -1276,11 +1294,40 @@
 }
 
 /* AI Studio: the Today view, the run limits in the header, the outcome of a run, and the run confirm panel */
+@media (min-width: 1200px) {
+  .aw-grid[data-section='today'][data-reader='closed'] {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+  .aw-grid[data-section='today'][data-reader='closed'] .aw-reader {
+    display: none;
+  }
+  .aw-grid[data-section='today'] :is(.aw-reader-toggle, .aw-reader-close) {
+    display: inline-flex;
+  }
+}
+.aw-grid[data-section='today'] .aw-centre-body {
+  container-type: inline-size;
+}
 .aw-today {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  padding: var(--s4);
+  box-sizing: border-box;
+  width: min(100%, 960px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+  padding: clamp(16px, 4cqi, 40px);
+  overflow-wrap: anywhere;
+}
+@container (min-width: 720px) {
+  .aw-today {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .aw-today > * {
+    grid-column: 1 / -1;
+  }
+  .aw-today:has(.aw-gate) :is(.aw-next, .aw-gate) {
+    grid-column: auto;
+  }
 }
 .aw-today-head {
   display: flex;
@@ -1295,9 +1342,10 @@
   font-size: var(--fs-12);
 }
 .aw-today-head h1 {
-  margin: 2px 0 0;
+  margin: 4px 0;
   font-family: var(--font-prose);
-  font-size: 22px;
+  font-size: clamp(24px, 4cqi, 34px);
+  line-height: 1.25;
   font-weight: 500;
 }
 .aw-today-stage {
@@ -1305,18 +1353,27 @@
   font-size: var(--fs-13);
 }
 .aw-today-card {
-  padding: var(--s3) var(--s4);
+  padding: clamp(16px, 2.6cqi, 24px);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--divider);
   border-radius: var(--r-card);
+  font-size: var(--fs-14);
+  line-height: 1.55;
 }
 .aw-today-card h2 {
-  margin: 0 0 var(--s2);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  margin: 0 0 var(--s3);
+  font-size: 16px;
+  font-weight: 600;
+}
+.aw-next {
+  background: linear-gradient(120deg, var(--accent-soft), transparent), var(--surface);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--divider));
+}
+.aw-next h2 {
+  color: var(--accent);
+}
+.aw-today-card p:last-child {
+  margin-bottom: 0;
 }
 .aw-today-card p {
   margin: 0 0 var(--s2);
@@ -1327,20 +1384,40 @@
   align-items: center;
   gap: var(--s2);
 }
+@container (max-width: 460px) {
+  .aw-next .aw-today-actions > button {
+    width: 100%;
+  }
+}
 .aw-today-note {
   margin: var(--s2) 0 0;
   font-size: var(--fs-13);
 }
 .aw-today-list {
   margin: 0;
-  padding-left: var(--s4);
-}
-.aw-runs {
   list-style: none;
-  padding-left: 0;
+  padding: 0;
 }
-.aw-runs li {
-  padding: 2px 0;
+.aw-today-list li {
+  padding-block: var(--s2);
+}
+.aw-today-list li + li {
+  border-top: 1px solid var(--divider);
+}
+.aw-today-list a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+.aw-today-list a::after {
+  content: '→' / '';
+}
+.aw-runs strong {
+  display: inline-block;
+  min-width: 6em;
+}
+.aw-runs [data-status='failed'] strong {
+  color: var(--warning);
 }
 .aw-today-manual {
   flex: 1 1 100%;
@@ -1397,6 +1474,9 @@
 
 /* below 768 px Today comes first: the next action is the first thing on the page, the pipeline folds under it */
 @media (max-width: 767px) {
+  .aw-links {
+    order: -2;
+  }
   .aw-grid[data-section='today'] .aw-centre {
     order: -1;
   }
