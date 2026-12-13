@@ -28,13 +28,13 @@ function checkOrder(haystack, scenes, where, problems, from = 0) {
   return pos;
 }
 
-/** Excluded scenes must not appear (unless their opening is also part of an included scene's text). */
+/** Excluded scenes must not appear (unless their opening is also part of an included scene's text, anywhere in it:
+ *  text moved from an archived draft into a kept scene is the kept scene's text, not a leak). */
 function checkExcluded(haystack, manuscript, format, included, problems) {
-  const includedText = included.map((s) => s.key);
   for (const e of excludedText(manuscript)) {
     const key = sceneKey(e.markdown, format);
     if (key.length < 20) continue;
-    if (includedText.some((k) => k.includes(key) || key.includes(k))) continue;
+    if (included.some((s) => (s.text ?? s.key).includes(key) || key.includes(s.key))) continue;
     if (haystack.includes(key)) problems.push(`excluded scene ${e.id} appears in the export`);
   }
 }

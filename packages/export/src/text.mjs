@@ -221,9 +221,14 @@ export function norm(s) {
 
 /** The first 40 normalised characters of a scene, as it reads in `format`. @param {string} markdown @param {string} format */
 export function sceneKey(markdown, format) {
-  if (format === 'markdown') return norm(markdown).slice(0, 40).trim();
+  return sceneText(markdown, format).slice(0, 40).trim();
+}
+
+/** The whole normalised text of a scene, as it reads in `format`. @param {string} markdown @param {string} format */
+export function sceneText(markdown, format) {
+  if (format === 'markdown') return norm(markdown);
   const plain = plainText(markdown);
-  return norm(format === 'pdf' ? toWinAnsiText(plain).text : plain).slice(0, 40).trim();
+  return norm(format === 'pdf' ? toWinAnsiText(plain).text : plain);
 }
 
 // ----------------------------------------------------------------------------------------------- XML

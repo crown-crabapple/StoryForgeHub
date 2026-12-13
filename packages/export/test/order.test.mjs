@@ -101,3 +101,22 @@ test('markdown: Unicode survives as UTF-8 (curly quotes, em dash, kana, accents,
   const t = out.bytes.toString('utf8');
   for (const s of ['“Not tonight,”', 'forty, then forty-one — and', '潮が引く、そして戻る。', 'Zoë', 'café', '\u{1F30A}']) assert.ok(t.includes(s), s);
 });
+
+// ---------------------------------------------------------------- archived text moved into a kept scene
+
+test('an archived scene whose text was moved into the middle of a kept scene is not a leak; a real leak still is', async () => {
+  const root = copyBook();
+  const kept = 'manuscript/act-01-low-water/ch-000-prologue/0010-before-the-tide.md';
+  const cutText = 'A scene that did not survive the second draft.';
+  editScene(root, kept, (s) => s.replace('“Not tonight,”', `${cutText}\n\n“Not tonight,”`));
+  for (const format of FORMATS) {
+    const out = await exportBook(root, format, {});
+    const v = await verifyExport(out.bytes, format, await assembleManuscript(root, {}));
+    assert.deepEqual(v.problems, [], format);
+  }
+  // The same bytes checked against a manuscript where the kept scene no longer holds that text: the archived opening is a leak.
+  const out = await exportBook(root, 'markdown', {});
+  const m = await assembleManuscript(copyBook(), {});
+  const v = await verifyExport(out.bytes, 'markdown', m);
+  assert.ok(v.problems.some((p) => /excluded scene scene_01S50000000000000000000007 appears/.test(p)), JSON.stringify(v.problems));
+});
