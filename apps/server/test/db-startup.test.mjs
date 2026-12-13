@@ -241,11 +241,11 @@ test('the command line: refusals exit 2 and never print a password; shared mode 
   assert.match(shared.stderr, /no owner yet/);
 });
 
-test('the command line: serve --database starts, serves the scene and the status, and a write is in the database after the process is gone', async () => {
+for (const databaseOnly of [false, true]) test('command line persists writes after shutdown, databaseOnly=' + databaseOnly, async () => {
   const url = await freshDatabaseUrl();
   await importInto(url);
   const copy = await tempDir('sf-dbstart-copy-');
-  const proc = await startServer(copy, ['--database', url]);
+  const proc = await startServer(copy, ['--database', url, ...(databaseOnly ? ['--database-only'] : [])]);
   let written;
   try {
     const scene = await asMember(proc.port, 'GET', sceneUrl);
@@ -256,6 +256,7 @@ test('the command line: serve --database starts, serves the scene and the status
     const made = await asMember(proc.port, 'POST', `/api/books/${BOOK}/entries`, { type: 'ship', name: 'Process Star' });
     assert.equal(made.status, 201, made.text);
     written = `${BOOK_DIR}/${made.json.path}`;
+    if (databaseOnly) assert.deepEqual(await diskFiles(copy), new Map());
   } finally {
     await proc.stop();
   }
@@ -265,5 +266,36 @@ test('the command line: serve --database starts, serves the scene and the status
     assert.match((await store.readFile(written))?.bytes.toString('utf8') ?? '', /Process Star/);
   } finally {
     await db.close();
+  }
+});
+
+test('database-only saves survive restart and support Markdown backup without a disk mirror', async () => {
+  const url = await freshDatabaseUrl();
+  await importInto(url);
+  const t = await bootDb({ url, databaseOnly: true });
+  let rel;
+  try {
+    const scene = (await t.member('GET', sceneUrl)).json;
+    const edit = { body: scene.body + '\nSaved in the database.\n', base_sha256: scene.sha256 };
+    const saved = await t.member('PUT', sceneUrl + '/body', edit);
+    assert.equal(saved.status, 200, saved.text);
+    assert.equal((await t.member('PUT', sceneUrl + '/body', { ...edit, body: 'stale' })).status, 409);
+    const r = await t.member('POST', `/api/books/${BOOK}/entries`, { type: 'ship', name: 'Corvid Star' });
+    assert.equal(r.status, 201, r.text);
+    rel = `${BOOK_DIR}/${r.json.path}`;
+    assert.match((await t.store.readFile(rel)).bytes.toString(), /Corvid Star/);
+    const backup = await t.member('GET', `/api/books/${BOOK}/backup`);
+    assert.equal(backup.status, 200, backup.text.slice(0, 200));
+    assert.ok(backup.text.includes(r.json.path));
+    assert.deepEqual((await fs.readdir(t.root, { recursive: true })).filter(p => p.endsWith('.md')), []);
+  } finally {
+    await t.stop();
+  }
+  const again = await bootDb({ url, databaseOnly: true });
+  try {
+    assert.match((await again.member('GET', sceneUrl)).json.body, /Saved in the database/);
+    assert.match((await again.store.readFile(rel)).bytes.toString(), /Corvid Star/);
+  } finally {
+    await again.stop();
   }
 });

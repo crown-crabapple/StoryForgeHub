@@ -1,6 +1,6 @@
 // Low-level file operations: hashing, fsync'd writes, atomic replace, directory creation.
 import crypto from 'node:crypto';
-import { mkdir, open, readFile, rename, stat } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, stat } from './library-fs.mjs';
 import path from 'node:path';
 
 /** @param {Buffer} buf */

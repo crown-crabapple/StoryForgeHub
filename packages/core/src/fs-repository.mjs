@@ -1,7 +1,7 @@
 // FsRepository: the only core module that reads project files. Reads only; caches nothing.
 // Every change goes through fs-writes.mjs -> @storyforge/store.
 import { createHash } from 'node:crypto';
-import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath, stat } from '@storyforge/format/library-fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { checkContinuity, readSettings } from '@storyforge/continuity';

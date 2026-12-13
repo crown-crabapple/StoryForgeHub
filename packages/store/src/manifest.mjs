@@ -1,7 +1,7 @@
 // The list of a book's syncable files (ADR 0016): book-relative path, sha256 and size, sorted by path.
 // Never listed: top-level .storyforge/ and .storyforge-lock, top-level provenance/, dot-entries, *.sf-tmp temp files, symbolic links.
 import { createHash } from 'node:crypto';
-import { lstat, readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile } from './library-fs.mjs';
 import path from 'node:path';
 
 /**

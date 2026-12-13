@@ -32,7 +32,7 @@ export function BackupDialog({ book, onClose, fetchImpl }) {
       <h2>Back up book</h2>
       <form onSubmit={submit} noValidate>
         <p>
-          This saves every file of the book in one .zip file. You can restore it from the library page, on this or another computer.
+          Download a ZIP with the book’s Markdown (.md) files and assets. You can restore it from the library page, on this or another computer.
         </p>
         <div className="field">
           <label className="choice">

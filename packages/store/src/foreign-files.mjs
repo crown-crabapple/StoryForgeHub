@@ -1,7 +1,7 @@
 // Writes for files and folders that are not part of any book's journaled tree: a backup restored into a new folder, and an export or
 // backup file written where the user asked. Nothing here touches a book that already exists.
 import crypto from 'node:crypto';
-import { mkdir, open, readdir, rename, rm, rmdir } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, rm, rmdir } from './library-fs.mjs';
 import path from 'node:path';
 import { notifyWrite } from './write-hooks.mjs';
 import { currentActor } from './actor.mjs';

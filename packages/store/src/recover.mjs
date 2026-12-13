@@ -1,6 +1,6 @@
 // Recovery: settle journal entries that are still `pending` (see the M01-J02 contract table).
 // Never deletes a file; writes a project file only to restore a trashed copy.
-import { copyFile, mkdir, readdir } from 'node:fs/promises';
+import { copyFile, mkdir, readdir } from './library-fs.mjs';
 import path from 'node:path';
 import { absOf, atomicWrite, kindOf, moveFile, readOrNull, sha256 } from './atomic.mjs';
 import { listJournal, writeJournal } from './journal.mjs';

@@ -2,7 +2,7 @@
 // already has (modes made of built-in views, colour themes, panel layouts). It contributes nothing until the owner approves it (the server's approval store).
 // StoryForge never runs extension code. Parsing is pure; loadExtensions reads the folder (read-only). `_extensions/` is not a book: the scanner skips it.
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile } from './library-fs.mjs';
 import path from 'node:path';
 import { isDirectory, isFile, listDirs } from './fs.mjs';
 import { isValidId, isValidSlug } from './ids.mjs';

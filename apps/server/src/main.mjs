@@ -308,6 +308,8 @@ async function runServer() {
   // Database mode: the library folder is the private on-disk copy of a database library. Migrate, claim the folder, settle the journals, rebuild the copy and attach the
   // write-through BEFORE anything reads the folder (the shared data below included). The library lock is taken first so a second server cannot rebuild the copy under this one.
   const databaseUrl = flagValue('--database') ?? process.env.STORYFORGE_DATABASE;
+  const databaseOnly = argv.includes('--database-only');
+  if (databaseOnly && !databaseUrl) fail('--database-only needs --database', 2);
   if (!databaseUrl && flagValue('--library-id') !== undefined) fail('--library-id only works with --database', 2);
   /** @type {Awaited<ReturnType<typeof startDatabaseMode>> | null} */
   let dbState = null;
@@ -323,7 +325,7 @@ async function runServer() {
     await writeNewTree(config.libraryRoot, () => []).catch((e) => fail(`cannot create the library folder ${config.libraryRoot}: ${e.message}`, 2)); // a no-op for a folder that exists
     dbLock = await takeLock(config.port);
     try {
-      dbState = await startDatabaseMode({ url: databaseUrl, libraryId: flagValue('--library-id') ?? 'main', libraryRoot: config.libraryRoot, sharedDir });
+      dbState = await startDatabaseMode({ databaseOnly, url: databaseUrl, libraryId: flagValue('--library-id') ?? 'main', libraryRoot: config.libraryRoot, sharedDir });
     } catch (e) {
       if (e instanceof DatabaseStartError) return fail(e.message, 2);
       throw e;
@@ -339,7 +341,7 @@ async function runServer() {
   }
   const lock = dbLock ?? (await takeLock(config.port));
 
-  const repository = createFsRepository(config.libraryRoot, dbState ? { onOutsideChange: dbState.onOutsideChange } : undefined);
+  const repository = createFsRepository(config.libraryRoot, databaseOnly ? { watch: false, pollMs: 0 } : dbState ? { onOutsideChange: dbState.onOutsideChange } : undefined);
   try {
     await repository.libraryInfo();
   } catch (e) {

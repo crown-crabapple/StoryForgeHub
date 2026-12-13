@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.mjs",
+    "./library-fs": "./src/library-fs.mjs",
     "./rich": "./src/rich.mjs",
     "./story-ref": "./src/story-ref.mjs"
   },

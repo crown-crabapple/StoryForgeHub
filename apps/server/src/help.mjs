@@ -63,6 +63,7 @@ Options
   --compare <A> <B>           import-legacy: say whether two libraries are byte-identical (ignores .storyforge/; read-only; exit 1 when they differ).
   --report <file.md>          import-legacy: write the report (plan, or reconciliation) to this new file instead of printing it.
   --database <url>            serve, shared init, shared reset-owner, audit verify, db: postgres://..., pglite:memory or pglite:<folder> (or the STORYFORGE_DATABASE variable). The password is never printed.
+  --database-only             serve with --database using a RAM working copy. Use db export for a Markdown backup.
   --library-id <id>           serve, db: which library in the database (default main).
   --shared-data <dir>         also db import: the shared-mode data folder (users.json, audit.jsonl, ...) to import with the library.
   --shared-out <dir>          db export: write the shared-mode documents to this new or empty folder.

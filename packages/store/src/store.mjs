@@ -1,3 +1,4 @@
+import { indexPath } from './library-fs.mjs';
 // The single writer. Every change to a project file goes through `openStore(root).batch(...)`
 // (or one of the single-call wrappers, which are one-call batches).
 //
@@ -5,7 +6,7 @@
 // already queued, then the whole batch is applied at once under one journal entry. That is what
 // makes a batch all-old or all-new after a crash (the journal lists every file up front).
 import { watch as fsWatch } from 'node:fs';
-import { readdir, rmdir } from 'node:fs/promises';
+import { readdir, rmdir } from './library-fs.mjs';
 import path from 'node:path';
 import { absOf, atomicWrite, fsyncDir, kindOf, mkdirTracked, moveFile, readOrNull, sha256, tmpOf, writeSynced } from './atomic.mjs';
 import { escapesRoot } from './contain.mjs';
@@ -434,7 +435,8 @@ export async function openStore(projectRoot, { recover: doRecover = true } = {})
         return fail('OUTSIDE_ROOT');
       }
       return withRootLock(root, async () => {
-        await atomicWrite(path.join(root, '.storyforge', name), bytes);
+        const file = path.join(root, '.storyforge', name);
+        await atomicWrite(name === 'index.sqlite' ? indexPath(file) : file, bytes);
         return { ok: true, code: 'OK', sha256: sha256(bytes) };
       });
     },

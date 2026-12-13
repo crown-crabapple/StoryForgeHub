@@ -2,7 +2,7 @@
 // database does not have, and leaves every `.storyforge/` cache alone except `.storyforge/revisions/`, which is restored from the database.
 // Sanctioned filesystem reader and writer (see eslint.config.mjs). Every file is written atomically (temporary file, then rename).
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rename, rmdir, unlink, writeFile } from '@storyforge/store/library-fs';
 import path from 'node:path';
 import { sha256 } from './document-store.mjs';
 

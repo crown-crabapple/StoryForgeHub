@@ -1,5 +1,5 @@
 // Read-only filesystem helpers. Dot-entries (including .storyforge/) are never visited.
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from './library-fs.mjs';
 import path from 'node:path';
 
 /** @param {string} p */

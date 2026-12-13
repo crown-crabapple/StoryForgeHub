@@ -1,7 +1,7 @@
 // Build index.sqlite in memory from the Markdown files. Nothing is written here: the caller gets bytes.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { readFileSync } from '@storyforge/format/library-fs';
+import { readFile, stat } from '@storyforge/format/library-fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { extractLinks, isFile, loadDoc, validate, walkMarkdown, walkSharedMarkdown } from '@storyforge/format';

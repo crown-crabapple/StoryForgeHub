@@ -2,7 +2,7 @@
 // Reads the receipt files of a book folder directly (read-only); never writes into the book. Receipts are records: nothing here
 // decides who wrote or owns any text.
 import crypto from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir } from '@storyforge/format/library-fs';
 import path from 'node:path';
 import { loadDoc } from '@storyforge/format';
 import { writeZip } from './zip.mjs';

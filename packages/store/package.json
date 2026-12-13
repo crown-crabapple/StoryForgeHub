@@ -5,7 +5,10 @@
   "description": "StoryForge single writer: journaled atomic saves, trash, conflict detection and recovery",
   "license": "AGPL-3.0-only",
   "type": "module",
-  "exports": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./library-fs": "./src/library-fs.mjs"
+  },
   "scripts": {
     "test": "node --import ../../scripts/test-isolate-config.mjs --test \"test/*.test.mjs\""
   },
@@ -13,6 +16,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@storyforge/format": "0.3.0"
+    "@storyforge/format": "0.3.0",
+    "memfs": "4.80.1"
   }
 }

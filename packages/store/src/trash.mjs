@@ -1,5 +1,5 @@
 // Trash layout: .storyforge/trash/<opId>/<rel>. Nothing in the trash is ever deleted.
-import { mkdir } from 'node:fs/promises';
+import { mkdir } from './library-fs.mjs';
 import path from 'node:path';
 import { absOf, fsyncDir, moveFile, writeSynced } from './atomic.mjs';
 

@@ -4,7 +4,7 @@
 //   3. rename the staged folder to its place (an atomic directory rename); refuse if the place appeared meanwhile
 // Anything that goes wrong moves the staged folder to .storyforge/trash/<opId>/ (nothing is deleted).
 // A crash leaves a pending journal entry; recovery (recover.mjs) moves a leftover staged folder to the trash.
-import { mkdir, readdir } from 'node:fs/promises';
+import { mkdir, readdir } from './library-fs.mjs';
 import path from 'node:path';
 import { validate } from '@storyforge/format';
 import { absOf, fsyncDir, kindOf, moveFile, sha256, writeSynced } from './atomic.mjs';

@@ -1,6 +1,6 @@
 // Journal: .storyforge/journal/<opId>.json, one file per op, rewritten atomically per state change.
 import crypto from 'node:crypto';
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from './library-fs.mjs';
 import path from 'node:path';
 import { fsyncDir, moveFile, writeSynced } from './atomic.mjs';
 import { trashDir } from './trash.mjs';

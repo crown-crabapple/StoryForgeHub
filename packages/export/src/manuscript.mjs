@@ -1,5 +1,5 @@
 // assembleManuscript: the reader's view of a book, built from the canonical files (read-only).
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from '@storyforge/format/library-fs';
 import path from 'node:path';
 import { editionsOf, extractDocs, loadDoc, pickEdition, validate } from '@storyforge/format';
 import { ExportError, cleanBody, sceneKey } from './text.mjs';

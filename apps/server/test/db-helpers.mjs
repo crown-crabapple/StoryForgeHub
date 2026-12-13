@@ -72,13 +72,13 @@ export async function diskFiles(root) {
  * @param {{ url: string, libraryId?: string, copy?: string, sharedDir?: string | null, watch?: boolean, profile?: string }} o
  * @returns the server, its port, the database store, the copy folder, the log lines the database mode printed, and `stop()`
  */
-export async function bootDb({ url, libraryId = 'main', copy, sharedDir = null, watch = false, profile } = {}) {
+export async function bootDb({ url, databaseOnly = false, libraryId = 'main', copy, sharedDir = null, watch = false, profile } = {}) {
   const config = await tempDir('sf-dbstart-config-');
   Object.assign(process.env, { APPDATA: path.join(config, 'AppData'), XDG_CONFIG_HOME: path.join(config, 'xdg') });
   const root = copy ?? (await tempDir('sf-dbstart-copy-'));
   /** @type {string[]} */
   const logs = [];
-  const mode = await startDatabaseMode({ url, libraryId, libraryRoot: root, sharedDir, log: (l) => logs.push(l) });
+  const mode = await startDatabaseMode({ url, databaseOnly, libraryId, libraryRoot: root, sharedDir, log: (l) => logs.push(l) });
   const repository = createFsRepository(root, { ...(watch ? { debounceMs: 40, maxWaitMs: 150, pollMs: 0 } : { watch: false, pollMs: 0 }), onOutsideChange: mode.onOutsideChange });
   const server = createServer({ repository, profile: profile ?? `dbstart-${process.hrtime.bigint()}`, database: mode.status });
   const port = await listen(server);

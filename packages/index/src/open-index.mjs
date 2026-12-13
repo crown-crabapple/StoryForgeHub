@@ -1,6 +1,7 @@
+import { indexPath } from '@storyforge/format/library-fs';
 // openIndex(bookRoot, { store }): status, build, refresh and read access for one book's index.
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from '@storyforge/format/library-fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { buildIndex, buildReconciled } from './build.mjs';
@@ -53,7 +54,7 @@ export function openIndex(bookRoot, { store, libraryRoot, validate } = /** @type
   const root = path.resolve(bookRoot);
   const validateRoot = libraryRoot ? path.resolve(libraryRoot) : root;
   const bookPath = path.relative(validateRoot, root).split(path.sep).join('/');
-  const dbFile = path.join(root, '.storyforge', INDEX_FILE);
+  const dbFile = indexPath(path.join(root, '.storyforge', INDEX_FILE));
   /** @type {Map<string, any>} per-file parse cache, so refresh() re-reads only what changed */
   const cache = new Map();
   /** @type {Promise<any> | null} */

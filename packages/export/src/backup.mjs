@@ -7,7 +7,7 @@
 // Restore refuses the whole archive before writing a single byte (every check below runs first), then writes into a hidden temp folder
 // beside the target and renames it into place (writeNewTree in @storyforge/store, the only package that writes files).
 import crypto from 'node:crypto';
-import { readFile, readdir, readlink, realpath } from 'node:fs/promises';
+import { readFile, readdir, readlink, realpath } from '@storyforge/format/library-fs';
 import path from 'node:path';
 import { loadDoc, validate } from '@storyforge/format';
 import { writeNewTree, writeOutFile } from '@storyforge/store';

@@ -1,6 +1,6 @@
 # StoryForge
 
-StoryForge is a Markdown-first novel studio. You write in a web app that runs on your own computer (or on a server you run for a group). Every book is a plain folder of
+StoryForge is a Markdown-first novel studio. You write in a web app that runs on your own computer (or on a server you run for a group). In folder mode, every book is a plain folder of
 Markdown files with a small amount of front matter, so the folder is the whole project: you can read it, back it up, version it and open it in any editor without StoryForge.
 
 It has a manuscript editor with a scene tree and boards, a Codex of characters, places and things, timelines and threads, a continuity checker that points at the exact lines
@@ -12,7 +12,7 @@ HTTP API and webhooks for your own tools.
 - No paywalls.
 - No mandatory telemetry (none at all).
 - No account required in personal mode.
-- Markdown is canonical and the folder is the whole project.
+- Folder mode keeps the whole project in Markdown. [Database-only mode](docs/database-only.md) saves to PostgreSQL or PGlite and exports Markdown backups on demand.
 - AI is off until configured, and nothing is sent without preview and Send.
 - Receipts are private.
 

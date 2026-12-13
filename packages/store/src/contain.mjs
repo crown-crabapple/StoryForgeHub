@@ -1,5 +1,5 @@
 // Realpath containment: does a root-relative path, after following symlinks, still lead inside the root?
-import { lstat, realpath } from 'node:fs/promises';
+import { lstat, realpath } from './library-fs.mjs';
 import path from 'node:path';
 
 const MISSING = new Set(['ENOENT', 'ENOTDIR']);

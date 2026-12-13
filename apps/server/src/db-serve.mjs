@@ -1,3 +1,4 @@
+import { mountLibrary } from '@storyforge/store/library-fs';
 // `serve --database <url>`: the database is the source of truth and the library folder is its private on-disk copy (H0 section 2.0).
 // Startup order matters for crash safety: open + migrate, claim the folder (marker), settle what a crash left half-done on disk (store journal recovery),
 // make the folder match the database (database wins), and only then attach the write-through sink, so every later store write goes to the database first.
@@ -27,7 +28,7 @@ async function recoverCopy(root) {
 }
 
 /**
- * @param {{ url: string, libraryId?: string, libraryRoot: string, sharedDir?: string | null, log?: (line: string) => void }} o
+ * @param {{ url: string, databaseOnly?: boolean, libraryId?: string, libraryRoot: string, sharedDir?: string | null, log?: (line: string) => void }} o
  * @returns {Promise<{
  *   db: import('@storyforge/db').Database,
  *   store: ReturnType<typeof createDocumentStore>,
@@ -38,7 +39,8 @@ async function recoverCopy(root) {
  * }>}
  * @throws {DatabaseStartError}
  */
-export async function startDatabaseMode({ url, libraryId = 'main', libraryRoot, sharedDir = null, log = say }) {
+export async function startDatabaseMode({ url, databaseOnly = false, libraryId = 'main', libraryRoot, sharedDir = null, log = say }) {
+  let unmount;
   const root = path.resolve(libraryRoot);
   const shown = redactUrl(url);
   /** @type {import('@storyforge/db').Database} */
@@ -67,11 +69,14 @@ export async function startDatabaseMode({ url, libraryId = 'main', libraryRoot, 
       const sc = await claimSharedDir({ dir: sharedDir, store });
       if (!sc.ok) throw new DatabaseStartError(SHARED_REFUSAL(sharedDir, sc.files));
     }
-    await recoverCopy(root);
+    if (databaseOnly) {
+      if (url === 'pglite:memory') throw new DatabaseStartError('Database-only storage needs a persistent database');
+      unmount = await mountLibrary(root);
+    } else await recoverCopy(root);
     const made = await materialize({ store, dir: root, ...(sharedDir ? { sharedDir } : {}) });
     attachDatabase(root, store);
     if (sharedDir) attachSharedDatabase(sharedDir, store);
-    log(`Database ${shown}, library "${libraryId}": ${made.unchanged + made.written} files in ${root} (${made.written} written, ${made.removed} removed)`);
+    log(`Database ${shown}, library "${libraryId}": ${made.unchanged + made.written} files in ${databaseOnly ? 'memory' : root} (${made.written} written, ${made.removed} removed)`);
 
     // An outside change to the copy is never an author edit: the database version is put back before the index or the receipts see it.
     let chain = Promise.resolve();
@@ -95,11 +100,13 @@ export async function startDatabaseMode({ url, libraryId = 'main', libraryRoot, 
       async close() {
         await chain;
         detachDatabase(root);
+        unmount?.();
         if (sharedDir) detachSharedDatabase(sharedDir);
         await db.close().catch(() => {});
       },
     };
   } catch (e) {
+    unmount?.();
     await db.close().catch(() => {});
     if (e instanceof DatabaseStartError) throw e;
     throw new DatabaseStartError(`database start failed: ${redactUrl(e instanceof Error ? e.message : String(e))}`);

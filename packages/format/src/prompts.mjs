@@ -4,7 +4,7 @@ import path from 'node:path';
 import { isDirectory, isFile, readText, byCodePoint } from './fs.mjs';
 import { isValidId, isValidSlug } from './ids.mjs';
 import { parseText } from './frontmatter.mjs';
-import { readdir } from 'node:fs/promises';
+import { readdir } from './library-fs.mjs';
 
 export const PROMPT_SCHEMA = 'storyforge.prompt/v1';
 export const WORKFLOW_SCHEMA = 'storyforge.prompt-workflow/v1';
