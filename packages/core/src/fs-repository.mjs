@@ -218,18 +218,22 @@ function explain(d) {
 
 /**
  * @param {string} libraryRoot
- * @param {import('./watcher.mjs').WatchOptions & { watcher?: import('./watcher.mjs').WatchOptions, onOutsideChange?: (dir: string, rels: string[]) => Promise<void> }} [options]
+ * @param {import('./watcher.mjs').WatchOptions & { watcher?: import('./watcher.mjs').WatchOptions, onOutsideChange?: (dir: string, rels: string[]) => Promise<void>, inMemory?: boolean }} [options]
  *   Watching is on by default. Tests can pass `{ watch: false | 'fail', pollMs }` (also accepted under `watcher`),
  *   `debounceMs` and `maxWaitMs`. Call `close()` to stop the watchers and timers (and write the pending writing log).
  *   `clock: () => number | Date` is the time used for the writing log's dates, revision stamps and snapshot timing;
  *   `activityFlushMs` (default 60 000) is how often the writing log is flushed.
  *   `onOutsideChange` (database mode, apps/server db-serve.mjs) is called by the watcher for changes made outside the app, before the index sees them (see watcher.mjs).
+ *   `inMemory: true` (serve --database-only): the library is held in memory, so the shared validate() result is kept without a live watcher.
  * @returns {FileRepository}
  */
 export function createFsRepository(libraryRoot, options = {}) {
   const root = path.resolve(libraryRoot);
   // Reads share one always-fresh validate() result (validate-cache.mjs); writes call validate() themselves so they always see the disk.
-  const vcache = createValidateCache({ root, isLive: () => watcher.isLive() });
+  // `inMemory` (serve --database-only): the library lives in this process's memory, so nothing outside the app can change it and every write
+  // the app makes reports itself (onWrite below). The cache stays on without a watcher, which that mode does not run.
+  const inMemory = options.inMemory === true;
+  const vcache = createValidateCache({ root, isLive: () => inMemory || watcher.isLive() });
   const readValidate = () => vcache.get();
   const sameTree = (a, b) => {
     const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
