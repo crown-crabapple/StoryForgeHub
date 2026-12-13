@@ -19,11 +19,11 @@ const PUBLIC = 'https://write.example.org';
 const viaProxy = { headers: { Host: 'write.example.org' } }; // what the reverse proxy forwards
 
 test('planStart: the defaults of the container, and every refusal', () => {
-  assert.deepEqual(planStart({}), { ok: true, mode: 'shared', host: '0.0.0.0', port: '4317', library: '/library', sharedData: '/shared-data', publicUrl: null, owner: null, database: false, libraryId: null });
+  assert.deepEqual(planStart({}), { ok: true, mode: 'shared', host: '0.0.0.0', port: '4317', library: '/library', sharedData: '/shared-data', publicUrl: null, owner: null, database: false, databaseOnly: false, libraryId: null });
   const personal = planStart({ STORYFORGE_MODE: 'personal', STORYFORGE_OWNER: 'ilse', STORYFORGE_PUBLIC_URL: PUBLIC });
-  assert.deepEqual(personal, { ok: true, mode: 'personal', host: '127.0.0.1', port: '4317', library: '/library', sharedData: '/shared-data', publicUrl: null, owner: null, database: false, libraryId: null });
+  assert.deepEqual(personal, { ok: true, mode: 'personal', host: '127.0.0.1', port: '4317', library: '/library', sharedData: '/shared-data', publicUrl: null, owner: null, database: false, databaseOnly: false, libraryId: null });
   const shared = planStart({ STORYFORGE_OWNER: 'ilse', STORYFORGE_PUBLIC_URL: PUBLIC, STORYFORGE_PORT: '5000', STORYFORGE_HOST: '127.0.0.1' });
-  assert.deepEqual(shared, { ok: true, mode: 'shared', host: '127.0.0.1', port: '5000', library: '/library', sharedData: '/shared-data', publicUrl: PUBLIC, owner: 'ilse', database: false, libraryId: null });
+  assert.deepEqual(shared, { ok: true, mode: 'shared', host: '127.0.0.1', port: '5000', library: '/library', sharedData: '/shared-data', publicUrl: PUBLIC, owner: 'ilse', database: false, databaseOnly: false, libraryId: null });
   assert.match(planStart({ STORYFORGE_MODE: 'personal', STORYFORGE_HOST: '0.0.0.0' }).message, /refused in personal mode/);
   assert.equal(planStart({ STORYFORGE_MODE: 'personal', STORYFORGE_HOST: 'localhost' }).ok, true);
   assert.match(planStart({ STORYFORGE_MODE: 'team' }).message, /personal or shared/);
@@ -52,6 +52,15 @@ test('planStart: STORYFORGE_DATABASE switches database mode on, STORYFORGE_LIBRA
 });
 
 const SHARED_FIXTURE = path.join(HOSTED, 'shared-data');
+test('planStart: STORYFORGE_DATABASE_ONLY turns on --database-only, needs a database and is validated', () => {
+  const url = 'postgres://sf:secret@127.0.0.1:5432/storyforge';
+  assert.equal(planStart({ STORYFORGE_DATABASE: url }).databaseOnly, false, 'off unless asked for');
+  for (const on of ['1', 'true', 'YES', ' yes ']) assert.equal(planStart({ STORYFORGE_DATABASE: url, STORYFORGE_DATABASE_ONLY: on }).databaseOnly, true, on);
+  for (const off of ['0', 'false', 'no', '']) assert.equal(planStart({ STORYFORGE_DATABASE: url, STORYFORGE_DATABASE_ONLY: off }).databaseOnly, false, off);
+  assert.deepEqual(planStart({ STORYFORGE_DATABASE_ONLY: '1' }), { ok: false, message: 'STORYFORGE_DATABASE_ONLY only works with STORYFORGE_DATABASE' });
+  assert.match(planStart({ STORYFORGE_DATABASE: url, STORYFORGE_DATABASE_ONLY: 'maybe' }).message, /STORYFORGE_DATABASE_ONLY must be/);
+});
+
 const dbPlan = (url, sharedData) => planStart({ STORYFORGE_DATABASE: url, STORYFORGE_SHARED_DATA: sharedData });
 
 test('checkOwner (file mode): reads the owner from the shared folder; an empty folder has none', async () => {

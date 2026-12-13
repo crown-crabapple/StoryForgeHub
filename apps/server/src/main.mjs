@@ -341,7 +341,7 @@ async function runServer() {
   }
   const lock = dbLock ?? (await takeLock(config.port));
 
-  const repository = createFsRepository(config.libraryRoot, databaseOnly ? { watch: false, pollMs: 0 } : dbState ? { onOutsideChange: dbState.onOutsideChange } : undefined);
+  const repository = createFsRepository(config.libraryRoot, databaseOnly ? { watch: false, pollMs: 0, inMemory: true } : dbState ? { onOutsideChange: dbState.onOutsideChange } : undefined);
   try {
     await repository.libraryInfo();
   } catch (e) {

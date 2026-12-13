@@ -12,6 +12,8 @@
 //   STORYFORGE_DATABASE     optional: postgres://... (docs/database.md). The database is then the source of truth: STORYFORGE_LIBRARY is its private on-disk
 //                           copy (an empty folder the first time) and the shared data is the database's. The URL stays in the environment, never on a command line.
 //   STORYFORGE_LIBRARY_ID   with STORYFORGE_DATABASE: which library in the database (default main)
+//   STORYFORGE_DATABASE_ONLY with STORYFORGE_DATABASE: 1 / true / yes serves with --database-only (docs/database-only.md): the working copy is kept in memory,
+//                           not on disk. STORYFORGE_LIBRARY then only holds the lock and the database marker. 0 / false / no or unset: the on-disk copy.
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -21,7 +23,7 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
 /**
  * What the environment asks for. Pure, so a test can check every refusal.
  * @param {Record<string, string | undefined>} env
- * @returns {{ ok: true, mode: 'personal' | 'shared', host: string, port: string, library: string, sharedData: string, publicUrl: string | null, owner: string | null, database: boolean, libraryId: string | null }
+ * @returns {{ ok: true, mode: 'personal' | 'shared', host: string, port: string, library: string, sharedData: string, publicUrl: string | null, owner: string | null, database: boolean, databaseOnly: boolean, libraryId: string | null }
  *   | { ok: false, message: string }}
  */
 export function planStart(env) {
@@ -38,7 +40,11 @@ export function planStart(env) {
   const libraryId = text('STORYFORGE_LIBRARY_ID');
   if (libraryId !== null && !database) return { ok: false, message: 'STORYFORGE_LIBRARY_ID only works with STORYFORGE_DATABASE' };
   if (libraryId !== null && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(libraryId)) return { ok: false, message: `STORYFORGE_LIBRARY_ID must be a-z, 0-9 and hyphens, not "${libraryId}"` };
-  return { ok: true, mode, host, port, library: text('STORYFORGE_LIBRARY') ?? '/library', sharedData: text('STORYFORGE_SHARED_DATA') ?? '/shared-data', publicUrl: mode === 'shared' ? text('STORYFORGE_PUBLIC_URL') : null, owner: mode === 'shared' ? text('STORYFORGE_OWNER') : null, database, libraryId };
+  const onlyText = text('STORYFORGE_DATABASE_ONLY')?.toLowerCase() ?? null;
+  if (onlyText !== null && !['1', 'true', 'yes', '0', 'false', 'no'].includes(onlyText)) return { ok: false, message: `STORYFORGE_DATABASE_ONLY must be 1, true, yes, 0, false or no, not "${onlyText}"` };
+  const databaseOnly = onlyText === '1' || onlyText === 'true' || onlyText === 'yes';
+  if (databaseOnly && !database) return { ok: false, message: 'STORYFORGE_DATABASE_ONLY only works with STORYFORGE_DATABASE' };
+  return { ok: true, mode, host, port, library: text('STORYFORGE_LIBRARY') ?? '/library', sharedData: text('STORYFORGE_SHARED_DATA') ?? '/shared-data', publicUrl: mode === 'shared' ? text('STORYFORGE_PUBLIC_URL') : null, owner: mode === 'shared' ? text('STORYFORGE_OWNER') : null, database, databaseOnly, libraryId };
 }
 
 /**
@@ -98,7 +104,7 @@ async function main() {
     }
   }
 
-  const args = [MAIN, 'serve', ...common, ...(plan.mode === 'shared' ? ['--shared', '--host', plan.host, ...sharedArgs] : [])];
+  const args = [MAIN, 'serve', ...common, ...(plan.databaseOnly ? ['--database-only'] : []), ...(plan.mode === 'shared' ? ['--shared', '--host', plan.host, ...sharedArgs] : [])];
   const child = spawn(node, args, { stdio: 'inherit' });
   // as the container's first process this one gets the stop signal; the server closes cleanly on it
   for (const sig of /** @type {const} */ (['SIGTERM', 'SIGINT'])) process.on(sig, () => child.kill(sig));
