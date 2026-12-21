@@ -463,3 +463,15 @@
   content: '→ ';
   color: var(--muted);
 }
+
+/* Entry gallery: reference art, maps and sketches of a Codex entry */
+.gallery-card { display: grid; gap: var(--s3); }
+.gallery-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
+.gallery-item { display: grid; gap: var(--s1); align-content: start; min-width: 0; }
+.gallery-thumb { display: block; aspect-ratio: 4 / 3; border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; background: var(--surface-sunken); }
+.gallery-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gallery-missing { display: flex; align-items: center; justify-content: center; padding: var(--s2); font-size: var(--fs-12); color: var(--muted); overflow-wrap: anywhere; text-align: center; }
+.gallery-caption { margin: 0; font-size: var(--fs-13); overflow-wrap: anywhere; }
+.gallery-actions { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.gallery-caption-form { display: grid; gap: var(--s2); }

@@ -5,6 +5,7 @@ import { researchForEntry } from '../notes/model.js';
 import { LabelFilter } from '../world/LabelChip.jsx';
 import { SCOPES } from '../world/model.js';
 import { CanonCard } from '../world/entry/CanonCard.jsx';
+import { GalleryCard } from '../world/entry/GalleryCard.jsx';
 import { chapterIdOfSelection, outlineChapters, outlineScenes } from '../world/entry/canon-model.js';
 import { EntryHeader } from '../world/entry/EntryHeader.jsx';
 import { NarrativeInspector } from '../world/entry/NarrativeInspector.jsx';
@@ -233,6 +234,7 @@ export function CodexPage({
               <div className="entry-page-cols">
                 <div className="entry-page-main">
                   {detail}
+                  <GalleryCard key={`gallery:${openEntry.id}`} bookId={bookId} entry={openEntry} onSave={!openEntry.archived && !openEntry.shared ? act.onSaveFields : undefined} />
                   <CanonCard key={`canon:${openEntry.id}`} bookId={bookId} entry={openEntry} scenes={outlineScenes(outline)} onSave={!openEntry.archived ? act.onSaveFields : undefined} />
                   <TimelineCard key={`states:${openEntry.id}`} entry={openEntry} chapters={stateChapters} onSave={!openEntry.archived ? act.onSaveFields : undefined} />
                 </div>

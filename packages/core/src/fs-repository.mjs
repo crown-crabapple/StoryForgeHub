@@ -1248,6 +1248,10 @@ export function createFsRepository(libraryRoot, options = {}) {
           fields: doc.fm.fields && typeof doc.fm.fields === 'object' && !Array.isArray(doc.fm.fields) ? doc.fm.fields : {},
           image,
           image_url: c.state === 'image' ? `/api/books/${encodeURIComponent(bookId)}/entries/${encodeURIComponent(id)}/image?v=${(await coverSha(c)).slice(0, 8)}` : null,
+          // the gallery: each image with the address that serves it (a series entry's files are not in this book, so they get none)
+          images: (Array.isArray(doc.fm.images) ? doc.fm.images : [])
+            .filter((im) => im && typeof im.path === 'string' && im.path !== '')
+            .map((im) => ({ path: im.path, ...(typeof im.caption === 'string' && im.caption !== '' ? { caption: im.caption } : {}), url: isShared ? null : `/api/books/${encodeURIComponent(bookId)}/attachments?path=${encodeURIComponent(im.path)}` })),
           first_appearance: str(doc.fm.first_appearance),
           // v3 Phase 9 M3: canon level, confirmed facts and named states (malformed items are left out; the validator reports them)
           canon_level: ['primary', 'secondary', 'tentative'].includes(doc.fm.canon_level) ? doc.fm.canon_level : null,

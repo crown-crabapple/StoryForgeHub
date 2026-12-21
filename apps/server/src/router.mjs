@@ -2003,7 +2003,8 @@ async function handleStructure(repository, match, body, ctx = {}) {
       if (body.first_appearance !== undefined && body.first_appearance !== null && typeof body.first_appearance !== 'string') return badRequest('first_appearance must be a scene id or null');
       if (body.image !== undefined && body.image !== null && typeof body.image !== 'string') return badRequest('image must be a path under assets/ or null');
       if (body.canon_level !== undefined && body.canon_level !== null && typeof body.canon_level !== 'string') return badRequest('canon_level must be primary, secondary, tentative or null');
-      const r = await repository.setEntryFields(bookId, /** @type {string} */ (match.entryId), { canonLevel: body.canon_level, facts: body.facts, states: body.states, name: body.name, status: body.status, role: body.role, aliases: body.aliases, fields: body.fields, related: body.related, labels: body.labels, firstAppearance: body.first_appearance, image: body.image, dryRun, baseSha256: body.base_sha256 });
+      if (body.images !== undefined && !Array.isArray(body.images)) return badRequest('images must be a list of { path, caption? }');
+      const r = await repository.setEntryFields(bookId, /** @type {string} */ (match.entryId), { canonLevel: body.canon_level, facts: body.facts, states: body.states, name: body.name, status: body.status, role: body.role, aliases: body.aliases, fields: body.fields, related: body.related, labels: body.labels, firstAppearance: body.first_appearance, image: body.image, images: body.images, dryRun, baseSha256: body.base_sha256 });
       return respond(r, 200, structureBody);
     }
     case 'entry-slug': {

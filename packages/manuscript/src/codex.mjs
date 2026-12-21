@@ -289,15 +289,18 @@ export function createEntry(bookRoot, args = {}) {
  */
 export function setEntryFields(bookRoot, ref, args = {}) {
   return guarded(async () => {
-    const { name, status, role, aliases, fields, related, labels, firstAppearance, image, canonLevel, facts, states, dryRun = false, baseSha256, scope = 'book' } = args ?? {};
+    const { name, status, role, aliases, fields, related, labels, firstAppearance, image, images, canonLevel, facts, states, dryRun = false, baseSha256, scope = 'book' } = args ?? {};
     if (typeof ref !== 'string' || ref === '') return fail('REFUSED_BAD_ARGS', 'the entry must be an id or slug');
-    if ([name, status, role, aliases, fields, related, labels, firstAppearance, image, canonLevel, facts, states].every((v) => v === undefined)) return fail('REFUSED_BAD_ARGS', 'nothing to change');
+    if ([name, status, role, aliases, fields, related, labels, firstAppearance, image, images, canonLevel, facts, states].every((v) => v === undefined)) return fail('REFUSED_BAD_ARGS', 'nothing to change');
     // v3 Phase 9 M3: canon level (null removes), facts [{ text, scene? }] and states [{ name, from?, to?, note? }] (an empty list removes the key)
     if (canonLevel !== undefined && canonLevel !== null && !CANON_LEVELS.includes(canonLevel)) return fail('REFUSED_BAD_ARGS', `canon_level must be one of ${CANON_LEVELS.join(', ')}, or null`);
     const factList = facts === undefined ? undefined : normaliseFacts(facts);
     if (typeof factList === 'string') return fail('REFUSED_BAD_ARGS', factList);
     const stateList = states === undefined ? undefined : normaliseStates(states);
     if (typeof stateList === 'string') return fail('REFUSED_BAD_ARGS', stateList);
+    // the gallery: images [{ path (under assets/), caption? }] (an empty list removes the key)
+    const imageList = images === undefined ? undefined : normaliseImages(images);
+    if (typeof imageList === 'string') return fail('REFUSED_BAD_ARGS', imageList);
     // v3 Phase 9 M1: `image` is a book-relative image path under assets/ (an upload from POST /assets?for=entry), or null / '' to remove it
     if (image !== undefined && image !== null && image !== '' && !isAssetImagePath(image)) return fail('REFUSED_BAD_ARGS', 'image must be a path to a png, jpg, jpeg, webp or gif under assets/, or null to remove it');
     if (name !== undefined && (!isText(name) || name.trim() === '' || name.length > 300)) return fail('REFUSED_BAD_ARGS', 'name must be a non-empty string without control characters (max 300)');
@@ -402,7 +405,12 @@ export function setEntryFields(bookRoot, ref, args = {}) {
       if (bad) return bad;
     }
     // facts and states are one JSON line each (valid YAML flow); an empty list removes the key
-    for (const [key, list] of [['facts', factList], ['states', stateList]]) {
+    // a gallery image must be a file of the book; one that is already listed may stay even if its file has gone (removing it must always work)
+    const listed = new Set((Array.isArray(doc.fm.images) ? doc.fm.images : []).map((i) => i?.path));
+    for (const im of imageList ?? []) {
+      if (!listed.has(im.path) && !(await store.exists(im.path))) return fail('REFUSED_BAD_ARGS', `no file ${im.path} in the book`, { field: 'images' });
+    }
+    for (const [key, list] of [['facts', factList], ['states', stateList], ['images', imageList]]) {
       if (list === undefined) continue;
       if (list.length === 0) {
         if (!has(key)) continue;
@@ -415,7 +423,7 @@ export function setEntryFields(bookRoot, ref, args = {}) {
       if (bad) return bad;
     }
     const changes = buf.equals(before) ? [] : [{ from: doc.rel, to: doc.rel, content: buf, before }];
-    return finish({ bookRoot, store, lb, op: 'setEntryFields', args: { ref, name, status, role, aliases: aliases?.length, fields: pairs?.length, related: related?.length, labels: labels?.length, firstAppearance, image, canonLevel, facts: factList?.length, states: stateList?.length, ...(scope === 'series' ? { scope } : {}) }, changes, dryRun, withDiff: true, extra: { id: doc.fm.id, path: doc.rel } });
+    return finish({ bookRoot, store, lb, op: 'setEntryFields', args: { ref, name, status, role, aliases: aliases?.length, fields: pairs?.length, related: related?.length, labels: labels?.length, firstAppearance, image, canonLevel, facts: factList?.length, states: stateList?.length, images: imageList?.length, ...(scope === 'series' ? { scope } : {}) }, changes, dryRun, withDiff: true, extra: { id: doc.fm.id, path: doc.rel } });
   });
 }
 
@@ -433,6 +441,25 @@ function normaliseFacts(v) {
     if (!f || typeof f !== 'object' || !oneLine(f.text, 500)) return 'each fact needs a one-line text of 1 to 500 characters';
     if (f.scene !== undefined && f.scene !== null && f.scene !== '' && !(typeof f.scene === 'string' && SCENE_ID_RE.test(f.scene))) return 'a fact scene must be a scene id';
     out.push(typeof f.scene === 'string' && f.scene !== '' ? { text: f.text.trim(), scene: f.scene } : { text: f.text.trim() });
+  }
+  return out;
+}
+
+/** The gallery of an entry: images [{ path (a supported image under assets/), caption? (one line, at most 200) }], at most 50, each path once. A problem is a string. @param {unknown} v */
+function normaliseImages(v) {
+  if (!Array.isArray(v) || v.length > 50) return 'images must be a list of at most 50 { path, caption? }';
+  const out = [];
+  const seen = new Set();
+  for (const im of v) {
+    if (!im || typeof im !== 'object' || !isAssetImagePath(im.path)) return 'each image needs a path to a png, jpg, jpeg, webp or gif under assets/';
+    if (seen.has(im.path)) return `the image ${im.path} is listed twice`;
+    seen.add(im.path);
+    if (im.caption === undefined || im.caption === null || (typeof im.caption === 'string' && im.caption.trim() === '')) {
+      out.push({ path: im.path });
+      continue;
+    }
+    if (!oneLine(im.caption, 200)) return 'an image caption must be one line of at most 200 characters';
+    out.push({ path: im.path, caption: im.caption.trim() });
   }
   return out;
 }
