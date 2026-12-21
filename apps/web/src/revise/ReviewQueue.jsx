@@ -8,10 +8,13 @@ import { Link, useNavigate } from '../router.jsx';
 import { useWrites } from '../shell/writes.jsx';
 import { bookVersion, useStatus } from '../status.jsx';
 import { suggestionUrl, suggestionsUrl } from '../suggestions/model.js';
+import { useInlineSuggestions } from '../suggestions/useInlineSuggestions.js';
 import { useSuggestionActions } from '../suggestions/useSuggestionActions.jsx';
 import { EditorialInspector } from './EditorialInspector.jsx';
 import { ItemDetail } from './ItemDetail.jsx';
 import { ItemList } from './ItemList.jsx';
+import { ManuscriptPane } from './ManuscriptPane.jsx';
+import { itemSceneId } from './manuscript.js';
 import { QueueHeader } from './StatTiles.jsx';
 import { ChaptersReviewed, PassHeaderControls, PassObjectives, PassesExplorer } from './PassPanels.jsx';
 import { createActions, createPassActions } from './actions.js';
@@ -91,6 +94,10 @@ export function ReviewQueue({ bookId, search = '' }) {
   const source = item ? contextSource(item) : null;
   const context = useApi(source ? contextUrl(bookId, source) : null, key);
   const suggestionOne = useApi(item?.source === 'suggestion' ? suggestionUrl(bookId, item.id) : null, key);
+  // the inline manuscript: the selected item's scene, and the pending hunks of every suggestion on it
+  const sceneId = itemSceneId(item);
+  const sceneApi = useApi(sceneId ? `${base(bookId)}/scenes/${enc(sceneId)}` : null, key);
+  const inline = useInlineSuggestions({ bookId, target: sceneId ? { id: sceneId, kind: 'scene' } : null, enabled: Boolean(sceneId), version: key });
   const hrefFor = (k, tab = filter.tab) => `${queuePath(bookId)}${queueSearch({ ...filter, item: k, tab })}`;
 
   const onChanged = () => setReload((n) => n + 1);
@@ -207,6 +214,7 @@ export function ReviewQueue({ bookId, search = '' }) {
         error={sg.error ?? taskError}
         compare={compare}
         onCompare={() => setCompare((c) => !c)}
+        manuscript={sceneId ? { sceneId, scene: { loading: sceneApi.loading, data: sceneApi.data, error: sceneApi.error }, suggestionMarks: inline.marks } : null}
       />
       {sg.ui}
       {cf.ui}
@@ -225,7 +233,9 @@ const NO_SUGGESTION = { data: null, loading: false, error: null };
  * @param {{ bookId: string, search?: string, sources: Record<string, { on?: boolean, loading: boolean, error?: string | null, data: any }>, onFilter?: (f: { source: string[], severity: string[] }) => void,
  *   selected?: string[], onSelect?: (id: string, on: boolean) => void, onBatch?: (decision: 'accept' | 'decline' | 'defer' | 'reopen') => void, batch?: { busy: boolean, summary: { headline: string, failed: { id: string, title: string, reason: string }[] } | null },
  *   suggestion?: { data: any, loading: boolean, error: string | null }, context?: any, actions?: any, busy?: boolean, error?: string | null, compare?: boolean, onCompare?: () => void,
- *   passes?: any[], chapters?: { id: string, label: string, title: string }[], passActions?: any, passBusy?: boolean, passMessage?: string | null }} props `passes` is GET /passes; with ?pass=<slug> the page is that pass's studio
+ *   passes?: any[], chapters?: { id: string, label: string, title: string }[], passActions?: any, passBusy?: boolean, passMessage?: string | null,
+ *   manuscript?: { sceneId: string, scene: { loading: boolean, data: any, error?: string | null }, suggestionMarks?: any[] } | null }} props `passes` is GET /passes; with ?pass=<slug> the page is that pass's studio.
+ *   `manuscript`: the selected item's scene; when given, the centre shows the scene with the items marked inline and the item's panel docked under it
  */
 export function ReviewQueueView({
   bookId,
@@ -248,6 +258,7 @@ export function ReviewQueueView({
   passActions = NO_PASS_ACTIONS,
   passBusy = false,
   passMessage = null,
+  manuscript = null,
 }) {
   const filter = parseQueueSearch(search);
   const model = buildQueueModel(bookId, {
@@ -342,7 +353,20 @@ export function ReviewQueueView({
       </p>
       <div className="rq-layout">
         <div className="rq-main">
-          <ItemDetail item={item} suggestion={suggestion} context={context} pager={pager} hrefFor={hrefFor} busy={busy} error={error} actions={actions} compare={compare} onCompare={onCompare} passCtx={passCtx} />
+          {item && manuscript ? (
+            <ManuscriptPane
+              item={item}
+              items={filterItems(items, filter)}
+              scene={manuscript.scene}
+              sceneId={manuscript.sceneId}
+              suggestionMarks={manuscript.suggestionMarks ?? []}
+              pager={pager}
+              hrefFor={hrefFor}
+              detail={{ suggestion, context, busy, error, actions, compare, onCompare, passCtx }}
+            />
+          ) : (
+            <ItemDetail item={item} suggestion={suggestion} context={context} pager={pager} hrefFor={hrefFor} busy={busy} error={error} actions={actions} compare={compare} onCompare={onCompare} passCtx={passCtx} />
+          )}
         </div>
         <div className="rq-side-col">
           <ItemList
