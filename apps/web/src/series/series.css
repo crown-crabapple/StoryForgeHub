@@ -116,7 +116,7 @@
   text-transform: uppercase;
   color: var(--accent);
 }
-.sw-head h1 {
+.sw-head .sw-title {
   margin: var(--s1) 0 var(--s2);
 }
 .sw-head > .secondary {

@@ -277,9 +277,13 @@ function BringPanel({ books, seriesTitle, types, version, onMove, onCancel, inje
 /**
  * The page. Reads this book's Codex list (the shared entries are in it), its types and the series' books. `injected` ({ entries, types, plan, bring })
  * replaces the reads (tests); `readOnly` overrides the session's.
- * @param {{ bookId: string, search?: string, injected?: { entries?: any, types?: any, plan?: any, bring?: any, notes?: any }, readOnly?: boolean, initialPanel?: 'new' | 'bring' | 'note' | null }} props
+ * @param {{ bookId: string, search?: string, injected?: { entries?: any, types?: any, plan?: any, bring?: any, notes?: any }, readOnly?: boolean, initialPanel?: 'new' | 'bring' | 'note' | null, embedded?: boolean }} props
  */
-export function SeriesWorld({ bookId, injected, readOnly: forced, initialPanel = null }) {
+export function SeriesWorld({ bookId, injected, readOnly: forced, initialPanel = null, embedded = false }) {
+  // `embedded`: shown inside the Library (a series picked there): a section with an h2 title instead of the page's main, and no book is "this book"
+  const Shell = embedded ? 'section' : 'main';
+  const shellProps = embedded ? { 'aria-label': 'Series world' } : { id: 'main', tabIndex: -1 };
+  const Title = embedded ? 'h2' : 'h1';
   const session = useSession();
   const readOnly = forced ?? abilities(session).readOnly;
   const navigate = useNavigate();
@@ -294,33 +298,33 @@ export function SeriesWorld({ bookId, injected, readOnly: forced, initialPanel =
   const notes = useRead(urls.notes, injected?.notes, version);
   const types = Array.isArray(typesRead.data) ? typesRead.data : [];
   const world = sharedWorld(list.data, types, query);
-  const books = plan.data?.series ? bookRows(plan.data, bookId) : [];
+  const books = plan.data?.series ? bookRows(plan.data, embedded ? null : bookId) : [];
   const refresh = () => setVersion((n) => n + 1);
 
   if (list.loading && !list.data) {
     return (
-      <main id="main" tabIndex={-1} className="page series-world">
-        <h1>Series world</h1>
+      <Shell {...shellProps} className={embedded ? 'series-world sw-embedded' : 'page series-world'}>
+        <Title>Series world</Title>
         <p className="muted">Loading…</p>
-      </main>
+      </Shell>
     );
   }
   if (list.error || !list.data) {
     return (
-      <main id="main" tabIndex={-1} className="page series-world">
-        <h1>Series world</h1>
+      <Shell {...shellProps} className={embedded ? 'series-world sw-embedded' : 'page series-world'}>
+        <Title>Series world</Title>
         <p role="alert" className="error">
           The shared world could not be loaded.
         </p>
-      </main>
+      </Shell>
     );
   }
   if (!world.series) {
     return (
-      <main id="main" tabIndex={-1} className="page series-world">
-        <h1>Series world</h1>
+      <Shell {...shellProps} className={embedded ? 'series-world sw-embedded' : 'page series-world'}>
+        <Title>Series world</Title>
         <p className="secondary">This book is not in a series. Put it in one from the Library (the book's menu, Move to series), and the characters, places and lore you share there will follow every book of the series.</p>
-      </main>
+      </Shell>
     );
   }
 
@@ -363,10 +367,10 @@ export function SeriesWorld({ bookId, injected, readOnly: forced, initialPanel =
 
   const empty = world.counts.series === 0 && world.counts.universe === 0;
   return (
-    <main id="main" tabIndex={-1} className="page series-world" data-book={bookId}>
+    <Shell {...shellProps} className={embedded ? 'series-world sw-embedded' : 'page series-world'} data-book={bookId}>
       <header className="sw-head">
         <p className="sw-kicker">Series world</p>
-        <h1>{seriesTitle}</h1>
+        <Title className="sw-title">{seriesTitle}</Title>
         <p className="secondary">
           Everything that belongs to the whole series rather than one book: notes about the series, and the characters, places and lore every book shares. Each book sees the shared entries in its Codex, and a change here reaches all of them.
         </p>
@@ -456,6 +460,6 @@ export function SeriesWorld({ bookId, injected, readOnly: forced, initialPanel =
           )}
         </section>
       )}
-    </main>
+    </Shell>
   );
 }

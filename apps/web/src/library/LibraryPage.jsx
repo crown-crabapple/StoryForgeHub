@@ -17,6 +17,7 @@ import { NewBookFlow, NewSeriesFlow, OpenFolderFlow, RestoreFlow } from './Start
 import { TemplatesTab } from './TemplatesTab.jsx';
 import { LIBRARY_TABS } from './templates-model.js';
 import { UniversesTab } from './UniversesTab.jsx';
+import { SeriesWorld } from '../series/SeriesWorld.jsx';
 import './launchpad.css';
 
 const FILTER_LABEL = 'Filter by title, series or pen name';
@@ -24,6 +25,13 @@ const DEFAULT_FILTERS = { text: '', status: 'all', showArchived: false, sort: 's
 const LAYOUT_KEY = 'storyforge.library.layout';
 const RESUME_LIMIT = 4;
 const RECENT_LIMIT = 5;
+
+/** The first live book of a series in series order (then title): its id, or null. @param {any[] | null | undefined} books @param {string} slug */
+export function firstBookOf(books, slug) {
+  const mine = (books ?? []).filter((b) => b.series === slug && !b.archived);
+  mine.sort((a, b) => (a.series_number ?? Infinity) - (b.series_number ?? Infinity) || String(a.title ?? '').localeCompare(String(b.title ?? '')));
+  return mine[0]?.id ?? null;
+}
 
 /** The remembered grid/list choice of this browser ('grid' when there is none or storage is unavailable). */
 function readLayout() {
@@ -65,7 +73,7 @@ function Hero({ cover, title }) {
  *   `initial`: starting filter state (for tests; the page owns the state). `recent`: when each book was last touched here (tests; default: this browser's).
  */
 export function LibraryPage({ books, library = null, error = null, loading = false, onRetry, search = null, initial, recent: recentProp, onBooksChanged }) {
-  const { layout: initialLayout, tab: initialTab, ...initialFilters } = initial ?? {};
+  const { layout: initialLayout, tab: initialTab, seriesView: initialSeriesView, ...initialFilters } = initial ?? {};
   const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, ...initialFilters });
   const [layout, setLayoutState] = useState(initialLayout ?? readLayout);
   /** Which Start dialog is open: null, 'new', 'new-series', 'open' or 'restore'. */
@@ -74,7 +82,8 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
   const [tab, setTab] = useState(initialTab === 'templates' || initialTab === 'universes' ? initialTab : 'books');
   /** The template the New book dialog opens with (a radio value), or null for the default. */
   const [newTemplate, setNewTemplate] = useState(null);
-  const booksTab = tab === 'books';
+  /** With a series picked: its books, or its Series world (notes and shared entries) shown right here. */
+  const [seriesView, setSeriesView] = useState(initialSeriesView === 'world' ? 'world' : 'books');
   const [recent] = useState(recentProp ?? readRecent); // when each book was last opened or edited in this browser
   const { workspace, update } = useWorkspace();
   const canSwitch = !useStatus().status?.database; // serve --database serves one library: no "Open folder…"
@@ -88,6 +97,10 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
     }
   };
   const query = search?.query ?? '';
+  // the book that opens a picked series' world: its first book in series order (any book of the series shows the same world)
+  const seriesBook = filters.series !== ALL && filters.series !== STANDALONE ? firstBookOf(books, filters.series) : null;
+  const worldShown = tab === 'books' && seriesBook !== null && seriesView === 'world';
+  const booksTab = tab === 'books' && !worldShown;
   const hits = query !== '' ? (search?.hits ?? null) : null;
   const collections = collectionsOf(workspace);
   const chosen = collections.find((c) => c.id === filters.collection) ?? null; // a deleted collection filters nothing
@@ -146,6 +159,19 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
             </button>
           ))}
         </div>
+
+        {tab === 'books' && seriesBook !== null && (
+          <div className="chips lp-tabs" role="group" aria-label="Series view">
+            <button type="button" className="chip" aria-pressed={seriesView === 'books'} onClick={() => setSeriesView('books')}>
+              Books
+            </button>
+            <button type="button" className="chip" aria-pressed={seriesView === 'world'} onClick={() => setSeriesView('world')}>
+              Series world &amp; notes
+            </button>
+          </div>
+        )}
+
+        {worldShown && <SeriesWorld key={seriesBook} bookId={seriesBook} embedded />}
 
         {tab === 'universes' && <UniversesTab series={library?.series ?? []} />}
 
@@ -313,7 +339,20 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
       </div>
 
       {hasBooks && (
-        <LibraryOverview stats={stats} picks={picks} workspace={workspace} onPickSeries={(slug) => set({ series: slug, view: 'all', collection: null })} />
+        <LibraryOverview
+          stats={stats}
+          picks={picks}
+          workspace={workspace}
+          onPickSeries={(slug) => {
+            setSeriesView('books');
+            set({ series: slug, view: 'all', collection: null });
+          }}
+          onOpenWorld={(slug) => {
+            setTab('books');
+            setSeriesView('world');
+            set({ series: slug, view: 'all', collection: null });
+          }}
+        />
       )}
 
       {dialog === 'new' && <NewBookFlow initialTemplate={newTemplate} onClose={() => setDialog(null)} />}

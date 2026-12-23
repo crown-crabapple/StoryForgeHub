@@ -6,9 +6,10 @@ const fmt = (n) => Number(n).toLocaleString('en-US');
 
 /**
  * The right column: Overview tiles, the Series list and Recently opened. A card with nothing to show is left out.
- * @param {{ stats: ReturnType<typeof import('./overview.js').libraryStats>, picks: { book: any, r: { opened?: string, edited?: string } }[], workspace: any, onPickSeries: (slug: string) => void }} props
+ * @param {{ stats: ReturnType<typeof import('./overview.js').libraryStats>, picks: { book: any, r: { opened?: string, edited?: string } }[], workspace: any, onPickSeries: (slug: string) => void, onOpenWorld?: ((slug: string) => void) | null }} props
+ *   `onOpenWorld`: a series' World button (its notes and shared entries, shown in the Library).
  */
-export function LibraryOverview({ stats, picks, workspace, onPickSeries }) {
+export function LibraryOverview({ stats, picks, workspace, onPickSeries, onOpenWorld = null }) {
   const tiles = [
     ['Books', fmt(stats.books)],
     ['Series', fmt(stats.series.length)],
@@ -38,11 +39,16 @@ export function LibraryOverview({ stats, picks, workspace, onPickSeries }) {
           </div>
           <ul className="lp-plain">
             {stats.series.map((s) => (
-              <li key={s.slug}>
+              <li key={s.slug} className="lp-series-row">
                 <button type="button" className="lp-row" onClick={() => onPickSeries(s.slug)}>
                   <span>{s.title}</span>
                   <span className="sf-card-meta">{s.count} {s.count === 1 ? 'book' : 'books'}</span>
                 </button>
+                {onOpenWorld && (
+                  <button type="button" className="btn btn-small lp-world-btn" aria-label={`Open the world and notes of ${s.title}`} onClick={() => onOpenWorld(s.slug)}>
+                    World
+                  </button>
+                )}
               </li>
             ))}
           </ul>
