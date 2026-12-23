@@ -2,7 +2,7 @@
 // @storyforge/store (the single writer) or @storyforge/manuscript (which uses the store).
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { AI_LEVELS, DRAFT_VERSION_MAX, EDITION_MAX, GRAMMAR_DIALECTS, MILESTONE_KEYS, GRAMMAR_RULE_RE, INTERIOR_DEFAULTS, MAX_GRAMMAR_WORDS, STYLE_RULE_IDS, extractDocs, isGrammarWord, isValidIsbn, preferenceProblems, readAiMade, stripAiMade, validate } from '@storyforge/format';
+import { AI_LEVELS, DRAFT_VERSION_MAX, EDITION_MAX, GRAMMAR_DIALECTS, MILESTONE_KEYS, GRAMMAR_RULE_RE, INTERIOR_DEFAULTS, MAX_GRAMMAR_WORDS, STYLE_RULE_IDS, extractDocs, extractShared, isGrammarWord, isValidIsbn, preferenceProblems, readAiMade, stripAiMade, validate } from '@storyforge/format';
 import { isMap, isScalar, parseDocument } from 'yaml';
 import {
   archiveArc,
@@ -1475,7 +1475,27 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
      * Store an uploaded file as assets/research/<safe-name> (the store is the only writer; a taken name gets -2, -3). `notePath` is the note's book-relative path
      * (or its id): the returned `markdown` is the link to insert relative to that note's folder. Refusals: BAD_NAME / BAD_ARGS (400), UNSUPPORTED_TYPE (415), TOO_LARGE (413).
      */
-    async uploadAttachment(bookId, { name, bytes, note, purpose } = {}) {
+    async uploadAttachment(bookId, { name, bytes, note, purpose, where } = {}) {
+      // an image of a shared entry (`where: 'series' | 'universe'`, with purpose 'entry') is stored in that folder's assets/; every book of the series is reconciled
+      if (where === 'series' || where === 'universe') {
+        const result = await validate(root);
+        const book = result.books.find((/** @type {any} */ b) => b.id === bookId);
+        if (!book) return fail('NOT_FOUND');
+        const shared = extractShared(result, book.path);
+        if (!shared) return fail('REFUSED_NO_SERIES', { message: 'this book is not in a series' });
+        if (where === 'universe' && !shared.universe) return fail('REFUSED_NO_UNIVERSE', { message: 'the series of this book is not in a universe' });
+        const home = where === 'universe' ? shared.universe.path : shared.series.path;
+        const r = await uploadAttachment(home === '' ? root : path.join(root, ...home.split('/')), { name, bytes, purpose: 'entry' });
+        if (r.ok && !r.dryRun) {
+          for (const b of result.books) {
+            const s = extractShared(result, b.path);
+            if (where === 'universe' ? s?.universe?.path !== home : s?.series.path !== home) continue;
+            if (reconcile) await reconcile(b.path);
+            else afterWrite(b.path);
+          }
+        }
+        return r;
+      }
       let notePath = note;
       if (typeof note === 'string' && /^note_/.test(note)) {
         const found = await findBook(bookId);

@@ -1231,7 +1231,9 @@ export function createFsRepository(libraryRoot, options = {}) {
         }
         const appearsIn = [...byScene.values()].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'explicit' ? -1 : 1) || a.position - b.position);
         const image = str(doc.fm.image);
-        const c = isShared ? { state: 'none' } : await resolveCover(book.path, image);
+        // a shared entry's images are files of its series (or universe) folder
+        const home = inUniverse ? (universe?.path ?? null) : isShared ? (series?.path ?? null) : book.path;
+        const c = home === null ? { state: 'none' } : await resolveCover(home, image);
         const st = await stat(abs(doc.file)).catch(() => null);
         const ai = aiOwnership(await readFile(abs(doc.file), 'utf8').catch(() => null));
         entries.push({
@@ -1248,10 +1250,14 @@ export function createFsRepository(libraryRoot, options = {}) {
           fields: doc.fm.fields && typeof doc.fm.fields === 'object' && !Array.isArray(doc.fm.fields) ? doc.fm.fields : {},
           image,
           image_url: c.state === 'image' ? `/api/books/${encodeURIComponent(bookId)}/entries/${encodeURIComponent(id)}/image?v=${(await coverSha(c)).slice(0, 8)}` : null,
-          // the gallery: each image with the address that serves it (a series entry's files are not in this book, so they get none)
+          // the gallery: each image with the address that serves it (a shared entry's files are in its series or universe folder: the entry's image route serves them)
           images: (Array.isArray(doc.fm.images) ? doc.fm.images : [])
             .filter((im) => im && typeof im.path === 'string' && im.path !== '')
-            .map((im) => ({ path: im.path, ...(typeof im.caption === 'string' && im.caption !== '' ? { caption: im.caption } : {}), url: isShared ? null : `/api/books/${encodeURIComponent(bookId)}/attachments?path=${encodeURIComponent(im.path)}` })),
+            .map((im) => ({
+              path: im.path,
+              ...(typeof im.caption === 'string' && im.caption !== '' ? { caption: im.caption } : {}),
+              url: isShared ? `/api/books/${encodeURIComponent(bookId)}/entries/${encodeURIComponent(id)}/image?path=${encodeURIComponent(im.path)}` : `/api/books/${encodeURIComponent(bookId)}/attachments?path=${encodeURIComponent(im.path)}`,
+            })),
           first_appearance: str(doc.fm.first_appearance),
           // v3 Phase 9 M3: canon level, confirmed facts and named states (malformed items are left out; the validator reports them)
           canon_level: ['primary', 'secondary', 'tentative'].includes(doc.fm.canon_level) ? doc.fm.canon_level : null,
@@ -1330,18 +1336,33 @@ export function createFsRepository(libraryRoot, options = {}) {
     },
 
     /** The image an entry's `image` field points at (only a supported image under assets/ is ever served), like getCover. Null if there is none; `{ error: 'too_large' }` for an image over the size cap (as for covers). */
-    async getEntryImage(bookId, ref) {
+    async getEntryImage(bookId, ref, { path: wanted = null } = {}) {
       const result = await readValidate();
       const book = result.books.find((/** @type {any} */ b) => b.id === bookId);
       if (!book || typeof ref !== 'string') return null;
-      const doc = extractDocs(result, book.path).find((d) => d.kind === 'entry' && (d.fm.id === ref || (!d.archived && d.fm.slug === ref)));
+      const hit = (/** @type {any} */ d) => d.kind === 'entry' && (d.fm.id === ref || (!d.archived && d.fm.slug === ref));
+      // the book's own entry wins; then its series' shared entry; then its universe's (the same order links resolve in). Each serves files of its own folder.
+      const shared = extractShared(result, book.path);
+      let doc = extractDocs(result, book.path).find(hit);
+      let home = book.path;
+      if (!doc && shared) {
+        doc = shared.docs.find(hit);
+        home = shared.series.path;
+        if (!doc && shared.universe) {
+          doc = shared.universe.docs.find(hit);
+          home = shared.universe.path;
+        }
+      }
       if (!doc) return null;
-      const c = await resolveCover(book.path, str(doc.fm.image));
+      // `path`: one of the entry's gallery images (only a path the entry lists is ever served); else its portrait
+      const listed = Array.isArray(doc.fm.images) ? doc.fm.images.map((/** @type {any} */ im) => str(im?.path)).filter(Boolean) : [];
+      const image = wanted === null ? str(doc.fm.image) : listed.includes(wanted) ? wanted : null;
+      if (image === null) return null;
+      const c = await resolveCover(home, image);
       if (c.state === 'image') return readCover(c);
       // same rule as the cover: a supported image over the size cap is reported as too_large
-      const image = str(doc.fm.image);
-      const big = c.state === 'unsupported' && image !== null && COVER_TYPES[path.posix.extname(image.replace(/\\/g, '/')).toLowerCase()];
-      return big ? await oversized(book.path, image) : null;
+      const big = c.state === 'unsupported' && COVER_TYPES[path.posix.extname(image.replace(/\\/g, '/')).toLowerCase()];
+      return big ? await oversized(home, image) : null;
     },
 
     async getContinuity(bookId, opts = {}) {

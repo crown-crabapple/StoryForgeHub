@@ -770,9 +770,9 @@ async function handleAttachment(repository, bookId, params) {
   };
 }
 
-/** GET /api/books/:b/entries/:id/image[?v=<sha8>]: the image bytes of an entry's `image` field (only a supported image under assets/). */
+/** GET /api/books/:b/entries/:id/image[?v=<sha8>][&path=assets/...]: the image bytes of an entry's `image` field, or with `path` one of its gallery images (only a path the entry lists, and only a supported image under assets/ of the folder the entry lives in: the book's, or its series' or universe's for a shared entry). */
 async function handleEntryImage(repository, bookId, ref, params) {
-  const image = await repository.getEntryImage(bookId, ref);
+  const image = await repository.getEntryImage(bookId, ref, { path: params.get('path') });
   if (!image) return NOT_FOUND;
   if ('error' in image) return { status: 404, body: { error: 'too_large' } };
   const current = params.get('v') === image.sha256.slice(0, 8);
@@ -1044,6 +1044,7 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'POST' && c === 'codex' && d === 'types' && e === undefined) return { route: 'codex-type-create', bookId: b };
   // M07-J01b series worlds, labels, templates: Move to series, Copy into this book, a book's / series' label list, Save as template
   if (method === 'POST' && c === 'entries' && d !== undefined && e === 'move-to-series') return { route: 'entry-move-to-series', bookId: b, entryId: d };
+  if (method === 'POST' && c === 'series-world' && d === 'move' && e === undefined) return { route: 'entries-move-to-series', bookId: b }; // the Series world's "Bring into the series": many entries at once
   if (method === 'POST' && c === 'entries' && d !== undefined && e === 'copy-to-book') return { route: 'entry-copy-to-book', bookId: b, entryId: d };
   if (method === 'POST' && c === 'labels' && d === undefined) return { route: 'labels-set', bookId: b };
   if (method === 'POST' && c === 'save-as-template' && d === undefined) return { route: 'template-save', bookId: b };
@@ -2035,6 +2036,12 @@ async function handleStructure(repository, match, body, ctx = {}) {
       const r = await repository.moveEntryToSeries(bookId, /** @type {string} */ (match.entryId), { dryRun, baseSha256: body.base_sha256 });
       return respond(r, 200, structureBody);
     }
+    case 'entries-move-to-series': {
+      if (!Array.isArray(body.entries) || body.entries.length === 0 || body.entries.length > 500 || body.entries.some((x) => typeof x !== 'string' || x === '')) return badRequest('entries must be a list of 1 to 500 entry ids');
+      const r = await repository.moveEntriesToSeries(bookId, body.entries, { dryRun });
+      if (!r.ok && r.code === 'REFUSED_NO_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, 200, (x) => ({ ok: true, ...(x.dryRun ? { dryRun: true } : {}), moved: x.moved, skipped: x.skipped, assets: x.assets, types: x.types, changes: x.changes, opId: x.opId ?? null }));
+    }
     case 'entry-copy-to-book': {
       const r = await repository.copyEntryIntoBook(bookId, /** @type {string} */ (match.entryId), { dryRun });
       return respond(r, created, structureBody);
@@ -2404,16 +2411,20 @@ async function handleStructure(repository, match, body, ctx = {}) {
  * @param {FileRepository} repository @param {{ bookId?: string }} match @param {{ name: string | null, note: string | null, purpose?: string | null, bytes: Buffer }} upload
  * @returns {Promise<ApiResult>}
  */
-export async function handleUpload(repository, match, { name, note, purpose = null, bytes }) {
+export async function handleUpload(repository, match, { name, note, purpose = null, where = null, bytes }) {
   if (name === null || name.trim() === '') return badRequest('name is required (the file name)');
   if (match.route === 'asset-upload') {
     // v3 Phase 9 M1: images only, and the purpose is required
     if (purpose === null || !['cover', 'inspiration', 'chapter', 'entry'].includes(purpose)) return badRequest('for must be cover, inspiration, chapter or entry');
     if (note !== null) return badRequest('note is not used here');
+    // an image of a shared entry: stored in the series' or universe's folder (where the entry is)
+    if (where !== null && (purpose !== 'entry' || !['book', 'series', 'universe'].includes(where))) return badRequest("where must be 'book', 'series' or 'universe', and only with for=entry");
   } else if (purpose !== null && purpose !== 'research' && purpose !== 'canvas') return badRequest('for must be research or canvas');
-  const r = await repository.uploadAttachment(/** @type {string} */ (match.bookId), { name, bytes, ...(note !== null ? { note } : {}), ...(purpose !== null ? { purpose } : {}) });
+  else if (where !== null) return badRequest('where is not used here');
+  const r = await repository.uploadAttachment(/** @type {string} */ (match.bookId), { name, bytes, ...(note !== null ? { note } : {}), ...(purpose !== null ? { purpose } : {}), ...(where !== null && where !== 'book' ? { where } : {}) });
   if (r.ok) return { status: 201, body: { ok: true, path: r.path, name: r.name, markdown: r.markdown } };
   if (r.code === 'NOT_FOUND') return NOT_FOUND;
+  if (r.code === 'REFUSED_NO_SERIES' || r.code === 'REFUSED_NO_UNIVERSE') return { status: 409, body: { error: 'conflict', code: r.code === 'REFUSED_NO_SERIES' ? 'NOT_IN_SERIES' : 'NOT_IN_UNIVERSE', message: r.message } };
   const status = r.code === 'TOO_LARGE' ? 413 : r.code === 'UNSUPPORTED_TYPE' ? 415 : r.code === 'REFUSED_PATH_TAKEN' ? 409 : 400;
   const error = status === 413 ? 'too_large' : status === 415 ? 'unsupported_type' : status === 409 ? 'conflict' : 'refused';
   return { status, body: { error, code: r.code, ...(r.message ? { message: r.message } : {}) } };

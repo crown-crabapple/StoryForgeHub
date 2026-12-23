@@ -14,7 +14,7 @@ const mode = (id, label, order, icon, views, extra = {}) =>
 export const MODES = Object.freeze([
   mode('home', 'Project Home', 0, 'home', [['overview', 'Overview'], ['insights', 'Insights']], { home: true }),
   mode('develop', 'Develop', 1, 'bulb', [['studio', 'Studio'], ['notes', 'Notes'], ['ideas', 'Ideas'], ['workspace', 'AI Studio']]),
-  mode('world', 'World', 2, 'globe', [['codex', 'Codex'], ['places', 'Places'], ['graph', 'Graph']]),
+  mode('world', 'World', 2, 'globe', [['codex', 'Codex'], ['shared', 'Series world'], ['places', 'Places'], ['graph', 'Graph']]),
   mode('plan', 'Plan', 3, 'layers', [['structure', 'Structure'], ['plan', 'Plan'], ['board', 'Board'], ['outline', 'Outline'], ['threads', 'Threads'], ['timeline', 'Timeline'], ['series', 'Series']]),
   mode('write', 'Write', 4, 'pen', [['manuscript', 'Manuscript']]),
   mode('revise', 'Revise', 5, 'check', [['queue', 'Review queue'], ['continuity', 'Continuity'], ['style', 'Style checks'], ['tasks', 'Tasks']]),
@@ -107,7 +107,7 @@ export function modeOfRoute(route, search = '') {
  * @param {{ inSeries?: boolean }} [ctx] `inSeries`: the book is in a series; the Series view exists only then (v3 Phase 6)
  */
 export function viewVisible(key, moduleOn, ctx = {}) {
-  if (key === 'series') return ctx.inSeries === true;
+  if (key === 'series' || key === 'shared') return ctx.inSeries === true;
   if (key === 'interior' || key === 'manuscript') return true;
   if (key === 'board' || key === 'outline') return moduleOn('board'); // the Board module owns both, as in BookView
   if (key === 'threads') return moduleOn('threads');

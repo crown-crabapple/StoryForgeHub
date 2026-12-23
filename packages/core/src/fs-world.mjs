@@ -291,6 +291,156 @@ export function createWorldMethods({ root, repository, readValidate, reconcile, 
     },
 
     /**
+     * Move many of a book's entries into its series' codex in one journaled batch (the Series world's "Bring into the series"). Each entry keeps its id,
+     * as with moveEntryToSeries. What an entry needs comes along: its portrait and gallery images are copied to the same path under the series' assets/
+     * (the book keeps its copy, which scenes or other entries may use), and the type file of a custom type is copied to the series' codex/_types/.
+     * An entry is skipped, with a reason, when the series already has that slug (SLUG_TAKEN), when the series has a different file at one of its image
+     * paths (ASSET_TAKEN), or when moving it would add a validation error (WOULD_BREAK: the batch is retried without it). Nothing is half done.
+     * @param {string} bookId @param {string[]} refs entry ids or slugs @param {{ dryRun?: boolean }} [opts]
+     * @returns {Promise<any>} { ok, moved: [{ id, slug, name, path }], skipped: [{ ref, id, slug, name, code, message }], assets: string[], types: string[], opId }
+     */
+    async moveEntriesToSeries(bookId, refs, { dryRun = false } = {}) {
+      if (!Array.isArray(refs) || refs.length === 0 || refs.length > 500 || refs.some((r) => typeof r !== 'string' || r === '')) return fail('BAD_ARGS', { message: 'entries must be a list of 1 to 500 entry ids or slugs' });
+      const ctx = await freshContext(bookId);
+      if (!ctx) return NOT_FOUND;
+      if (!ctx.shared) return fail('REFUSED_NO_SERIES', { message: 'this book is not in a series' });
+      const seriesPath = ctx.shared.series.path;
+      const bookRel = seriesPath === '' ? ctx.book.path : ctx.book.path.slice(seriesPath.length + 1);
+      const libOf = (rel) => (seriesPath === '' ? rel : `${seriesPath}/${rel}`);
+      const store = await openStore(/** @type {string} */ (ctx.seriesRoot));
+      const sharedSlugs = new Set();
+      for (const d of ctx.shared.docs) {
+        if (d.kind !== 'entry') continue;
+        if (typeof d.fm.slug === 'string') sharedSlugs.add(d.fm.slug);
+        if (Array.isArray(d.fm.previous_slugs)) for (const s of d.fm.previous_slugs) if (typeof s === 'string') sharedSlugs.add(s);
+      }
+      const skipped = [];
+      /** @type {{ ref: string, doc: any, from: string, to: string, sha: string, assets: string[], type: string | null }[]} */
+      const plan = [];
+      const seen = new Set();
+      for (const ref of refs) {
+        const doc = ctx.docs.find((/** @type {any} */ d) => d.kind === 'entry' && !d.archived && (d.fm.id === ref || d.fm.slug === ref));
+        const row = (code, message) => skipped.push({ ref, id: doc?.fm.id ?? null, slug: str(doc?.fm.slug), name: str(doc?.fm.name), code, message });
+        if (!doc) {
+          row('NOT_FOUND', `no entry ${ref} in this book`);
+          continue;
+        }
+        if (seen.has(doc.fm.id)) continue;
+        seen.add(doc.fm.id);
+        const slug = doc.fm.slug;
+        if (typeof slug === 'string' && sharedSlugs.has(slug)) {
+          row('SLUG_TAKEN', `the series already has an entry with the slug "${slug}"`);
+          continue;
+        }
+        const from = `${bookRel}/${doc.rel}`;
+        const cur = await store.read(from);
+        if (!cur) {
+          row('NOT_FOUND', `${doc.rel} is not there any more`);
+          continue;
+        }
+        if (await store.exists(doc.rel)) {
+          row('SLUG_TAKEN', `the series already has a file at ${doc.rel}`);
+          continue;
+        }
+        const images = [str(doc.fm.image), ...(Array.isArray(doc.fm.images) ? doc.fm.images.map((/** @type {any} */ im) => str(im?.path)) : [])];
+        const assets = [...new Set(images.filter((p) => typeof p === 'string' && /^assets\/[^.][^\\]*$/.test(p) && !p.split('/').some((x) => x === '..' || x.startsWith('.'))))];
+        let clash = null;
+        for (const a of assets) {
+          const mine = await store.read(`${bookRel}/${a}`);
+          const theirs = mine ? await store.read(a) : null;
+          if (mine && theirs && theirs.sha256 !== mine.sha256) clash = a;
+        }
+        if (clash) {
+          row('ASSET_TAKEN', `the series already has a different file at ${clash}`);
+          continue;
+        }
+        const type = str(doc.fm.type);
+        plan.push({ ref, doc, from, to: doc.rel, sha: cur.sha256, assets, type });
+        if (typeof slug === 'string') sharedSlugs.add(slug);
+      }
+      /** The asset and type files the planned entries need that the series does not have yet: [{ from, to, bytes }]. */
+      const extrasFor = async (/** @type {typeof plan} */ items) => {
+        const out = new Map();
+        for (const p of items) {
+          for (const a of p.assets) {
+            if (out.has(a) || (await store.exists(a))) continue;
+            const mine = await store.read(`${bookRel}/${a}`);
+            if (mine) out.set(a, { kind: 'asset', to: a, bytes: mine.bytes });
+          }
+          const typeRel = p.type ? `codex/_types/${p.type}.md` : null;
+          if (typeRel && !out.has(typeRel) && !(await store.exists(typeRel))) {
+            const mine = await store.read(`${bookRel}/${typeRel}`);
+            if (mine) out.set(typeRel, { kind: 'type', to: typeRel, bytes: mine.bytes });
+          }
+        }
+        return [...out.values()];
+      };
+      const answer = (items, extras, opId) => ({
+        ok: true,
+        code: 'OK',
+        ...(dryRun ? { dryRun: true } : {}),
+        moved: items.map((p) => ({ id: p.doc.fm.id, slug: str(p.doc.fm.slug), name: str(p.doc.fm.name), path: libOf(p.to) })),
+        skipped,
+        assets: extras.filter((x) => x.kind === 'asset').map((x) => libOf(x.to)),
+        types: extras.filter((x) => x.kind === 'type').map((x) => libOf(x.to)),
+        changes: [
+          ...items.map((p) => ({ from: `${ctx.book.path}/${p.doc.rel}`, to: libOf(p.to), before_sha256: p.sha, after_sha256: p.sha })),
+          ...extras.map((x) => ({ from: null, to: libOf(x.to), before_sha256: null, after_sha256: null })),
+        ],
+        ...(dryRun ? {} : { opId: opId ?? null }),
+      });
+      if (plan.length === 0) return answer([], [], null);
+      if (dryRun) return answer(plan, await extrasFor(plan), null);
+      const known = new Set(ctx.result.diagnostics.filter((/** @type {any} */ d) => d.severity === 'error').map(errKey));
+      let items = plan;
+      for (let attempt = 0; attempt < 4 && items.length > 0; attempt++) {
+        const extras = await extrasFor(items);
+        /** @type {any[]} */
+        let broke = [];
+        const r = await store.batch(
+          'moveEntriesToSeries',
+          { book: bookId, ids: items.map((p) => p.doc.fm.id) },
+          async (tx) => {
+            for (const x of extras) {
+              const c = await tx.create(x.to, x.bytes);
+              if (c && c.ok === false) return c;
+            }
+            for (const p of items) {
+              const m = await tx.move(p.from, p.to, { baseSha256: p.sha });
+              if (m && m.ok === false) return m;
+            }
+          },
+          {
+            verify: async () => {
+              broke = (await validate(root)).diagnostics.filter((/** @type {any} */ d) => d.severity === 'error' && !known.has(errKey(d)));
+              if (broke.length) throw Object.assign(new Error('the move would introduce new errors'), { diagnostics: broke });
+            },
+          },
+        );
+        if (r.ok) {
+          await reconcileSeries(ctx);
+          return answer(items, extras, r.opId);
+        }
+        if (r.code !== 'ROLLED_BACK') return r.code === 'CONFLICT' ? fail('CONFLICT', { message: 'an entry changed while it was being moved; nothing was moved' }) : fail(r.code, r.message ? { message: r.message } : {});
+        // leave out the entries the new errors are in (or, when an error is elsewhere, every entry it names) and try again
+        const diags = broke.length ? broke : (r.diagnostics ?? []);
+        const bad = new Set();
+        for (const p of items) {
+          const at = libOf(p.to);
+          if (diags.some((/** @type {any} */ d) => d.file === at || (typeof d.message === 'string' && (d.message.includes(p.doc.fm.id) || (typeof p.doc.fm.slug === 'string' && d.message.includes(`[[${p.doc.fm.slug}`)))))) bad.add(p);
+        }
+        if (bad.size === 0) return fail('ROLLED_BACK', { message: r.message ?? 'the move would introduce new errors; nothing was moved', diagnostics: diags });
+        for (const p of bad) {
+          const d = diags.find((/** @type {any} */ x) => x.file === libOf(p.to)) ?? diags[0];
+          skipped.push({ ref: p.ref, id: p.doc.fm.id, slug: str(p.doc.fm.slug), name: str(p.doc.fm.name), code: 'WOULD_BREAK', message: d ? `${d.code}: ${d.message}` : 'moving it would add a validation error' });
+        }
+        items = items.filter((p) => !bad.has(p));
+      }
+      for (const p of items) skipped.push({ ref: p.ref, id: p.doc.fm.id, slug: str(p.doc.fm.slug), name: str(p.doc.fm.name), code: 'WOULD_BREAK', message: 'moving it would add a validation error' });
+      return answer([], [], null);
+    },
+
+    /**
      * Copy a shared entry into the book: a file of its own with a NEW id and the same slug. It shadows the shared entry in this book (links here reach the copy), which
      * the validator reports as W309; the answer carries that warning (`warnings`). Refused when the book already has an entry, thread or event with that slug.
      */

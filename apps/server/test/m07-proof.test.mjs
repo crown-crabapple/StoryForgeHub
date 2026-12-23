@@ -151,6 +151,7 @@ const SAMPLES = {
   'ai-profile-secure': ['POST', '/api/ai/profiles/prof_X/secure'],
   'ai-profile-discover': ['POST', '/api/ai/profiles/prof_X/discover'],
   'entry-move-to-series': ['POST', `${b}/entries/entry_X/move-to-series`],
+  'entries-move-to-series': ['POST', `${b}/series-world/move`],
   'entry-copy-to-book': ['POST', `${b}/entries/entry_X/copy-to-book`],
   'labels-set': ['POST', `${b}/labels`],
   'template-save': ['POST', `${b}/save-as-template`],

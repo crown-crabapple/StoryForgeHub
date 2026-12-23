@@ -16,7 +16,7 @@ export const EXTENSION_API_MAJOR = 1;
 export const BUILTIN_VIEW_KEYS = Object.freeze([
   'overview', 'insights',
   'studio', 'notes', 'ideas', 'workspace',
-  'codex', 'places', 'graph',
+  'codex', 'shared', 'places', 'graph',
   'structure', 'plan', 'board', 'outline', 'threads', 'timeline', 'series',
   'manuscript',
   'queue', 'continuity', 'style', 'tasks',

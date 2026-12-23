@@ -38,7 +38,7 @@ export const WRITE_CLASSES = Object.freeze({
   'ai-profile-create': 'admin', 'ai-profile-update': 'admin', 'ai-profile-delete': 'admin', 'ai-profile-test': 'admin', 'ai-book-profile': 'admin',
   'ai-records': 'admin', 'ai-profile-secure': 'admin', 'ai-profile-discover': 'admin',
   // M07-J01b series worlds: shared-entry moves and labels are ordinary edits; saving a library template writes library-level files
-  'entry-move-to-series': 'write', 'entry-copy-to-book': 'write', 'labels-set': 'write', 'template-save': 'admin',
+  'entry-move-to-series': 'write', 'entries-move-to-series': 'write', 'entry-copy-to-book': 'write', 'labels-set': 'write', 'template-save': 'admin',
   // M09-J01 canvases (planning/canvases/*.canvas; planning material, never prose)
   'canvas-create': 'write', 'canvas-save': 'write', 'canvas-archive': 'write', 'canvas-restore': 'write',
   // M12 W2 workspace docs (planning/workspace, planning/state, planning/development; planning material, never prose). Lock and unlock are write too: owner and editor.

@@ -72,7 +72,7 @@ export function GalleryCard({ bookId, entry, onSave, upload = uploadAsset }) {
     const failed = [];
     for (const [k, file] of files.entries()) {
       setBusy(files.length > 1 ? `Uploading ${k + 1} of ${files.length}…` : 'Uploading…');
-      const r = await upload(bookId, file, 'entry');
+      const r = await upload(bookId, file, 'entry', undefined, { where: entry.shared ? (entry.scope ?? 'series') : null });
       if (r.ok) paths.push(r.path);
       else failed.push(`${file.name}: ${r.message}`);
     }

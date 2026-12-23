@@ -237,7 +237,7 @@
  *   createThread(bookId: string, args: { title: string, slug?: string, kind?: string, status?: string, dryRun?: boolean }): Promise<StructureResult>,
  *   setThreadFields(bookId: string, ref: string, args: { status?: string, setup?: string[], develop?: string[], payoff?: string[], characters?: string[], add?: Record<string, string[]>, remove?: Record<string, string[]>, dryRun?: boolean, baseSha256?: string }): Promise<StructureResult>,
  *   updateThreadBody(bookId: string, ref: string, body: string, opts: { baseSha256: string }): Promise<WriteResult & { sha256?: string, current?: { sha256: string, body: string } }>,
- *   getEntryImage(bookId: string, ref: string): Promise<{ bytes: Buffer, contentType: string, sha256: string } | null>,
+ *   getEntryImage(bookId: string, ref: string, opts?: { path?: string | null }): Promise<{ bytes: Buffer, contentType: string, sha256: string } | null>,
  *   createEntry(bookId: string, args: { type: string, name: string, slug?: string, status?: string, fields?: any, body?: string, dryRun?: boolean }): Promise<StructureResult>,
  *   setEntryFields(bookId: string, ref: string, args: { name?: string, status?: string, role?: string, aliases?: string[], fields?: any, related?: { to: string, as?: string }[], firstAppearance?: string | null, image?: string | null, images?: { path: string, caption?: string }[], dryRun?: boolean, baseSha256?: string }): Promise<StructureResult>,
  *   changeEntrySlug(bookId: string, ref: string, args: { slug: string, dryRun?: boolean, baseSha256?: string }): Promise<StructureResult>,
@@ -289,6 +289,7 @@
  *   repairPlans(): Promise<any[]>,
  *   applyRepair(bookId: string, actions: any[]): Promise<WriteResult & { changes?: any[], opId?: string }>,
  *   moveEntryToSeries(bookId: string, ref: string, args?: { dryRun?: boolean, baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   moveEntriesToSeries(bookId: string, refs: string[], args?: { dryRun?: boolean }): Promise<WriteResult & Record<string, any>>,  (the Series world's bulk move: { moved, skipped: [{ ref, id, slug, name, code, message }], assets, types, opId }; images and custom type files come along)
  *   copyEntryIntoBook(bookId: string, ref: string, args?: { dryRun?: boolean }): Promise<WriteResult & { id?: string, path?: string, warnings?: { code: string, location: string, message: string }[] }>,
  *   getLabels(bookId: string): Promise<{ book: { labels: { name: string, color: string | null }[] }, series: { slug: string, title: string | null, labels: { name: string, color: string | null }[] } | null } | null>,
  *   setLabels(bookId: string, args: { scope?: 'book' | 'series', labels: { name: string, color: string }[], dryRun?: boolean }): Promise<StructureResult>,

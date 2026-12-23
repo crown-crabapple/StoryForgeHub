@@ -27,6 +27,7 @@ export const STUDIO_TABS = [
   { key: 'ideas', label: 'Ideas', path: '/ideas' },
   { key: 'preflight', label: 'Preflight', path: '/preflight' },
   { key: 'series', label: 'Series', path: '/series' },
+  { key: 'shared', label: 'Series world', path: '/shared' },
   { key: 'structure', label: 'Structure', path: '/structure' },
   { key: 'studio', label: 'Studio', path: '/studio' },
 ];

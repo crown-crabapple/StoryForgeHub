@@ -142,11 +142,13 @@ export async function guardSeriesWrite(principal, match, body, repository) {
   };
   switch (match.route) {
     case 'entry-move-to-series':
+    case 'entries-move-to-series':
     case 'canon-create': // V3-P6: a snapshot is a record of the series' shared codex, kept in the series folder
     case 'canon-delete':
       return SERIES_ONLY_ALL;
     case 'entry-create':
     case 'codex-type-create':
+    case 'asset-upload':
       return b.where === 'universe' ? UNIVERSE_ONLY_ALL : b.where !== undefined && b.where !== 'book' ? SERIES_ONLY_ALL : null;
     case 'labels-set':
       return b.scope !== undefined && b.scope !== 'book' ? SERIES_ONLY_ALL : null;

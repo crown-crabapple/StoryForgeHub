@@ -47,15 +47,17 @@ export function explainImageFailure(status, json) {
 
 /**
  * Upload one image to the book's assets (POST /api/books/:b/assets?for=cover|entry|inspiration). The answer holds the path inside the book to store in book.md or the entry.
- * @param {string} bookId @param {File} file @param {'cover' | 'entry' | 'inspiration'} purpose @param {typeof fetch} [fetchImpl]
+ * `where` ('series' or 'universe', for an entry image only): the image of a shared entry goes to that folder, where the entry is.
+ * @param {string} bookId @param {File} file @param {'cover' | 'entry' | 'inspiration'} purpose @param {typeof fetch} [fetchImpl] @param {{ where?: 'book' | 'series' | 'universe' | null }} [opts]
  * @returns {Promise<{ ok: true, path: string } | { ok: false, message: string }>}
  */
-export async function uploadAsset(bookId, file, purpose, fetchImpl = (...a) => globalThis.fetch(...a)) {
+export async function uploadAsset(bookId, file, purpose, fetchImpl = (...a) => globalThis.fetch(...a), { where = null } = {}) {
   if (file.size > MAX_IMAGE_BYTES) return { ok: false, message: explainImageFailure(413, null) };
   let status = 0;
   let json = null;
+  const scope = where === 'series' || where === 'universe' ? `&where=${where}` : '';
   try {
-    const res = await fetchImpl(`/api/books/${encodeURIComponent(bookId)}/assets?for=${purpose}&name=${encodeURIComponent(file.name)}`, {
+    const res = await fetchImpl(`/api/books/${encodeURIComponent(bookId)}/assets?for=${purpose}${scope}&name=${encodeURIComponent(file.name)}`, {
       method: 'POST',
       headers: { 'content-type': file.type || 'application/octet-stream', 'x-storyforge': '1', accept: 'application/json' },
       body: file,

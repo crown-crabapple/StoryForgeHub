@@ -9,7 +9,7 @@ const ROUTE_EVENT = {
   create: 'scene.created',
   'scene-move': 'scene.moved',
   'entry-body': 'entry.changed', 'entry-fields': 'entry.changed', 'entry-create': 'entry.changed', 'entry-archive': 'entry.changed', 'entry-restore': 'entry.changed',
-  'entry-slug': 'entry.changed', 'entry-move-to-series': 'entry.changed', 'entry-copy-to-book': 'entry.changed',
+  'entry-slug': 'entry.changed', 'entry-move-to-series': 'entry.changed', 'entries-move-to-series': 'entry.changed', 'entry-copy-to-book': 'entry.changed',
   'suggestion-create': 'suggestion.created',
   'suggestion-decide': 'suggestion.decided', 'suggestion-hunk-decide': 'suggestion.decided',
 };
