@@ -96,7 +96,7 @@ export const WRITE_CLASSES = Object.freeze({
   // renaming a book, creating a series and moving a book into one change the library's layout: owner only in shared mode
   'book-title': 'admin', 'series-create': 'admin', 'book-move-to-series': 'admin', 'book-detach-from-series': 'admin',
   // V3-P6: a canon snapshot is a record of the series' shared codex kept in the series folder: taking or trashing one is the owner's
-  'canon-create': 'admin', 'canon-delete': 'admin',
+  'canon-create': 'admin', 'canon-delete': 'admin', 'series-note-create': 'write', 'series-note-update': 'write', 'series-note-delete': 'write',
   // v3 Phase 9 M6 (ADR 0014): a universe is a library-level record above series (its codex reaches every book of its series): creating, renaming and moving series in and out is the owner's
   'universe-create': 'admin', 'universe-update': 'admin', 'universe-series': 'admin',
 });

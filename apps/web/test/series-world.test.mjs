@@ -13,7 +13,7 @@ const m = {};
 
 before(async () => {
   vite = await createServer({ root: webDir, logLevel: 'silent', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } });
-  for (const p of ['/src/series/world-model.js', '/src/series/SeriesWorld.jsx', '/src/platform/mode-registry.js', '/src/routes.js', '/src/library/universes-model.js']) Object.assign(m, await vite.ssrLoadModule(p));
+  for (const p of ['/src/series/world-model.js', '/src/series/SeriesWorld.jsx', '/src/series/SeriesNotes.jsx', '/src/platform/mode-registry.js', '/src/routes.js', '/src/library/universes-model.js']) Object.assign(m, await vite.ssrLoadModule(p));
 });
 after(async () => {
   await vite?.close();
@@ -89,7 +89,11 @@ describe('model', () => {
   });
 });
 
-const render = (props) => renderToStaticMarkup(h(m.SeriesWorld, { bookId: B, injected: { entries: ok(LIST), types: ok(TYPES), plan: ok(PLAN) }, readOnly: false, ...props }));
+const NOTES = { series: SERIES, problems: [], notes: [
+  { id: 'note_1', slug: 'themes', title: 'Themes across the books', category: 'Themes', created: '2026-12-01T10:00:00Z', updated: '2026-12-03T10:00:00Z', body: 'Salvage and **debt**. Kethra is [[kethra]].', sha256: 'a' },
+  { id: 'note_2', slug: 'book-four', title: 'Ideas for book four', category: null, created: '2026-12-02T10:00:00Z', updated: '2026-12-02T10:00:00Z', body: '', sha256: 'b' },
+] };
+const render = ({ injected = {}, ...props } = {}) => renderToStaticMarkup(h(m.SeriesWorld, { bookId: B, readOnly: false, ...props, injected: { entries: ok(LIST), types: ok(TYPES), plan: ok(PLAN), notes: ok(NOTES), ...injected } }));
 
 describe('page', () => {
   test('shows the series, its books, the shared entries by type with portraits, and the universe layer; audit is clean', () => {
@@ -139,5 +143,44 @@ describe('page', () => {
     const alone = render({ injected: { entries: ok({ entries: [], series: null, universe: null }), types: ok([]), plan: ok({ series: null }) } });
     assert.ok(alone.includes('This book is not in a series.'));
     assert.deepEqual(audit(alone, { landmarks: ['main'] }), []);
+  });
+});
+
+describe('series notes', () => {
+  test('model: requests, categories, filtering, form problems and refusals', () => {
+    assert.deepEqual(m.noteCreateRequest('b', { title: ' Plan ', category: ' ', body: 'x' }), { method: 'POST', url: '/api/books/b/series-notes', body: { title: 'Plan', body: 'x' } });
+    assert.deepEqual(m.noteUpdateRequest('b', { slug: 'plan', sha256: 'h' }, { title: 'Plan', category: '', body: 'y' }).body, { title: 'Plan', category: null, body: 'y', base_sha256: 'h' });
+    assert.equal(m.noteDeleteRequest('b', { slug: 'plan' }).url, '/api/books/b/series-notes/plan/delete');
+    assert.deepEqual(m.noteCategories(NOTES.notes), { names: ['Themes'], uncategorised: 1 });
+    assert.deepEqual(m.filterNotes(NOTES.notes, 'Themes').map((n) => n.slug), ['themes']);
+    assert.deepEqual(m.filterNotes(NOTES.notes, '—').map((n) => n.slug), ['book-four']);
+    assert.deepEqual(m.filterNotes(NOTES.notes, '', 'DEBT').map((n) => n.slug), ['themes']);
+    assert.equal(m.noteFormProblem({ title: ' ', category: '', body: '' }), 'Give the note a title.');
+    assert.match(m.noteFormProblem({ title: 'a\nb', category: '', body: '' }), /one line/);
+    assert.equal(m.noteFormProblem({ title: 'ok', category: 'Themes', body: '' }), null);
+    assert.match(m.explainNoteFailure(409, { current: {} }, 'x'), /changed this note/);
+    assert.match(m.updatedText('2026-12-03T10:00:00Z'), /^Updated \d+ Dec 2026$/);
+  });
+  test('the page opens with the notes: titles, category chips, rendered text with links to shared entries; audit is clean', () => {
+    const markup = render();
+    assert.ok(markup.indexOf('Series notes') < markup.indexOf('Shared across The Remnant Worlds'), 'notes come first');
+    assert.ok(markup.includes('>Themes across the books</h3>'));
+    assert.ok(markup.includes('<strong>debt</strong>'));
+    assert.ok(markup.includes('href="/books/book_two/codex?entry=kethra"'));
+    assert.ok(markup.includes('All (2)') && markup.includes('Themes (1)') && markup.includes('No category (1)'));
+    assert.ok(markup.includes('New note') && markup.includes('aria-label="Edit Themes across the books"'));
+    assert.deepEqual(audit(markup, { landmarks: ['main'] }), []);
+  });
+  test('a reader sees the notes without the buttons; the writing form audits clean', () => {
+    const ro = render({ readOnly: true });
+    assert.ok(ro.includes('Themes across the books'));
+    assert.ok(!ro.includes('New note') && !ro.includes('>Edit<'));
+    const form = render({ initialPanel: 'note' });
+    assert.ok(form.includes('aria-label="New series note"'));
+    assert.ok(form.includes('<option value="Long plan">'));
+    assert.deepEqual(audit(form, { landmarks: ['main'] }), []);
+  });
+  test('no notes yet says so', () => {
+    assert.ok(render({ injected: { notes: ok({ series: SERIES, notes: [], problems: [] }) } }).includes('No notes yet.'));
   });
 });

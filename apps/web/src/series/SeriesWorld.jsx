@@ -9,6 +9,7 @@ import { Link, useNavigate } from '../router.jsx';
 import { tabHref } from '../routes.js';
 import { useSession } from '../shared/session.jsx';
 import { bookRows } from '../planner/series.js';
+import { SeriesNotes } from './SeriesNotes.jsx';
 import {
   EMPTY_WORLD,
   bringRows,
@@ -276,7 +277,7 @@ function BringPanel({ books, seriesTitle, types, version, onMove, onCancel, inje
 /**
  * The page. Reads this book's Codex list (the shared entries are in it), its types and the series' books. `injected` ({ entries, types, plan, bring })
  * replaces the reads (tests); `readOnly` overrides the session's.
- * @param {{ bookId: string, search?: string, injected?: { entries?: any, types?: any, plan?: any, bring?: any }, readOnly?: boolean, initialPanel?: 'new' | 'bring' | null }} props
+ * @param {{ bookId: string, search?: string, injected?: { entries?: any, types?: any, plan?: any, bring?: any, notes?: any }, readOnly?: boolean, initialPanel?: 'new' | 'bring' | 'note' | null }} props
  */
 export function SeriesWorld({ bookId, injected, readOnly: forced, initialPanel = null }) {
   const session = useSession();
@@ -290,6 +291,7 @@ export function SeriesWorld({ bookId, injected, readOnly: forced, initialPanel =
   const list = useRead(urls.entries, injected?.entries, version);
   const typesRead = useRead(urls.types, injected?.types, version);
   const plan = useRead(urls.plan, injected?.plan, version);
+  const notes = useRead(urls.notes, injected?.notes, version);
   const types = Array.isArray(typesRead.data) ? typesRead.data : [];
   const world = sharedWorld(list.data, types, query);
   const books = plan.data?.series ? bookRows(plan.data, bookId) : [];
@@ -366,7 +368,7 @@ export function SeriesWorld({ bookId, injected, readOnly: forced, initialPanel =
         <p className="sw-kicker">Series world</p>
         <h1>{seriesTitle}</h1>
         <p className="secondary">
-          The characters, places and lore every book in this series shares. Each book sees them in its Codex, and a change here reaches all of them. A book can still keep an entry of its own with the same name; in that book, its own one wins.
+          Everything that belongs to the whole series rather than one book: notes about the series, and the characters, places and lore every book shares. Each book sees the shared entries in its Codex, and a change here reaches all of them.
         </p>
         {books.length > 0 && (
           <ol className="sw-books" aria-label="Books in this series">
@@ -414,6 +416,19 @@ export function SeriesWorld({ bookId, injected, readOnly: forced, initialPanel =
       {panel === 'bring' && !readOnly && books.length > 0 && (
         <BringPanel books={books} seriesTitle={seriesTitle} types={types} version={version} onMove={move} onCancel={() => setPanel(null)} injected={injected?.bring} />
       )}
+
+      <SeriesNotes
+        bookId={bookId}
+        state={notes}
+        readOnly={readOnly}
+        onChanged={refresh}
+        initialWriting={initialPanel === 'note'}
+        resolve={(ref) => {
+          const e = allShared.find((x) => x.slug === ref || x.id === ref);
+          return e ? { id: e.id, name: e.name } : null;
+        }}
+        entryHref={(id) => codexHref(bookId, { entry: id })}
+      />
 
       <section className="sw-layer" aria-labelledby="sw-series-h">
         <h2 id="sw-series-h">

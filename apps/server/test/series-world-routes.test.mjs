@@ -179,3 +179,56 @@ test('uploads with where=series go to the series folder, and a shared entry can 
   assert.equal((await send(port, 'POST', `/api/books/${LT}/assets?for=cover&where=series&name=x.png`, { body: PNG })).status, 400);
   assert.deepEqual(await errors(root), []);
 });
+
+// ------------------------------------------------------------------------------------------------ series notes
+
+const notesUrl = (book, ...p) => [`/api/books/${book}/series-notes`, ...p].join('/');
+
+test('series notes: routes are matched as writes; a note made from one book is read from every book of the series, not from a standalone one', async () => {
+  assert.equal(matchWriteRoute('POST', notesUrl(SO))?.route, 'series-note-create');
+  assert.equal(matchWriteRoute('POST', notesUrl(SO, 'themes'))?.route, 'series-note-update');
+  assert.equal(matchWriteRoute('POST', notesUrl(SO, 'themes', 'delete'))?.route, 'series-note-delete');
+  for (const r of ['series-note-create', 'series-note-update', 'series-note-delete']) assert.equal(WRITE_CLASSES[r], 'write');
+  const { root, port } = await fresh();
+  const known = (await errors(root)).length;
+  assert.deepEqual((await get(port, notesUrl(SO))).json, { series: { id: (await get(port, notesUrl(SO))).json.series.id, slug: 'tidewater', title: 'The Tidewater Books' }, notes: [], problems: [] });
+  const made = await post(port, notesUrl(SO), { title: 'Themes across the books', category: 'Themes', body: 'Salt, debt and **inheritance**.\n\nSee [[ilse-hollis]].' });
+  assert.equal(made.status, 201, made.text);
+  assert.equal(made.json.note.slug, 'themes-across-the-books');
+  const file = await text(root, 'tidewater/notes/themes-across-the-books.md');
+  assert.match(file, /^schema: storyforge\.series-note\/v1$/m);
+  assert.match(file, /^category: "Themes"$/m);
+  assert.equal((await errors(root)).length, known, 'the validator does not read series notes');
+  const fromLt = (await get(port, notesUrl(LT))).json;
+  assert.deepEqual(fromLt.notes.map((n) => [n.title, n.category, n.body]), [['Themes across the books', 'Themes', 'Salt, debt and **inheritance**.\n\nSee [[ilse-hollis]].']]);
+  // the same title again gets its own file
+  assert.equal((await post(port, notesUrl(LT), { title: 'Themes across the books' })).json.note.slug, 'themes-across-the-books-2');
+  const alone = (await get(port, notesUrl(PR))).json;
+  assert.equal(alone.series, null);
+  assert.equal((await post(port, notesUrl(PR), { title: 'x' })).status, 409);
+});
+
+test('series notes: edit with the hash the author saw (a stale one is a 409 with the current note), clear the category, delete to the trash; bad input writes nothing', async () => {
+  const { root, port } = await fresh();
+  const made = (await post(port, notesUrl(SO), { title: 'Long plan', category: 'Plan', body: 'Book three ends at sea.' })).json.note;
+  const edit = await post(port, notesUrl(SO, made.slug), { body: 'Book three ends in the orchard.', category: null, base_sha256: made.sha256 });
+  assert.equal(edit.status, 200, edit.text);
+  assert.equal(edit.json.note.body, 'Book three ends in the orchard.');
+  assert.equal(edit.json.note.category, null);
+  assert.equal(edit.json.note.title, 'Long plan');
+  assert.equal(edit.json.note.created, made.created);
+  const stale = await post(port, notesUrl(SO, made.slug), { body: 'lost', base_sha256: made.sha256 });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json.current.body, 'Book three ends in the orchard.');
+  const before = await snap(root);
+  assert.equal((await post(port, notesUrl(SO), { title: '' })).status, 400);
+  assert.equal((await post(port, notesUrl(SO), { title: 'two\nlines' })).status, 400);
+  assert.equal((await post(port, notesUrl(SO, made.slug), { category: 'x'.repeat(61) })).status, 400);
+  assert.equal((await post(port, notesUrl(SO, 'no-such-note'), { body: 'x' })).status, 404);
+  assert.deepEqual(await snap(root), before);
+  const del = await post(port, notesUrl(LT, made.slug, 'delete'), {});
+  assert.equal(del.status, 200, del.text);
+  assert.equal(await exists(root, `tidewater/notes/${made.slug}.md`), false);
+  assert.deepEqual((await get(port, notesUrl(SO))).json.notes, []);
+  assert.equal((await post(port, notesUrl(LT, made.slug, 'delete'), {})).status, 404);
+});

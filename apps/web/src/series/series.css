@@ -314,3 +314,112 @@
 .sw-confirm p {
   margin: 0 0 var(--s3);
 }
+
+/* Series notes: the main section of the Series world */
+.sn-section {
+  border-color: var(--accent);
+}
+.sn-head,
+.sn-note-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.sn-head h2 {
+  margin: 0;
+}
+.sn-section > .secondary {
+  max-width: 72ch;
+  margin: var(--s2) 0 var(--s4);
+}
+.sn-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: 0 0 var(--s4);
+  padding: var(--s3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--bg);
+}
+.sn-body {
+  width: 100%;
+  min-height: 12em;
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+.sw-hint {
+  margin: 0;
+  font-size: var(--fs-12);
+}
+.sn-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin: 0 0 var(--s3);
+}
+.sn-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.sn-cat {
+  padding: var(--s1) var(--s3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+.sn-cat:hover {
+  background: var(--surface-2);
+}
+.sn-cat[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.sn-find {
+  margin-left: auto;
+}
+.sn-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sn-note > article {
+  padding: var(--s3) var(--s4);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-control);
+}
+.sn-note-head h3 {
+  margin: 0;
+  font-size: var(--fs-17);
+}
+.sn-chip {
+  padding: 1px var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--fs-12);
+}
+.sn-date {
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+.sn-text {
+  margin: var(--s2) 0 0;
+  max-width: 80ch;
+  line-height: 1.55;
+}
+.sn-actions {
+  margin-top: var(--s3);
+}

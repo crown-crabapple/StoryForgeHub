@@ -145,6 +145,9 @@ export async function guardSeriesWrite(principal, match, body, repository) {
     case 'entries-move-to-series':
     case 'canon-create': // V3-P6: a snapshot is a record of the series' shared codex, kept in the series folder
     case 'canon-delete':
+    case 'series-note-create': // series notes are the series' own files, read by every book of it
+    case 'series-note-update':
+    case 'series-note-delete':
       return SERIES_ONLY_ALL;
     case 'entry-create':
     case 'codex-type-create':

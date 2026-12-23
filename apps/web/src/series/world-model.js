@@ -10,6 +10,7 @@ export const worldUrls = (bookId) => ({
   entries: `${base(bookId)}/codex/entries`,
   types: `${base(bookId)}/codex/types`,
   plan: `${base(bookId)}/series-plan`,
+  notes: `${base(bookId)}/series-notes`,
 });
 
 /** The bulk move: a book's own entries into its series (POST /api/books/:b/series-world/move). @param {string} bookId @param {string[]} ids */
@@ -137,3 +138,56 @@ export function explainWorldFailure(status, json, fallback) {
 
 /** Does `name` fold to the same text as one of `names`? (a new shared entry should not repeat one) @param {string} name @param {any[]} entries */
 export const nameTaken = (name, entries) => entries.some((e) => fold(e.name ?? '') === fold(name));
+
+// ------------------------------------------------------------------------------------------------ series notes
+
+/** Categories offered when writing a note (any other text is fine too). */
+export const NOTE_CATEGORIES = Object.freeze(['Themes', 'History', 'Timeline', 'Long plan', 'Ideas', 'Research', 'Rules of the world']);
+export const NOTE_LIMITS = Object.freeze({ title: 200, category: 60, body: 100_000 });
+
+export const notesUrl = (bookId) => `${base(bookId)}/series-notes`;
+/** @param {string} bookId @param {{ title: string, category: string, body: string }} f */
+export const noteCreateRequest = (bookId, f) => ({ method: /** @type {const} */ ('POST'), url: notesUrl(bookId), body: { title: f.title.trim(), ...(f.category.trim() ? { category: f.category.trim() } : {}), body: f.body } });
+/** @param {string} bookId @param {{ slug: string, sha256?: string }} note @param {{ title: string, category: string, body: string }} f */
+export const noteUpdateRequest = (bookId, note, f) => ({
+  method: /** @type {const} */ ('POST'),
+  url: `${notesUrl(bookId)}/${enc(note.slug)}`,
+  body: { title: f.title.trim(), category: f.category.trim() === '' ? null : f.category.trim(), body: f.body, ...(note.sha256 ? { base_sha256: note.sha256 } : {}) },
+});
+/** @param {string} bookId @param {{ slug: string }} note */
+export const noteDeleteRequest = (bookId, note) => ({ method: /** @type {const} */ ('POST'), url: `${notesUrl(bookId)}/${enc(note.slug)}/delete`, body: {} });
+
+/** A problem with the form, or null. @param {{ title: string, category: string, body: string }} f */
+export function noteFormProblem(f) {
+  if (f.title.trim() === '') return 'Give the note a title.';
+  if (f.title.length > NOTE_LIMITS.title || /[\r\n]/.test(f.title)) return `The title must be one line of at most ${NOTE_LIMITS.title} characters.`;
+  if (f.category.length > NOTE_LIMITS.category || /[\r\n]/.test(f.category)) return `The category must be one line of at most ${NOTE_LIMITS.category} characters.`;
+  if (f.body.length > NOTE_LIMITS.body) return 'The note is too long.';
+  return null;
+}
+
+/** The categories the notes use, by name, then how many have none. @param {any[]} notes */
+export function noteCategories(notes) {
+  const names = [...new Set((notes ?? []).map((n) => n.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  return { names, uncategorised: (notes ?? []).filter((n) => !n.category).length };
+}
+
+/** The notes in one category ('' = all, null-category notes under '—'), matching `query` in title, category or text. @param {any[]} notes @param {string} category @param {string} [query] */
+export function filterNotes(notes, category, query = '') {
+  const q = fold(query ?? '');
+  return (notes ?? []).filter((n) => (category === '' || (category === '—' ? !n.category : n.category === category)) && (q === '' || [n.title, n.category ?? '', n.body].some((t) => fold(t).includes(q))));
+}
+
+/** "Updated 3 Dec 2026" (local date). @param {string | null | undefined} iso */
+export function updatedText(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return `Updated ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
+
+/** A refused note write in plain words. @param {number} status @param {any} json @param {string} fallback */
+export function explainNoteFailure(status, json, fallback) {
+  if (status === 409 && json?.current) return 'Someone changed this note since you opened it. Your text is still in the form: copy what you need, then reopen the note.';
+  if (status === 404) return 'That note is not there any more. Reload the page.';
+  return explainWorldFailure(status, json, fallback);
+}

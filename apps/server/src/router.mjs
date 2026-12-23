@@ -490,6 +490,10 @@ export async function handleApi(repository, pathname, state, params = new URLSea
         return usage ? { hidden: 0, ...usage } : null;
       });
     }
+    if (c === 'series-notes' && d === undefined) {
+      const list = await repository.listSeriesNotes(b);
+      return list ? { status: 200, body: list } : NOT_FOUND;
+    }
     if (c === 'canon' && d === undefined) {
       const list = await repository.listCanon(b);
       return list ? { status: 200, body: list } : NOT_FOUND;
@@ -975,6 +979,10 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'POST' && c === 'detach-from-series' && d === undefined) return { route: 'book-detach-from-series', bookId: b }; // V3-P6
   // V3-P6: canon snapshots of the series' shared codex: take one, trash one (owner only in shared mode)
   if (method === 'POST' && c === 'canon' && d === undefined) return { route: 'canon-create', bookId: b };
+  // series notes: notes about the whole series (kept in the series folder, read by every book of it)
+  if (method === 'POST' && c === 'series-notes' && d === undefined) return { route: 'series-note-create', bookId: b };
+  if (method === 'POST' && c === 'series-notes' && d !== undefined && e === undefined) return { route: 'series-note-update', bookId: b, slug: d };
+  if (method === 'POST' && c === 'series-notes' && d !== undefined && e === 'delete' && f === undefined) return { route: 'series-note-delete', bookId: b, slug: d };
   if (method === 'POST' && c === 'canon' && d !== undefined && e === 'delete') return { route: 'canon-delete', bookId: b, slug: d };
   // v3 Phase 4 (Preflight): the book details in book.md (subtitle, pen name, genre, language, edition, ISBN): an ordinary edit, no layout change
   if (method === 'PUT' && c === 'metadata' && d === undefined) return { route: 'book-metadata', bookId: b };
@@ -2047,6 +2055,18 @@ async function handleStructure(repository, match, body, ctx = {}) {
       return respond(r, created, structureBody);
     }
     // ---- V3-P6 canon snapshots: one journaled batch in the series store. NOT_IN_SERIES (a standalone book) and SLUG_TAKEN are 409.
+    case 'series-note-create':
+    case 'series-note-update': {
+      const args = { title: body.title, category: body.category, body: body.body, base_sha256: body.base_sha256 };
+      const r = match.route === 'series-note-create' ? await repository.createSeriesNote(bookId, args) : await repository.updateSeriesNote(bookId, /** @type {string} */ (match.slug), args);
+      if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, match.route === 'series-note-create' ? 201 : 200, (x) => ({ ok: true, note: x.note, opId: x.opId }));
+    }
+    case 'series-note-delete': {
+      const r = await repository.deleteSeriesNote(bookId, /** @type {string} */ (match.slug));
+      if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, opId: x.opId }));
+    }
     case 'canon-create': {
       const r = await repository.createCanon(bookId, { title: body.title, slug: body.slug, book: body.book, note: body.note });
       if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
