@@ -218,6 +218,7 @@
  *   recordAiWords(bookId: string, args: { words: number, chapter?: number, note?: string }): Promise<WriteResult & Record<string, any>>,
  *   setDailyGoal(bookId: string, goal: number | null): Promise<WriteResult & { daily_word_goal?: number }>,
  *   setAiLevel(bookId: string, level: string | null, opts?: { scope?: 'book' | 'library' }): Promise<WriteResult & { level?: string | null, scope?: string }>,  (M12: preferences.ai.level in book.md or library.md)
+ *   setAiAutoAccept(bookId: string, on: boolean | null, opts?: { scope?: 'book' | 'library' }): Promise<WriteResult & { auto_accept?: boolean | null, scope?: string }>,  (preferences.ai.auto_accept in book.md or library.md)
  *   setGrammarChecks(bookId: string, patch: { enabled?: boolean, dialect?: string, addWords?: string[], removeWords?: string[], disableRules?: string[], enableRules?: string[] }): Promise<WriteResult & { grammar?: Record<string, any> }>,  (M13-J02: preferences.checks.grammar in book.md)
  *   setStyleChecks(bookId: string, patch: { enabled?: boolean, rules?: Record<string, Record<string, any>> }): Promise<WriteResult & { style?: Record<string, any> }>,  (M13-J03: preferences.checks.style in book.md)
  *   setEpubChecks(bookId: string, patch: { validate: boolean }): Promise<WriteResult & { epub?: Record<string, any> }>,  (M13-J04: preferences.checks.epub.validate in book.md)

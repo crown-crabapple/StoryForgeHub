@@ -123,6 +123,15 @@ export function frontMatterEnd(buf) {
  * @returns {{ ok: true, buf: Buffer, changed: boolean } | { ok: false, code: string, message: string }}
  */
 export function withAiLevel(bytes, level) {
+  return withAiSetting(bytes, 'level', level);
+}
+
+/**
+ * The bytes of a book.md / library.md with `preferences.ai.<key>` set to `value` (null removes it, and the `ai` and `preferences` maps with it when that leaves
+ * them empty). Only the front matter is touched. @param {Buffer} bytes @param {'level' | 'auto_accept'} key @param {string | boolean | null} value
+ * @returns {{ ok: true, buf: Buffer, changed: boolean } | { ok: false, code: string, message: string }}
+ */
+export function withAiSetting(bytes, key, value) {
   const end = frontMatterEnd(bytes);
   if (end < 0) return { ok: false, code: 'NOT_A_DOCUMENT', message: 'front matter is not terminated' };
   const head = bytes.subarray(0, end).toString('utf8');
@@ -133,7 +142,7 @@ export function withAiLevel(bytes, level) {
   const doc = parseDocument(inner, { version: '1.2', schema: 'core' });
   if (doc.errors.length > 0) return { ok: false, code: 'NOT_A_DOCUMENT', message: `the front matter cannot be read: ${doc.errors[0].message}` };
   if (inner.trim() !== '' && !isMap(doc.contents)) return { ok: false, code: 'NOT_A_DOCUMENT', message: 'the front matter is not a mapping' };
-  const bad = { ok: false, code: 'BAD_ARGS', message: 'preferences in this file is not a mapping, so the AI level cannot be set; edit it by hand' };
+  const bad = { ok: false, code: 'BAD_ARGS', message: 'preferences in this file is not a mapping, so the AI settings cannot be set; edit it by hand' };
   if (inner.trim() === '') doc.contents = doc.createNode({});
   const prefs = doc.get('preferences', true);
   const hasPrefs = prefs !== undefined && prefs !== null && !(prefs?.value === null);
@@ -141,16 +150,16 @@ export function withAiLevel(bytes, level) {
   const ai = isMap(prefs) ? prefs.get('ai', true) : undefined;
   const hasAi = ai !== undefined && ai !== null && !(ai?.value === null);
   if (hasAi && !isMap(ai)) return /** @type {any} */ (bad);
-  if (level === null) {
+  if (value === null) {
     if (!isMap(ai)) return { ok: true, buf: bytes, changed: false };
-    ai.delete('level');
+    ai.delete(key);
     if (ai.items.length === 0 && isMap(prefs)) {
       prefs.delete('ai');
       if (prefs.items.length === 0) doc.delete('preferences');
     }
-  } else if (isMap(ai)) ai.set('level', level);
-  else if (isMap(prefs)) prefs.set('ai', doc.createNode({ level }));
-  else doc.set('preferences', doc.createNode({ ai: { level } }));
+  } else if (isMap(ai)) ai.set(key, value);
+  else if (isMap(prefs)) prefs.set('ai', doc.createNode({ [key]: value }));
+  else doc.set('preferences', doc.createNode({ ai: { [key]: value } }));
   const text = doc.toString({ lineWidth: 0 });
   const next = Buffer.concat([Buffer.from(head.slice(0, firstNl + 1) + (head.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text) + rest.slice(close), 'utf8'), bytes.subarray(end)]);
   return { ok: true, buf: next, changed: !next.equals(bytes) };
@@ -1029,6 +1038,33 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
         }
       }
       return { ok: true, code: 'OK', level, scope, ...(edit.changed ? {} : { unchanged: true }) };
+    },
+
+    /**
+     * Set (or, with null, remove) `preferences.ai.auto_accept` in book.md (scope 'book') or library.md (scope 'library'). When it is true, an edit an AI connection
+     * proposes is accepted as soon as it is made (Undo still works). One journaled store write.
+     * @param {string} bookId @param {boolean | null} on @param {{ scope?: 'book' | 'library' }} [opts]
+     */
+    async setAiAutoAccept(bookId, on, { scope = 'book' } = {}) {
+      if (on !== null && typeof on !== 'boolean') return fail('BAD_ARGS', { message: 'auto_accept must be true, false or null' });
+      if (scope !== 'book' && scope !== 'library') return fail('BAD_ARGS', { message: "scope must be 'book' or 'library'" });
+      const found = await findBook(bookId);
+      if (!found) return fail('NOT_FOUND');
+      const store = await openStore(scope === 'library' ? root : bookRootOf(found.book));
+      const rel = scope === 'library' ? 'library.md' : 'book.md';
+      const cur = await store.read(rel);
+      if (!cur) return fail('NOT_FOUND', { message: scope === 'library' ? 'this library has no library.md to hold a default' : 'book.md was not found' });
+      const edit = withAiSetting(cur.bytes, 'auto_accept', on);
+      if (!edit.ok) return fail(edit.code, { message: edit.message });
+      if (edit.changed) {
+        const r = await store.write(rel, edit.buf, { baseSha256: cur.sha256 });
+        if (!r.ok) return r.code === 'CONFLICT' ? fail('CONFLICT', { current: null }) : fail(r.code, r.message ? { message: r.message } : {});
+        if (scope === 'book') {
+          if (reconcile) await reconcile(found.book.path);
+          else afterWrite(found.book.path);
+        }
+      }
+      return { ok: true, code: 'OK', auto_accept: on, scope, ...(edit.changed ? {} : { unchanged: true }) };
     },
 
     /**

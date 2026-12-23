@@ -81,6 +81,7 @@ export const WRITE_CLASSES = Object.freeze({
   'oauth-approve': 'admin', 'oauth-deny': 'admin',
   // M12: how much AI a book allows (it caps every token), so in shared mode only the owner sets it
   'book-ai-level': 'admin',
+  'book-ai-auto-accept': 'admin',
   // M13-J02: a writer may add a name to the book dictionary or turn a grammar rule off
   'book-checks-grammar': 'write',
   // M13-J03: style settings, dismissals and applying a finding edit the book (write); checking a text and the scans only read it and write nothing (read)

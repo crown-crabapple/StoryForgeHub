@@ -29,6 +29,7 @@ const WORKSPACE_NOTE = 'This changed the workspace files directly (a workspace d
 const PLAN_NOTE = 'This changed the planning file directly (planning material, not prose); the author can Undo it in StoryForge.';
 const ENTRY_NOTE = 'The new entry is in the Codex at once (AI Activity records it); the author can edit, promote or archive it in StoryForge.';
 const NOTE = 'Nothing was changed. The author reviews this suggestion in StoryForge and accepts or rejects it.';
+const AUTO_NOTE = 'This book accepts AI suggestions automatically, so the change is already in the text. The author can Undo it in StoryForge.';
 const seg = (/** @type {string} */ s) => encodeURIComponent(s);
 const bookPath = (/** @type {string} */ book) => `/api/v1/books/${seg(book)}`;
 
@@ -57,7 +58,7 @@ function proposalExtras(args) {
 /** @param {Api} api @param {string} book @param {Record<string, unknown>} payload */
 async function propose(api, book, payload) {
   const res = await api.post(`${bookPath(book)}/proposals`, payload);
-  return result({ suggestion: res.suggestion, note: NOTE });
+  return result({ suggestion: res.suggestion, note: res.auto_accepted === true ? AUTO_NOTE : NOTE });
 }
 
 const canvasArg = { type: 'string', minLength: 1, maxLength: 60, description: 'The canvas slug (see codex_list_canvases).' };

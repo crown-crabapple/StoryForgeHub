@@ -245,6 +245,7 @@ const SAMPLES = {
   'oauth-deny': ['POST', '/api/oauth/deny'],
   // M12: the book's AI level (owner only)
   'book-ai-level': ['POST', `${b}/ai-level`],
+  'book-ai-auto-accept': ['POST', `${b}/ai-auto-accept`],
   // M13-J02: grammar checks settings (writer)
   'book-checks-grammar': ['POST', `${b}/checks/grammar`],
   // M13-J03: style checks (settings, dismissals and applying a finding are writer; the check and the scans only read)

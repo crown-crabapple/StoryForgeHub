@@ -52,6 +52,17 @@ export async function aiLevelOf(repository, state, which = {}) {
 }
 
 /**
+ * Whether edits an AI connection proposes in a book are accepted at once (`ai.auto_accept`, resolved like any project key; off unless set).
+ * @param {any} repository @param {any} state @param {{ bookId?: string, bookPath?: string }} [which] @returns {Promise<boolean>}
+ */
+export async function aiAutoAcceptOf(repository, state, which = {}) {
+  const project = typeof repository.getPreferences === 'function' ? await repository.getPreferences(which) : { library: null, book: null };
+  if (project === null) return false;
+  const profile = await readProfile(profileNameOf(state));
+  return resolvePreferences({ profile: layerOf(profile), library: project.library, book: project.book }).values?.ai?.auto_accept === true;
+}
+
+/**
  * M13-J03: the effective `checks.style` of a book ({ enabled, rules }, resolved like any project key: built-in < profile < library < book). Null for an unknown book.
  * @param {any} repository @param {any} state @param {string} bookId @returns {Promise<{ enabled: boolean, rules: Record<string, any> } | null>}
  */

@@ -8,6 +8,7 @@ import { Link } from '../router.jsx';
 import { BOOK_SETTINGS_SECTIONS, bookSettingsHref, settingsHref, tabHref } from '../routes.js';
 import { useSession } from '../shared/session.jsx';
 import { CoverCard } from '../publish/studio/Parts.jsx';
+import { AiAutoAccept } from './AiAutoAccept.jsx';
 import { AiLevelSettings } from './AiLevelSettings.jsx';
 import { BookAdminSettings } from './BookAdminSettings.jsx';
 import { GrammarSettings } from './GrammarSettings.jsx';
@@ -75,6 +76,7 @@ export function BookSettingsView({ bookId, section = 'general', books = null }) 
       <>
         <BookAiSection book={book ?? { id: bookId }} />
         {admin && <AiLevelSettings bookId={bookId} />}
+        {admin && <AiAutoAccept bookId={bookId} />}
       </>
     );
   else

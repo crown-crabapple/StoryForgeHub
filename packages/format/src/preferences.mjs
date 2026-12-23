@@ -148,7 +148,7 @@ export const BUILTIN = Object.freeze({
   modules: Object.freeze(Object.fromEntries(MODULE_IDS.map((id) => [id, true]))),
   labels: Object.freeze({}),
   export: Object.freeze({}),
-  ai: Object.freeze({ level: DEFAULT_AI_LEVEL }),
+  ai: Object.freeze({ level: DEFAULT_AI_LEVEL, auto_accept: false }),
   // M13-J01: optional local checks. Nothing runs until the author turns it on.
   checks: Object.freeze({
     version: 1,
@@ -195,10 +195,12 @@ export function preferenceProblems(key, value) {
       }
       return out;
     case 'ai':
-      if (!isMap(value)) return [{ location: key, message: 'ai must be a mapping (level: off, advisor, planner or cowriter)' }];
+      if (!isMap(value)) return [{ location: key, message: 'ai must be a mapping (level: off, advisor, planner or cowriter; auto_accept: true or false)' }];
       for (const [k, v] of Object.entries(value)) {
         if (k === 'level') {
           if (!AI_LEVELS.includes(v)) bad(`${key}.${k}`, `level must be one of ${AI_LEVELS.join(', ')}`);
+        } else if (k === 'auto_accept') {
+          if (typeof v !== 'boolean') bad(`${key}.${k}`, 'auto_accept must be true or false');
         } else bad(`${key}.${k}`, `unknown ai setting ${k}`);
       }
       return out;

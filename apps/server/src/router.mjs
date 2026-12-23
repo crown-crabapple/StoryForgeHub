@@ -948,6 +948,8 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'POST' && c === 'goal' && d === undefined) return { route: 'goal', bookId: b };
   // M12: the book's (or its library's default) AI level, saved as the `ai.level` project preference
   if (method === 'POST' && c === 'ai-level' && d === undefined) return { route: 'book-ai-level', bookId: b };
+  // whether edits an AI connection proposes are accepted at once (`ai.auto_accept`, book.md or library.md)
+  if (method === 'POST' && c === 'ai-auto-accept' && d === undefined) return { route: 'book-ai-auto-accept', bookId: b };
   // M13-J02: grammar checks settings (on/off, dialect, the book dictionary, turned-off rules), saved as `preferences.checks.grammar`
   if (method === 'POST' && c === 'checks' && d === 'grammar' && e === undefined) return { route: 'book-checks-grammar', bookId: b };
   // M13-J04: the remembered "Validate with EPUBCheck" choice (checks.epub.validate in book.md), and the validation jobs (they run a process on this computer, so write)
@@ -1673,6 +1675,12 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       if (body.scope !== undefined && body.scope !== 'book' && body.scope !== 'library') return badRequest("scope must be 'book' or 'library'");
       const r = await repository.setAiLevel(bookId, body.level, { scope: body.scope ?? 'book' });
       return respond(r, 200, (x) => ({ ok: true, level: x.level, scope: x.scope }));
+    }
+    case 'book-ai-auto-accept': {
+      if (body.auto_accept !== null && typeof body.auto_accept !== 'boolean') return badRequest("expected { auto_accept: true | false | null, scope?: 'book' | 'library' }");
+      if (body.scope !== undefined && body.scope !== 'book' && body.scope !== 'library') return badRequest("scope must be 'book' or 'library'");
+      const r = await repository.setAiAutoAccept(bookId, body.auto_accept, { scope: body.scope ?? 'book' });
+      return respond(r, 200, (x) => ({ ok: true, auto_accept: x.auto_accept, scope: x.scope }));
     }
     case 'book-checks-grammar': {
       const patch = grammarPatch(body);
