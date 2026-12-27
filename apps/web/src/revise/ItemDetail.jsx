@@ -144,9 +144,10 @@ function SuggestionExcerpt({ item, suggestion }) {
 /**
  * The left column: the selected item, or an empty state. Reads only; the actions are injected.
  * @param {{ item: any | null, suggestion: { data: any, loading: boolean, error: string | null }, context: any, pager: { n: number, total: number, prev: string | null, next: string | null }, hrefFor: (key: string | null) => string,
- *   busy: boolean, error: string | null, actions: any, compare: boolean, onCompare: () => void, passCtx?: any }} props
+ *   busy: boolean, error: string | null, actions: any, compare: boolean, onCompare: () => void, passCtx?: any, inline?: boolean }} props
+ *   `inline`: docked under the manuscript (ManuscriptPane), which already shows the text, so the excerpts are left out
  */
-export function ItemDetail({ item, suggestion, context, pager, hrefFor, busy, error, actions, compare, onCompare, passCtx = null }) {
+export function ItemDetail({ item, suggestion, context, pager, hrefFor, busy, error, actions, compare, onCompare, passCtx = null, inline = false }) {
   if (!item) {
     return (
       <section className="sf-card rq-detail-card" aria-label="Selected item">
@@ -155,9 +156,9 @@ export function ItemDetail({ item, suggestion, context, pager, hrefFor, busy, er
     );
   }
   return (
-    <section className="sf-card rq-detail-card" aria-label="Selected item" data-key={item.key}>
-      <p className="muted rq-where">{item.sceneLabel || SOURCE_PLURAL[item.source]}</p>
-      <h2 className="rq-detail-title">{item.title}</h2>
+    <section className={inline ? 'rq-detail-card rq-docked' : 'sf-card rq-detail-card'} aria-label="Selected item" data-key={item.key}>
+      {!inline && <p className="muted rq-where">{item.sceneLabel || SOURCE_PLURAL[item.source]}</p>}
+      {inline ? <h3 className="rq-detail-title">{item.title}</h3> : <h2 className="rq-detail-title">{item.title}</h2>}
       <p className="rq-meta">
         <span className="rq-id">{item.label}</span>
         <ItemChip item={item} />
@@ -170,17 +171,17 @@ export function ItemDetail({ item, suggestion, context, pager, hrefFor, busy, er
           {error}
         </p>
       )}
-      {item.source === 'continuity' && <FindingExcerpt item={item} context={context} />}
+      {item.source === 'continuity' && !inline && <FindingExcerpt item={item} context={context} />}
       {item.source === 'suggestion' && (
         <>
-          <SuggestionExcerpt item={item} suggestion={suggestion} />
+          {!inline && <SuggestionExcerpt item={item} suggestion={suggestion} />}
           <ProposalPanel suggestion={suggestion} pager={pager} hrefFor={hrefFor} compare={compare} />
         </>
       )}
       {item.source === 'task' && (
         <>
           <p className="rq-detail">{item.detail}</p>
-          {item.evidence.map((e, i) => (
+          {!inline && item.evidence.map((e, i) => (
             <Paper key={i} where={e.where}>
               <p className="rq-line">
                 <mark>{e.text}</mark>
