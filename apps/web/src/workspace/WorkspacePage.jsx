@@ -106,6 +106,43 @@ function DocRow({ bookId, doc, open }) {
   );
 }
 
+/** @param {{body:string}} props */
+function MemoryReader({ body }) {
+  const [query, setQuery] = useState('');
+  const [history, setHistory] = useState(false);
+  const [count, setCount] = useState(20);
+  let rows;
+  try {
+    rows = body.split('\n').filter(line => line.trim()).map(line => JSON.parse(line)).reverse();
+    if (rows.some(r => !['topic', 'text', 'source', 'id', 'saved', 'kind', 'status'].every(k => typeof r?.[k] === 'string') ||
+      (r.date != null && typeof r.date !== 'string'))) throw new Error();
+  } catch {
+    return <p role="alert">Unable to read Larry memory. Check the source records below.</p>;
+  }
+  const replaced = new Set(rows.map(r => r.supersedes));
+  const words = query.toLowerCase().trim().split(/\s+/);
+  const matches = rows.filter(r => (history || (!replaced.has(r.id) && r.status !== 'deprecated')) &&
+    words.every(word => [r.topic, r.kind, r.status, r.source, r.text, r.id, r.date].join(' ').toLowerCase().includes(word)));
+  return (
+    <section aria-label="Story memory">
+      <div className="field">
+        <label>Search story memory<input type="search" value={query} onChange={e => { setQuery(e.target.value); setCount(20); }} /></label>
+      </div>
+      <label><input type="checkbox" checked={history} onChange={e => setHistory(e.target.checked)} /> Include superseded and deprecated notes</label>
+      <p className="muted" aria-live="polite">{matches.length} matching notes</p>
+      {matches.slice(0, count).map(r => (
+        <article key={r.id} style={{ overflowWrap: 'anywhere' }}>
+          <h4>{r.topic}</h4>
+          <strong>{replaced.has(r.id) ? 'Superseded · ' : ''}{r.status}</strong> · {r.kind}
+          <p style={{ whiteSpace: 'pre-wrap' }}>{r.text}</p>
+          <p className="muted">{r.source} · {r.date ?? r.saved.slice(0, 10)} · {r.id}</p>
+        </article>
+      ))}
+      {matches.length > count && <button className="btn" type="button" onClick={() => setCount(count + 20)}>Show more notes</button>}
+    </section>
+  );
+}
+
 /**
  * The editor of one doc: a plain textarea, Save (with the sha256 it was read at), Lock / Unlock and Archive. A locked doc, or a viewer, reads only.
  * @param {{ doc: any, readOnly?: boolean, busy?: boolean, onSave?: (body: string) => void, onLock?: (locked: boolean) => void, onArchive?: () => void }} props
@@ -114,16 +151,23 @@ export function DocEditor({ doc, readOnly = false, busy = false, onSave = () => 
   const id = useId();
   const [text, setText] = useState(doc.body ?? '');
   const frozen = readOnly || doc.locked === true;
+  const memory = doc.path === 'workspace/larry-memory';
+  const editor = (
+    <div className="field">
+      <label htmlFor={`${id}-body`}>Body of {doc.title}</label>
+      <textarea id={`${id}-body`} rows={16} value={text} readOnly={frozen} onChange={(e) => setText(e.target.value)} />
+    </div>
+  );
   return (
     <div className="workspace-doc">
       <h3>{doc.title}</h3>
       <p className="muted">{doc.path}</p>
       {isDevelopment(doc.path) && <p className="workspace-dev-note">{DEVELOPMENT_LABEL}</p>}
       {doc.locked && <p role="note">This doc is locked: the AI cannot change it, and neither can you until you unlock it.</p>}
-      <div className="field">
-        <label htmlFor={`${id}-body`}>Body of {doc.title}</label>
-        <textarea id={`${id}-body`} rows={16} value={text} readOnly={frozen} onChange={(e) => setText(e.target.value)} />
-      </div>
+      {memory ? <>
+        <MemoryReader body={text} />
+        <details><summary>Source records</summary>{editor}</details>
+      </> : editor}
       {!readOnly && (
         <p>
           <button type="button" className="btn" disabled={busy || frozen} onClick={() => onSave(text)}>

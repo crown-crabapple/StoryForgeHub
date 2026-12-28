@@ -2409,6 +2409,75 @@
       }
     },
     {
+      "name": "codex_recall",
+      "title": "Search shared story memory",
+      "need": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The book: its slug or its id."
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "discussion",
+              "decision",
+              "character",
+              "world",
+              "arc",
+              "owed-scene",
+              "guardrail",
+              "benchmark",
+              "handoff"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "brainstorming",
+              "tentative",
+              "canon",
+              "deprecated"
+            ]
+          },
+          "history": {
+            "type": "boolean"
+          },
+          "earliest": {
+            "type": "boolean"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "book"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "codex_record_knowledge",
       "title": "Record what a character learns",
       "need": "workspace",
@@ -2514,6 +2583,151 @@
           "book",
           "chapter",
           "items"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "codex_remember",
+      "title": "Save shared story memory",
+      "need": "workspace",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The book: its slug or its id."
+          },
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "discussion",
+              "decision",
+              "character",
+              "world",
+              "arc",
+              "owed-scene",
+              "guardrail",
+              "benchmark",
+              "handoff"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "brainstorming",
+              "tentative",
+              "canon",
+              "deprecated"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "date": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10
+          },
+          "supersedes": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "additional": {
+            "type": "array",
+            "description": "Up to 19 more author-selected notes or imported excerpts, saved together.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "topic": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 240
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "discussion",
+                    "decision",
+                    "character",
+                    "world",
+                    "arc",
+                    "owed-scene",
+                    "guardrail",
+                    "benchmark",
+                    "handoff"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "brainstorming",
+                    "tentative",
+                    "canon",
+                    "deprecated"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8000
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "date": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10
+                },
+                "supersedes": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "topic",
+                "kind",
+                "status",
+                "text",
+                "source"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 19
+          }
+        },
+        "required": [
+          "book",
+          "topic",
+          "kind",
+          "status",
+          "text",
+          "source"
         ],
         "additionalProperties": false
       },

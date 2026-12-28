@@ -17,11 +17,11 @@ Make one connection per client or computer, as many as you like. Each has its ow
 
 You can also make a token by hand: Settings, then Plugins, then **Grant access to another plugin** (see [plugins.md](plugins.md)).
 
-- `read` allows the 34 read tools (32 `codex_*` tools plus `search` and `fetch`).
+- `read` allows the 38 read tools (36 `codex_*` tools plus `search` and `fetch`).
 - `propose` allows the 3 propose tools.
 - `canvas` allows the 6 canvas write tools. It changes only canvas files (`planning/canvases/*.canvas`), never prose.
 - `plan` allows the 30 plan write tools. It changes only Story Planner files under `planning/` (links, scene plans, the story plan, structures, arcs, relationships, clues, synopses), never prose, scenes or Codex entries. Each change can be undone in StoryForge. Off by default.
-- `workspace` allows the 14 workspace write tools. It changes only workspace docs, ledger threads, a scene's cast, state events, tasks, the writing log and continuity dismissals, never prose, scenes or Codex entries. Each change can be undone in StoryForge. Off by default.
+- `workspace` allows the 18 workspace write tools. It changes only workspace docs, ledger threads, a scene's cast, state events, tasks, the writing log and continuity dismissals, never prose, scenes or Codex entries. Each change can be undone in StoryForge. Off by default.
 - `draft` allows the 3 draft tools. It creates new chapters and scenes, always marked as AI drafts, and replaces the body of an AI draft (a scene marked as AI whose status is still `drafting`). Off by default.
 
 The **Integrations** module must be on for the book. If it is off, every call is refused.
@@ -133,6 +133,8 @@ Names match the legacy StoryForgeHub `codex_*` tools wherever v2 has the same id
 | `codex_list_structure_templates` | The structure templates (three-act and so on) with their beats. | read |
 | `codex_get_canvas` | One canvas (`canvas` is its slug): the JSON Canvas, sha256, `refs` and `targets` (what a story card can link to). | read |
 | `codex_list_docs` | The workspace docs of a book (and archived ones): path, title, kind, chapter, locked, sha256. | read |
+| `codex_recall` | Search [Larry story memory](larry-shared-memory.md) by topic, kind, status or history. | read |
+| `codex_remember` | Save up to 20 shared notes or linked corrections in AI Workspace. | read + workspace |
 | `codex_get_doc` | One workspace doc by `path`: title, locked, body, sha256. | read |
 | `codex_get_ledger` | The promises, questions and clues ledger. | read |
 | `codex_get_cast` | The cast of each scene (pov, appears, mentioned); `chapter` keeps one chapter. | read |

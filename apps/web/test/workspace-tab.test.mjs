@@ -290,3 +290,14 @@ describe('requests', () => {
     assert.match(explainWorkspaceFailure(409, { code: 'CONFLICT' }), /changed since/);
   });
 });
+
+test('Larry memory shows current decisions and safely renders imported text', () => {
+  const note = { id: 'a', topic: 'North Watch', kind: 'arc', status: 'tentative', source: 'Claude', saved: '2025-02-10', text: 'Old plan' };
+  const body = [note, { ...note, id: 'b', supersedes: 'a', text: '<script>route</script>' }].map(r => JSON.stringify(r)).join('\n');
+  const html = renderToStaticMarkup(h(page().DocEditor, { doc: { path: 'workspace/larry-memory', title: 'Larry', body } }));
+  assert.match(html, /Search story memory/);
+  assert.match(html, /1 matching notes/);
+  const cards = html.split('<details>')[0];
+  assert.doesNotMatch(cards, /Old plan/);
+  assert.match(cards, /&lt;script&gt;route/);
+});
