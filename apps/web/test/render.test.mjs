@@ -176,14 +176,14 @@ test('top bar: the palette hint button is there only with onOpenPalette, and a c
   const el = h(m.TopBar, { books: BOOKS, bookId: BOOK_ID, onOpenPalette });
   const html = render(el);
   assert.match(html, /<button[^>]*type="button"[^>]*aria-label="Open command palette"/);
-  assert.match(html, /placeholder="Find anything or run a command…"/);
+  assert.match(html, /Search or run a command…/);
+  assert.doesNotMatch(html, /type="search"/);
   assert.match(html, /aria-label="Book settings"/);
   // the hint button's handler is the one passed in
   let tree = null;
   render(h(() => { tree = m.TopBar({ books: BOOKS, bookId: BOOK_ID, onOpenPalette }); return null; }));
   const find = (n) => (n && typeof n === 'object' ? (n.props?.['aria-label'] === 'Open command palette' ? n : [].concat(n.props?.children ?? []).map(find).find(Boolean)) : null);
-  const search = [].concat(tree.props.children).flat().find((c) => c && typeof c.type === 'function' && c.type.name === 'SearchBox');
-  find(search).props.onClick();
+  find(tree).props.onClick();
   assert.equal(opened, 1);
 });
 

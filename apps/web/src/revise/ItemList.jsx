@@ -53,7 +53,7 @@ export function ItemList({ tab, counts, items, selectedKey, hrefFor, selected, o
     <section className="sf-card rq-list-card" aria-label="Findings list">
       <div className="rq-tabs" role="group" aria-label="Show">
         {TABS.map((t) => (
-          <Link key={t} to={hrefFor(selectedKey, t)} className={`rq-tab${t === tab ? ' sf-active' : ''}`} aria-current={t === tab ? 'true' : undefined}>
+          <Link key={t} to={hrefFor(t === tab ? selectedKey : null, t)} className={`rq-tab${t === tab ? ' sf-active' : ''}`} aria-current={t === tab ? 'true' : undefined}>
             {TAB_LABEL[t]} ({counts[t]})
           </Link>
         ))}

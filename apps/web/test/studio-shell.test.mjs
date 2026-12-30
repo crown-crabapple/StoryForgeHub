@@ -108,6 +108,13 @@ describe('modes and tools', () => {
     const items = [...walk(rail)].filter((n) => n.tag === 'a' || n.tag === 'button').map(text);
     assert.deepEqual(items, ['Home', 'Search', 'Notes', 'Codex', 'Timeline', 'Tasks', 'AI', 'Exports', 'Settings']);
   });
+  test('writing leads with the manuscript slot and the phone picker exposes all enabled modes', () => {
+    const markup = render({ path: `/books/${BOOK}?scene=x`, tweak: (w) => m.pushRecent(w, { bookId: BOOK, url: `/books/${BOOK}/notes`, label: 'Notes' }, 1) });
+    assert.doesNotMatch(markup, /class="project-card"/);
+    assert.ok(markup.indexOf('class="explorer-slot"') < markup.indexOf('>Recent<'));
+    const picker = nodes(markup).find((n) => n.attrs.class === 'studio-mode-picker');
+    assert.deepEqual([...walk(picker)].filter((n) => n.tag === 'option').map(text), linksIn(navNamed(markup, 'Modes')[0]).map(text));
+  });
   test('the layout switch is a group of buttons with aria-pressed', () => {
     const html = render({ tweak: (w) => m.setDensity(w, 'advanced') });
     const group = nodes(html).find((n) => n.attrs.role === 'group' && n.attrs['aria-label'] === 'Layout');

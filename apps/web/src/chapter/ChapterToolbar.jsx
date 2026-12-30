@@ -1,7 +1,9 @@
 // The quiet toolbar of the chapter editor: bold, italic, heading, quote, list, scene note and the in-scene break (`***`). It shows while the text has focus or a selection,
 // and stays when the author pins it with "Formatting". Buttons keep the editor's selection (mousedown is prevented). Keyboard: Mod-b, Mod-i (schema.js).
 import { useEditorState } from '@tiptap/react';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ShellRegionsContext } from '../platform/regions.jsx';
 import { Dialog } from '../shell/Dialog.jsx';
 
 /** Make a note's text safe for `<!-- note: ... -->`: one line, and no comment end. @param {string} text */
@@ -57,6 +59,7 @@ function Tool({ label, shortcut, active = false, disabled = false, onRun, childr
 
 /** @param {{ editor: import('@tiptap/core').Editor | null, disabled?: boolean }} props */
 export function ChapterToolbar({ editor, disabled = false }) {
+  const formatEl = useContext(ShellRegionsContext)?.formatEl;
   const [pinned, setPinned] = useState(false);
   const [noting, setNoting] = useState(false);
   const s = useEditorState({
@@ -79,9 +82,16 @@ export function ChapterToolbar({ editor, disabled = false }) {
   const run = (fn) => () => {
     fn(editor.chain().focus());
   };
-  const visible = pinned || s.focused || s.selection;
+  // In Studio keep the toggle in the tab row, reachable even deep into a chapter.
+  // Only an explicit toggle changes the paper height, never moving focus into the text.
+  const visible = pinned || (!formatEl && (s.focused || s.selection));
+  const toggle = (
+    <button type="button" className="sf-toolbar-toggle" aria-label="Formatting" title="Formatting" aria-pressed={pinned} onClick={() => setPinned((p) => !p)}>
+      {formatEl ? 'Aa' : 'Formatting'}
+    </button>
+  );
   return (
-    <div className="sf-toolbar-wrap">
+    <div className="sf-toolbar-wrap" hidden={!!formatEl && !visible}>
       <div className="sf-toolbar" role="toolbar" aria-label="Formatting" data-visible={visible ? 'true' : 'false'}>
         <Tool label="Bold" shortcut="Ctrl+B" active={s.bold} disabled={disabled} onRun={run((c) => c.toggleMark('bold').run())}>
           <strong>B</strong>
@@ -108,9 +118,7 @@ export function ChapterToolbar({ editor, disabled = false }) {
           * * *
         </Tool>
       </div>
-      <button type="button" className="sf-toolbar-toggle" aria-pressed={pinned} onClick={() => setPinned((p) => !p)}>
-        Formatting
-      </button>
+      {formatEl ? createPortal(toggle, formatEl) : toggle}
       {noting && (
         <NoteDialog
           onClose={() => setNoting(false)}

@@ -77,6 +77,7 @@ export const WIDGET_KEYS = [
   { file: 'library/NewMenu.jsx', keys: 'Escape', what: 'close the New menu of the library' },
   { file: 'library/CoverCard.jsx', keys: 'Escape', what: 'close the collection menu of a book card' },
   { file: 'library/CollectionsNav.jsx', keys: 'Escape', what: 'close a collection menu, or cancel a name you are typing, in the library' },
+  { file: 'platform/Disclosure.jsx', keys: 'Escape', what: 'close the layout or application menu and return to its opener' },
   { file: 'platform/InspectorTabs.jsx', keys: 'Arrow keys, Home, End', what: 'move between the tabs of an inspector panel' },
   { file: 'platform/ResizeHandle.jsx', keys: 'Arrow Left, Arrow Right, Home, End', what: 'resize the explorer or the inspector of the studio (role=separator)' },
   { file: 'prefs/PanelSeparator.jsx', keys: 'Arrow Left, Arrow Right, Home, End', what: 'resize a side panel (role=separator)' },

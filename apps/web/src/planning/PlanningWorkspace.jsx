@@ -1,3 +1,4 @@
+import { useInStudio } from '../platform/regions.jsx';
 import { useMemo, useState } from 'react';
 import { useApi } from '../api.js';
 import { Link, useNavigate } from '../router.jsx';
@@ -23,7 +24,9 @@ import { explainPlanningFailure, newCardRequest, newThreadRequest, planBadgesUrl
  * @param {{ bookId: string, view: string, mode?: string, scene?: string | null }} props
  */
 export function ViewSwitch({ bookId, view, mode = 'list', scene = null }) {
+  const studio = useInStudio();
   const prefs = usePrefs(); // Board and Threads follow their modules (M07-J04)
+  if (studio && view === 'write') return null; // Read sits next to Details in the studio tab row.
   return (
     <nav aria-label="Manuscript views" className="view-switch">
       <span className="nav-level-label" aria-hidden="true">

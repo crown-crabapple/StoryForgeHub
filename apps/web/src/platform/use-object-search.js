@@ -133,7 +133,29 @@ async function fetchHits(url, signal) {
  * @returns {{ hits: any[], loading: boolean, error: boolean, active: boolean }}
  */
 export function useObjectSearch(bookId, query) {
-  const url = searchUrl(bookId, query);
+  return useHits(searchUrl(bookId, query));
+}
+
+/** Library-wide content matches share the book search’s cancellation and stale-result guards. */
+export function useLibrarySearch(query) {
+  const q = query.trim().slice(0, 200);
+  return useHits(q.length < MIN_QUERY_LENGTH ? null : `/api/search?q=${encodeURIComponent(q)}&limit=${SEARCH_LIMIT}`);
+}
+
+export function libraryRows(hits) {
+  const rows = [];
+  const seen = new Set();
+  for (const hit of hits) {
+    if (!hit?.book_id) continue;
+    const [row] = objectRows([hit], hit.book_id);
+    if (!row || seen.has(row.href)) continue;
+    seen.add(row.href);
+    rows.push({ ...row, group: 'Library results', optionId: `cmdk-library-${rows.length}` });
+  }
+  return rows;
+}
+
+function useHits(url) {
   const [state, dispatch] = useReducer(searchReducer, initialSearchState);
   useEffect(() => {
     if (url === null) return undefined;

@@ -30,6 +30,13 @@ const ALL = [hit('scene', 'scene_01ARZ3NDEKTSV4RRFFQ69G5FAV'), hit('entry', 'ent
 const tick = () => new Promise((r) => setImmediate(r));
 
 describe('objectRows', () => {
+  test('library results can open different books and skip duplicate and archived matches', () => {
+    const rows = m.libraryRows([ALL[0], ALL[0], { ...ALL[1], book_id: 'book_2' }, { ...ALL[3], path: 'archive/event.md' }]);
+    assert.equal(rows.length, 2);
+    assert.ok(rows.every((r) => r.group === 'Library results'));
+    assert.match(rows[1].href, /^\/books\/book_2/);
+    assert.notEqual(rows[0].optionId, rows[1].optionId);
+  });
   test('maps every kind to a row with an href and a kind label', () => {
     const rows = m.objectRows(ALL, B);
     assert.equal(rows.length, 6);

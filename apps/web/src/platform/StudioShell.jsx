@@ -2,7 +2,8 @@ import { refKey } from '@storyforge/format/story-ref';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PANEL_RANGES, isExtraModeId, setExplorerShown, setExplorerWidth, setInspectorShown, setInspectorWidth } from './workspace-state.js';
 import { usePrefs } from '../prefs/PrefsContext.jsx';
-import { useNavigate } from '../router.jsx';
+import { viewHref } from '../planning/model.js';
+import { Link, useNavigate } from '../router.jsx';
 import { parseRoute, redirectFor } from '../routes.js';
 import { OfflineQueueBar } from '../shared/OfflineQueueBar.jsx';
 import { SkipLink } from '../shell/SkipLink.jsx';
@@ -10,7 +11,7 @@ import { ToastStack } from '../shell/ToastStack.jsx';
 import { TopBar } from '../shell/TopBar.jsx';
 import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
 import { drawerAnnouncement } from '../shell/drawer.js';
-import { useDrawer } from '../shell/useDrawer.js';
+import { useDrawer, useMedia } from '../shell/useDrawer.js';
 import { useFocus } from '../writing/FocusContext.jsx';
 import { createCommandRegistry } from './command-registry.js';
 import { CommandPalette, usePaletteShortcut } from './CommandPalette.jsx';
@@ -39,28 +40,14 @@ const titleFromCache = (ref) => {
   return v && v.state !== 'missing' && typeof v.title === 'string' && v.title !== '' ? v.title : undefined;
 };
 
-/** True while the window is narrower than 1200 px (false when there is no window). */
-function useNarrow() {
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const q = window.matchMedia(NARROW);
-    const on = () => setNarrow(q.matches);
-    on();
-    q.addEventListener('change', on);
-    return () => q.removeEventListener('change', on);
-  }, []);
-  return narrow;
-}
-
 /** Remember the author's place in the book whenever the address changes (never navigates and never touches history). */
-function useTrackLocation(bookId, { pathname, search, hash }, extra, moduleOn) {
+function useTrackLocation(bookId, { pathname, search, hash }, extra, moduleOn, title) {
   const { loaded, update } = useWorkspace();
   useEffect(() => {
     if (!loaded || !bookId || redirectFor(pathname, search, hash) !== null) return;
     const route = parseRoute(pathname, search);
     const routeMode = modeOfRoute(route, search);
-    const label = routeLabel(route, search);
+    const label = title || routeLabel(route, search);
     if (!routeMode || !label || route.bookId !== bookId) return;
     const url = `${pathname}${search}${hash}`;
     const key = viewKeyForRoute(route, moduleOn, search);
@@ -71,7 +58,7 @@ function useTrackLocation(bookId, { pathname, search, hash }, extra, moduleOn) {
       const keepMode = isExtraModeId(saved) && !extra.some((m) => m.id === saved);
       return trackLocation(s, { bookId, mode, url, label, keepMode }, Date.now());
     });
-  }, [loaded, bookId, pathname, search, hash, update, extra, moduleOn]);
+  }, [loaded, bookId, pathname, search, hash, update, extra, moduleOn, title]);
 }
 
 /**
@@ -95,18 +82,39 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
   const openPalette = useCallback(() => setPaletteOpen(true), []);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   usePaletteShortcut(openPalette);
-  // below 1200 px the explorer starts collapsed and the toggle opens it as a panel over the page; from 1200 px it follows the saved choice
-  const narrow = useNarrow();
-  const [peek, setPeek] = useState(false);
-  const explorerOpen = workspace.explorer.shown && (!narrow || peek);
-  const toggleExplorer = useCallback(() => {
-    if (narrow) {
-      if (!workspace.explorer.shown) update((s) => setExplorerShown(s, true));
-      setPeek((p) => !p);
-    } else update((s) => setExplorerShown(s, !s.explorer.shown));
-  }, [narrow, workspace.explorer.shown, update]);
+  const route = parseRoute(pathname, search);
+  const activeKey = viewKeyForRoute(route, prefs.moduleOn, search);
+  const writing = activeKey === 'manuscript';
+  const [sceneLabel, setSceneLabel] = useState(null);
+  const title = writing && sceneLabel?.bookId === bookId && sceneLabel?.sceneId === (route.sceneId ?? null) ? sceneLabel?.title : null;
   const extraModes = useExtraModes();
-  useTrackLocation(known ? bookId : null, location, extraModes, prefs.moduleOn);
+  useTrackLocation(known ? bookId : null, location, extraModes, prefs.moduleOn, title);
+
+  // Reserve a readable center before docking panels. Use committed widths so a live
+  // drag never unmounts the separator that owns pointer capture.
+  const narrow = useMedia(NARROW);
+  const rail = workspace.density === 'advanced' ? 120 : 66;
+  const left = workspace.explorer.shown ? workspace.explorer.width : 0;
+  const overlayLeft = useMedia(`(max-width: ${rail + workspace.explorer.width + 779}px)`);
+  const overlayRight = useMedia(`(max-width: ${rail + left + workspace.inspector.width + 779}px)`);
+  const floatingExplorer = narrow || (writing && overlayLeft);
+  const floatingInspector = narrow || (writing && overlayRight);
+  const [drawer, setDrawer] = useState(null);
+  const [announce, setAnnounce] = useState('');
+  const explorerNode = useRef(null);
+  const explorerToggle = useRef(null);
+  const inspectorNode = useRef(null);
+  const inspectorToggle = useRef(null);
+  const peek = floatingExplorer && drawer === 'Chapters' && known && !focus.active;
+  const explorerOpen = floatingExplorer ? peek : workspace.explorer.shown;
+  const toggleDrawer = (name) => {
+    setDrawer(drawer === name ? null : name);
+    setAnnounce(drawerAnnouncement(name, drawer !== name));
+  };
+  const toggleExplorer = () => {
+    if (floatingExplorer) toggleDrawer('Chapters');
+    else update((s) => setExplorerShown(s, !s.explorer.shown));
+  };
 
   // the stable slots pages portal into; the inspector region opens when a page has registered an inspector (ShellInspector)
   const [explorerEl, setExplorerEl] = useState(/** @type {HTMLElement | null} */ (null));
@@ -116,28 +124,30 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
     setInspectorCount((c) => c + 1);
     return () => setInspectorCount((c) => c - 1);
   }, []);
+  const [formatEl, setFormatEl] = useState(null);
+  const [referenceEl, setReferenceEl] = useState(null);
+  const [hasReference, setHasReference] = useState(false);
+  const [reference, setReference] = useState(false);
+  const showReference = writing && hasReference && reference;
   const regions = useMemo(
-    () => (known ? { inStudio: /** @type {const} */ (true), explorerEl, inspectorEl, registerInspector, inline: inlineRegions } : null),
-    [known, explorerEl, inspectorEl, registerInspector, inlineRegions],
+    () => (known ? { inStudio: /** @type {const} */ (true), explorerEl, inspectorEl, registerInspector, formatEl, referenceEl, setHasReference, setSceneLabel, inline: inlineRegions } : null),
+    [known, explorerEl, inspectorEl, registerInspector, formatEl, referenceEl, inlineRegions],
   );
   const inspectorPresent = known && !focus.active && inspectorCount > 0;
-  const [inspectorPeek, setInspectorPeek] = useState(false);
-  const [announce, setAnnounce] = useState('');
-  const inspectorOpen = inspectorPresent && (narrow ? inspectorPeek : workspace.inspector.shown);
-  const drawerOpen = narrow && inspectorOpen;
-  const inspectorNode = useRef(/** @type {HTMLElement | null} */ (null));
-  const inspectorToggle = useRef(/** @type {HTMLButtonElement | null} */ (null));
-  const closeInspector = useCallback(() => {
-    setInspectorPeek(false);
-    setAnnounce(drawerAnnouncement('Details', false));
-  }, []);
-  const toggleInspector = useCallback(() => {
-    if (narrow) {
-      setInspectorPeek((p) => !p);
-      setAnnounce(drawerAnnouncement('Details', !inspectorPeek));
-    } else update((s) => setInspectorShown(s, !s.inspector.shown));
-  }, [narrow, inspectorPeek, update]);
-  useDrawer({ active: drawerOpen, onClose: closeInspector, panel: inspectorNode, toggle: inspectorToggle });
+  const inspectorOpen = inspectorPresent && (floatingInspector ? drawer === 'Details' : workspace.inspector.shown);
+  const drawerOpen = floatingInspector && inspectorOpen;
+  const modal = peek || drawerOpen;
+  const closeDrawer = () => {
+    setDrawer(null);
+    if (drawer) setAnnounce(drawerAnnouncement(drawer, false));
+  };
+  const toggleInspector = () => {
+    if (floatingInspector) toggleDrawer('Details');
+    else update((s) => setInspectorShown(s, !s.inspector.shown));
+  };
+  useDrawer({ active: peek, onClose: closeDrawer, panel: explorerNode, toggle: explorerToggle, closeOnLink: true });
+  useDrawer({ active: drawerOpen, onClose: closeDrawer, panel: inspectorNode, toggle: inspectorToggle, closeOnLink: true });
+  if (drawer && !modal) setDrawer(null);
   // widths: a drag shows its width live and writes it to the workspace document (not the profile) when it ends
   const [drag, setDrag] = useState({ explorer: /** @type {number | null} */ (null), inspector: /** @type {number | null} */ (null) });
   const explorerWidth = drag.explorer ?? workspace.explorer.width;
@@ -151,8 +161,6 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
     update((s) => (which === 'explorer' ? setExplorerWidth(s, width) : setInspectorWidth(s, width)));
   };
 
-  const route = parseRoute(pathname, search);
-  const activeKey = viewKeyForRoute(route, prefs.moduleOn, search);
   const savedMode = known && Object.hasOwn(workspace.books, bookId) ? workspace.books[bookId].mode : null;
   const activeMode = resolveActiveMode(modeOfRoute(route, search), savedMode, activeKey, extraModes);
   const current = known && books ? (books.find((b) => b.id === bookId) ?? null) : null;
@@ -180,27 +188,32 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
 
   const show = shellRegions({ known, focusActive: focus.active, explorerOpen });
   const classes = ['app', 'studio', `studio-${workspace.density}`];
+  if (writing) classes.push('studio-writing');
   if (focus.active) classes.push('app-focus');
   return (
     <div className={classes.join(' ')} style={{ '--studio-explorer': `${explorerWidth}px`, '--studio-inspector': `${inspectorWidth}px` }}>
       <SkipLink />
       {show.topBar && <TopBar books={books} bookId={bookId} onOpenPalette={openPalette} />}
-      {show.modeBar && <ModeBar bookId={bookId} current={current} activeMode={activeMode} explorerOpen={explorerOpen} onToggleExplorer={toggleExplorer} />}
+      {show.modeBar && <ModeBar toggleRef={explorerToggle} bookId={bookId} current={current} activeMode={activeMode} explorerOpen={explorerOpen} onToggleExplorer={toggleExplorer} />}
       <div className="studio-body">
         {show.toolRail && <ToolRail bookId={known ? bookId : null} pathname={location.pathname} activeKey={activeKey} onOpenPalette={openPalette} />}
         {known && (
-          <Explorer book={current} bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} selection={selection} slotRef={setExplorerEl} hidden={!show.explorer} inSeries={current?.series != null} extraModes={extraModes} />
+          <Explorer panelRef={explorerNode} onDismiss={peek ? closeDrawer : null} book={current} bookId={bookId} title={current?.title ?? null} modeId={activeMode} activeKey={activeKey} workspace={workspace} moduleOn={moduleOn} selection={selection} slotRef={setExplorerEl} hidden={!show.explorer} inSeries={current?.series != null} extraModes={extraModes} />
         )}
-        {show.explorer && !narrow && (
+        {show.explorer && !floatingExplorer && (
           <ResizeHandle label="Resize the explorer" value={explorerWidth} min={PANEL_RANGES.explorer.min} max={PANEL_RANGES.explorer.max} step={PANEL_RANGES.explorer.step} side="left" onChange={resize('explorer')} />
         )}
-        {drawerOpen && <button type="button" className="drawer-scrim" aria-label="Close panel" tabIndex={-1} onClick={closeInspector} />}
+        {modal && <button type="button" className="drawer-scrim" aria-label="Close panel" tabIndex={-1} onClick={closeDrawer} />}
         <SelectionContext.Provider value={selection}>
         <ShellRegionsContext.Provider value={regions}>
-          <div className="studio-main" inert={drawerOpen || undefined}>
+          <div className="studio-main" inert={modal || undefined}>
             {show.tabs && (
               <div className="studio-tabrow">
-                <DocumentTabs bookId={bookId} modeId={activeMode} currentUrl={currentUrl} currentLabel={routeLabel(route, search)} />
+                <DocumentTabs bookId={bookId} modeId={activeMode} currentUrl={currentUrl} currentLabel={title || routeLabel(route, search)} />
+                {writing && <div className="studio-format" ref={setFormatEl} />}
+                {writing && !route.file && new URLSearchParams(search).get('view') !== 'read' && (
+                  <Link className="studio-read" to={viewHref(bookId, 'read', { scene: route.sceneId ?? (title ? sceneLabel.activeId : null) })}>Read</Link>
+                )}
                 {inspectorPresent && (
                   <button type="button" ref={inspectorToggle} className="studio-details-toggle" aria-expanded={inspectorOpen} aria-controls={INSPECTOR_ID} onClick={toggleInspector}>
                     Details
@@ -212,19 +225,26 @@ export function StudioShell({ books, bookId, banner = null, location, inlineRegi
             {banner}
             {children}
           </div>
-          {inspectorOpen && !narrow && (
+          {inspectorOpen && !floatingInspector && (
             <ResizeHandle label="Resize the inspector" value={inspectorWidth} min={PANEL_RANGES.inspector.min} max={PANEL_RANGES.inspector.max} step={PANEL_RANGES.inspector.step} side="right" onChange={resize('inspector')} />
           )}
           {known && (
-            <div id={INSPECTOR_ID} ref={inspectorNode} tabIndex={-1} className="studio-inspector" data-open={inspectorOpen ? 'true' : 'false'} hidden={!inspectorOpen}>
+            <div id={INSPECTOR_ID} ref={inspectorNode} tabIndex={-1} className="studio-inspector" data-drawer={drawerOpen || undefined} data-open={inspectorOpen ? 'true' : 'false'} hidden={!inspectorOpen}>
               {drawerOpen && (
                 <div className="drawer-close-bar">
-                  <button type="button" className="btn btn-small drawer-close" onClick={closeInspector}>
+                  <button type="button" className="btn btn-small drawer-close" onClick={closeDrawer}>
                     Close details
                   </button>
                 </div>
               )}
-              <div ref={setInspectorEl} className="studio-inspector-slot" />
+              {writing && hasReference && (
+                <div className="studio-side-switch" role="group" aria-label="Details panel">
+                  <button className="chip" type="button" aria-pressed={!reference} onClick={() => setReference(false)}>Inspector</button>
+                  <button className="chip" type="button" aria-pressed={reference} onClick={() => setReference(true)}>Reference</button>
+                </div>
+              )}
+              <div ref={setInspectorEl} className="studio-inspector-slot" hidden={showReference} />
+              <div ref={setReferenceEl} className="studio-reference-slot" hidden={!showReference} />
             </div>
           )}
         </ShellRegionsContext.Provider>

@@ -30,7 +30,9 @@ export function trackLocation(ws, { bookId, mode, url, label, keepMode = false }
   if (same) return ws;
   let next = rememberLocation(ws, bookId, mode, url, { keepMode });
   // a url that is already an open tab is switched to; any other place replaces the active tab
-  next = book !== null && book.tabs.some((t) => t.url === url) ? activateTab(next, bookId, url) : updateActiveTab(next, bookId, { url, label });
+  const existing = book?.tabs.find((t) => t.url === url);
+  if (existing) next = activateTab(next, bookId, url);
+  if (existing?.label !== label) next = updateActiveTab(next, bookId, { url, label });
   next = pushRecent(next, { url, label, bookId }, at);
   return next;
 }

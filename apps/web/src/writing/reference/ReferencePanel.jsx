@@ -1,7 +1,9 @@
 // The Reference panel beside the manuscript paper: a pinned Codex entry as a card ("Reference"), the open scene's author notes ("Notes"), and the focus timer.
 // It reads the workspace's pins and GET /entries/:id; it writes nothing except unpinning (the same workspace update the explorer's Pinned list uses).
 import { parseRef } from '@storyforge/format/story-ref';
-import { useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ShellRegionsContext } from '../../platform/regions.jsx';
 import { useApi } from '../../api.js';
 import { codexHref } from '../../codex/model.js';
 import { entryUrl } from '../../codex/requests.js';
@@ -133,6 +135,13 @@ export function ReferencePanel({ bookId, pinned, entry = null, loading = false, 
  */
 export function ReferenceAside({ bookId, notes = [], forceShown = false }) {
   const focus = useFocus();
+  const regions = useContext(ShellRegionsContext);
+  const register = regions?.setHasReference;
+  useEffect(() => {
+    if (!register) return undefined;
+    register(true);
+    return () => register(false);
+  }, [register]);
   const { workspace, update } = useWorkspace();
   const [shown, setShown] = useState(() => forceShown || readPanelShown(storage()));
   const pinned = firstPinnedEntry(pinsOf(workspace, bookId), bookId);
@@ -142,7 +151,7 @@ export function ReferenceAside({ bookId, notes = [], forceShown = false }) {
     setShown(next);
     writePanelShown(storage(), next);
   };
-  if (!shown) {
+  if (!regions && !shown) {
     return (
       <div className="sf-ref sf-ref-collapsed">
         <button type="button" className="btn btn-small" aria-expanded="false" onClick={() => setVisible(true)}>
@@ -152,7 +161,9 @@ export function ReferenceAside({ bookId, notes = [], forceShown = false }) {
     );
   }
   const unpin = pinned ? () => update((s) => unpinRef(s, bookId, parseRef(`entry:${pinned.id}`, bookId))) : undefined;
-  return <ReferencePanel bookId={bookId} pinned={pinned} entry={entry} loading={loading} notes={notes} onHide={() => setVisible(false)} onUnpin={unpin} />;
+  const panel = <ReferencePanel bookId={bookId} pinned={pinned} entry={entry} loading={loading} notes={notes} onHide={regions ? undefined : () => setVisible(false)} onUnpin={unpin} />;
+  if (!regions) return panel;
+  return regions.referenceEl ? createPortal(panel, regions.referenceEl) : null;
 }
 
 /** The paper and the panel side by side. The wrapper is the size container the panel's width rule asks about. @param {{ aside: import('react').ReactNode, children: import('react').ReactNode }} props */

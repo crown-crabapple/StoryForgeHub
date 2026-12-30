@@ -305,6 +305,7 @@ export function LibraryPage({ books, library = null, error = null, loading = fal
                   </label>
                 </div>
 
+                {query !== '' && <button type="button" className="btn" onClick={search?.onClear}>Clear content search “{query}” ×</button>}
                 {query !== '' && search?.searching && (
                   <p role="status" className="muted">
                     Searching inside books…
