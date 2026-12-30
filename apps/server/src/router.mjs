@@ -490,6 +490,10 @@ export async function handleApi(repository, pathname, state, params = new URLSea
         return usage ? { hidden: 0, ...usage } : null;
       });
     }
+    if (c === 'series-notes' && d === undefined) {
+      const list = await repository.listSeriesNotes(b);
+      return list ? { status: 200, body: list } : NOT_FOUND;
+    }
     if (c === 'canon' && d === undefined) {
       const list = await repository.listCanon(b);
       return list ? { status: 200, body: list } : NOT_FOUND;
@@ -770,9 +774,9 @@ async function handleAttachment(repository, bookId, params) {
   };
 }
 
-/** GET /api/books/:b/entries/:id/image[?v=<sha8>]: the image bytes of an entry's `image` field (only a supported image under assets/). */
+/** GET /api/books/:b/entries/:id/image[?v=<sha8>][&path=assets/...]: the image bytes of an entry's `image` field, or with `path` one of its gallery images (only a path the entry lists, and only a supported image under assets/ of the folder the entry lives in: the book's, or its series' or universe's for a shared entry). */
 async function handleEntryImage(repository, bookId, ref, params) {
-  const image = await repository.getEntryImage(bookId, ref);
+  const image = await repository.getEntryImage(bookId, ref, { path: params.get('path') });
   if (!image) return NOT_FOUND;
   if ('error' in image) return { status: 404, body: { error: 'too_large' } };
   const current = params.get('v') === image.sha256.slice(0, 8);
@@ -944,6 +948,8 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'POST' && c === 'goal' && d === undefined) return { route: 'goal', bookId: b };
   // M12: the book's (or its library's default) AI level, saved as the `ai.level` project preference
   if (method === 'POST' && c === 'ai-level' && d === undefined) return { route: 'book-ai-level', bookId: b };
+  // whether edits an AI connection proposes are accepted at once (`ai.auto_accept`, book.md or library.md)
+  if (method === 'POST' && c === 'ai-auto-accept' && d === undefined) return { route: 'book-ai-auto-accept', bookId: b };
   // M13-J02: grammar checks settings (on/off, dialect, the book dictionary, turned-off rules), saved as `preferences.checks.grammar`
   if (method === 'POST' && c === 'checks' && d === 'grammar' && e === undefined) return { route: 'book-checks-grammar', bookId: b };
   // M13-J04: the remembered "Validate with EPUBCheck" choice (checks.epub.validate in book.md), and the validation jobs (they run a process on this computer, so write)
@@ -975,6 +981,10 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'POST' && c === 'detach-from-series' && d === undefined) return { route: 'book-detach-from-series', bookId: b }; // V3-P6
   // V3-P6: canon snapshots of the series' shared codex: take one, trash one (owner only in shared mode)
   if (method === 'POST' && c === 'canon' && d === undefined) return { route: 'canon-create', bookId: b };
+  // series notes: notes about the whole series (kept in the series folder, read by every book of it)
+  if (method === 'POST' && c === 'series-notes' && d === undefined) return { route: 'series-note-create', bookId: b };
+  if (method === 'POST' && c === 'series-notes' && d !== undefined && e === undefined) return { route: 'series-note-update', bookId: b, slug: d };
+  if (method === 'POST' && c === 'series-notes' && d !== undefined && e === 'delete' && f === undefined) return { route: 'series-note-delete', bookId: b, slug: d };
   if (method === 'POST' && c === 'canon' && d !== undefined && e === 'delete') return { route: 'canon-delete', bookId: b, slug: d };
   // v3 Phase 4 (Preflight): the book details in book.md (subtitle, pen name, genre, language, edition, ISBN): an ordinary edit, no layout change
   if (method === 'PUT' && c === 'metadata' && d === undefined) return { route: 'book-metadata', bookId: b };
@@ -1044,6 +1054,7 @@ export function matchWriteRoute(method, pathname) {
   if (method === 'POST' && c === 'codex' && d === 'types' && e === undefined) return { route: 'codex-type-create', bookId: b };
   // M07-J01b series worlds, labels, templates: Move to series, Copy into this book, a book's / series' label list, Save as template
   if (method === 'POST' && c === 'entries' && d !== undefined && e === 'move-to-series') return { route: 'entry-move-to-series', bookId: b, entryId: d };
+  if (method === 'POST' && c === 'series-world' && d === 'move' && e === undefined) return { route: 'entries-move-to-series', bookId: b }; // the Series world's "Bring into the series": many entries at once
   if (method === 'POST' && c === 'entries' && d !== undefined && e === 'copy-to-book') return { route: 'entry-copy-to-book', bookId: b, entryId: d };
   if (method === 'POST' && c === 'labels' && d === undefined) return { route: 'labels-set', bookId: b };
   if (method === 'POST' && c === 'save-as-template' && d === undefined) return { route: 'template-save', bookId: b };
@@ -1665,6 +1676,12 @@ export async function handleWrite(repository, match, body, state, ctx = {}) {
       const r = await repository.setAiLevel(bookId, body.level, { scope: body.scope ?? 'book' });
       return respond(r, 200, (x) => ({ ok: true, level: x.level, scope: x.scope }));
     }
+    case 'book-ai-auto-accept': {
+      if (body.auto_accept !== null && typeof body.auto_accept !== 'boolean') return badRequest("expected { auto_accept: true | false | null, scope?: 'book' | 'library' }");
+      if (body.scope !== undefined && body.scope !== 'book' && body.scope !== 'library') return badRequest("scope must be 'book' or 'library'");
+      const r = await repository.setAiAutoAccept(bookId, body.auto_accept, { scope: body.scope ?? 'book' });
+      return respond(r, 200, (x) => ({ ok: true, auto_accept: x.auto_accept, scope: x.scope }));
+    }
     case 'book-checks-grammar': {
       const patch = grammarPatch(body);
       if (typeof patch === 'string') return badRequest(patch);
@@ -2003,7 +2020,8 @@ async function handleStructure(repository, match, body, ctx = {}) {
       if (body.first_appearance !== undefined && body.first_appearance !== null && typeof body.first_appearance !== 'string') return badRequest('first_appearance must be a scene id or null');
       if (body.image !== undefined && body.image !== null && typeof body.image !== 'string') return badRequest('image must be a path under assets/ or null');
       if (body.canon_level !== undefined && body.canon_level !== null && typeof body.canon_level !== 'string') return badRequest('canon_level must be primary, secondary, tentative or null');
-      const r = await repository.setEntryFields(bookId, /** @type {string} */ (match.entryId), { canonLevel: body.canon_level, facts: body.facts, states: body.states, name: body.name, status: body.status, role: body.role, aliases: body.aliases, fields: body.fields, related: body.related, labels: body.labels, firstAppearance: body.first_appearance, image: body.image, dryRun, baseSha256: body.base_sha256 });
+      if (body.images !== undefined && !Array.isArray(body.images)) return badRequest('images must be a list of { path, caption? }');
+      const r = await repository.setEntryFields(bookId, /** @type {string} */ (match.entryId), { canonLevel: body.canon_level, facts: body.facts, states: body.states, name: body.name, status: body.status, role: body.role, aliases: body.aliases, fields: body.fields, related: body.related, labels: body.labels, firstAppearance: body.first_appearance, image: body.image, images: body.images, dryRun, baseSha256: body.base_sha256 });
       return respond(r, 200, structureBody);
     }
     case 'entry-slug': {
@@ -2034,11 +2052,29 @@ async function handleStructure(repository, match, body, ctx = {}) {
       const r = await repository.moveEntryToSeries(bookId, /** @type {string} */ (match.entryId), { dryRun, baseSha256: body.base_sha256 });
       return respond(r, 200, structureBody);
     }
+    case 'entries-move-to-series': {
+      if (!Array.isArray(body.entries) || body.entries.length === 0 || body.entries.length > 500 || body.entries.some((x) => typeof x !== 'string' || x === '')) return badRequest('entries must be a list of 1 to 500 entry ids');
+      const r = await repository.moveEntriesToSeries(bookId, body.entries, { dryRun });
+      if (!r.ok && r.code === 'REFUSED_NO_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, 200, (x) => ({ ok: true, ...(x.dryRun ? { dryRun: true } : {}), moved: x.moved, skipped: x.skipped, assets: x.assets, types: x.types, changes: x.changes, opId: x.opId ?? null }));
+    }
     case 'entry-copy-to-book': {
       const r = await repository.copyEntryIntoBook(bookId, /** @type {string} */ (match.entryId), { dryRun });
       return respond(r, created, structureBody);
     }
     // ---- V3-P6 canon snapshots: one journaled batch in the series store. NOT_IN_SERIES (a standalone book) and SLUG_TAKEN are 409.
+    case 'series-note-create':
+    case 'series-note-update': {
+      const args = { title: body.title, category: body.category, body: body.body, base_sha256: body.base_sha256 };
+      const r = match.route === 'series-note-create' ? await repository.createSeriesNote(bookId, args) : await repository.updateSeriesNote(bookId, /** @type {string} */ (match.slug), args);
+      if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, match.route === 'series-note-create' ? 201 : 200, (x) => ({ ok: true, note: x.note, opId: x.opId }));
+    }
+    case 'series-note-delete': {
+      const r = await repository.deleteSeriesNote(bookId, /** @type {string} */ (match.slug));
+      if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
+      return respond(r, 200, (x) => ({ ok: true, slug: x.slug, opId: x.opId }));
+    }
     case 'canon-create': {
       const r = await repository.createCanon(bookId, { title: body.title, slug: body.slug, book: body.book, note: body.note });
       if (!r.ok && r.code === 'NOT_IN_SERIES') return { status: 409, body: { error: 'conflict', code: 'NOT_IN_SERIES', message: r.message } };
@@ -2403,16 +2439,20 @@ async function handleStructure(repository, match, body, ctx = {}) {
  * @param {FileRepository} repository @param {{ bookId?: string }} match @param {{ name: string | null, note: string | null, purpose?: string | null, bytes: Buffer }} upload
  * @returns {Promise<ApiResult>}
  */
-export async function handleUpload(repository, match, { name, note, purpose = null, bytes }) {
+export async function handleUpload(repository, match, { name, note, purpose = null, where = null, bytes }) {
   if (name === null || name.trim() === '') return badRequest('name is required (the file name)');
   if (match.route === 'asset-upload') {
     // v3 Phase 9 M1: images only, and the purpose is required
     if (purpose === null || !['cover', 'inspiration', 'chapter', 'entry'].includes(purpose)) return badRequest('for must be cover, inspiration, chapter or entry');
     if (note !== null) return badRequest('note is not used here');
+    // an image of a shared entry: stored in the series' or universe's folder (where the entry is)
+    if (where !== null && (purpose !== 'entry' || !['book', 'series', 'universe'].includes(where))) return badRequest("where must be 'book', 'series' or 'universe', and only with for=entry");
   } else if (purpose !== null && purpose !== 'research' && purpose !== 'canvas') return badRequest('for must be research or canvas');
-  const r = await repository.uploadAttachment(/** @type {string} */ (match.bookId), { name, bytes, ...(note !== null ? { note } : {}), ...(purpose !== null ? { purpose } : {}) });
+  else if (where !== null) return badRequest('where is not used here');
+  const r = await repository.uploadAttachment(/** @type {string} */ (match.bookId), { name, bytes, ...(note !== null ? { note } : {}), ...(purpose !== null ? { purpose } : {}), ...(where !== null && where !== 'book' ? { where } : {}) });
   if (r.ok) return { status: 201, body: { ok: true, path: r.path, name: r.name, markdown: r.markdown } };
   if (r.code === 'NOT_FOUND') return NOT_FOUND;
+  if (r.code === 'REFUSED_NO_SERIES' || r.code === 'REFUSED_NO_UNIVERSE') return { status: 409, body: { error: 'conflict', code: r.code === 'REFUSED_NO_SERIES' ? 'NOT_IN_SERIES' : 'NOT_IN_UNIVERSE', message: r.message } };
   const status = r.code === 'TOO_LARGE' ? 413 : r.code === 'UNSUPPORTED_TYPE' ? 415 : r.code === 'REFUSED_PATH_TAKEN' ? 409 : 400;
   const error = status === 413 ? 'too_large' : status === 415 ? 'unsupported_type' : status === 409 ? 'conflict' : 'refused';
   return { status, body: { error, code: r.code, ...(r.message ? { message: r.message } : {}) } };

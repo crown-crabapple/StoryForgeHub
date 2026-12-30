@@ -151,6 +151,10 @@ const SAMPLES = {
   'ai-profile-secure': ['POST', '/api/ai/profiles/prof_X/secure'],
   'ai-profile-discover': ['POST', '/api/ai/profiles/prof_X/discover'],
   'entry-move-to-series': ['POST', `${b}/entries/entry_X/move-to-series`],
+  'entries-move-to-series': ['POST', `${b}/series-world/move`],
+  'series-note-create': ['POST', `${b}/series-notes`],
+  'series-note-update': ['POST', `${b}/series-notes/some-note`],
+  'series-note-delete': ['POST', `${b}/series-notes/some-note/delete`],
   'entry-copy-to-book': ['POST', `${b}/entries/entry_X/copy-to-book`],
   'labels-set': ['POST', `${b}/labels`],
   'template-save': ['POST', `${b}/save-as-template`],
@@ -241,6 +245,7 @@ const SAMPLES = {
   'oauth-deny': ['POST', '/api/oauth/deny'],
   // M12: the book's AI level (owner only)
   'book-ai-level': ['POST', `${b}/ai-level`],
+  'book-ai-auto-accept': ['POST', `${b}/ai-auto-accept`],
   // M13-J02: grammar checks settings (writer)
   'book-checks-grammar': ['POST', `${b}/checks/grammar`],
   // M13-J03: style checks (settings, dismissals and applying a finding are writer; the check and the scans only read)

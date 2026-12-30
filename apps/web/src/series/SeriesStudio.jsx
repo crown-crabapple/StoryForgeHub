@@ -391,6 +391,10 @@ export function SeriesStudio({ bookId, search = '', owner: ownerOverride, data }
   return (
     <main id="main" tabIndex={-1} className="page series-studio" data-book={bookId}>
       <h1>{`Series: ${series?.title ?? series?.slug ?? ''}`}</h1>
+      <p>
+        <Link to={tabHref(bookId, 'shared')}>Open the series world</Link>
+        <span className="muted"> (the characters, places and lore every book shares)</span>
+      </p>
       {hidden && (
         <p className="muted" role="status">
           {hidden}.

@@ -4,7 +4,7 @@
 // file bytes and folder listings come from the functions fs-repository.mjs passes in. Access filtering is the caller's job (apps/server book-scope.mjs).
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { CANON_DIR, canonObjectPath, extractDocs, extractShared, isCanonSlug, parseCanonSnapshot, serializeCanonSnapshot, validate } from '@storyforge/format';
+import { CANON_DIR, SERIES_NOTES_DIR, SERIES_NOTE_LIMITS, canonObjectPath, extractDocs, extractShared, isCanonSlug, isSeriesNoteSlug, parseCanonSnapshot, parseSeriesNote, serializeCanonSnapshot, serializeSeriesNote, seriesNoteLineProblem, validate } from '@storyforge/format';
 import { slugify, ulid } from '@storyforge/manuscript';
 import { openStore } from '@storyforge/store';
 
@@ -303,5 +303,125 @@ export function createSeriesMethods({ root, readValidate, repository, listDir, r
       return { ok: true, code: 'OK', slug, opId: r.opId ?? null };
     },
   };
-  return methods;
+  return Object.assign(methods, createSeriesNoteMethods({ abs, contextOf, readValidate, listDir, readFileAt, libOf, nowIso }));
+}
+
+/**
+ * Series notes (`<series>/notes/<slug>.md`, @storyforge/format series-notes.mjs): notes about the whole series that belong to no one book. Every book of the series
+ * reads the same notes. Writes are journaled batches of the series store (a delete moves the file into the trash). `base_sha256` guards an edit.
+ */
+function createSeriesNoteMethods({ abs, contextOf, readValidate, listDir, readFileAt, libOf, nowIso }) {
+  /** Every note file of the series: { notes: [{ ...note, sha256 }], problems }, newest change first. */
+  async function readNotes(series) {
+    const dir = libOf(series, SERIES_NOTES_DIR);
+    const notes = [];
+    const problems = [];
+    for (const name of (await listDir(dir)).filter((n) => n.endsWith('.md') && !n.startsWith('.') && n !== 'book.md').sort()) {
+      const file = `${dir}/${name}`;
+      const f = await readFileAt(file);
+      if (!f) {
+        problems.push({ path: file, message: 'the file cannot be read' });
+        continue;
+      }
+      const r = parseSeriesNote(f.bytes.toString('utf8'), name.slice(0, -3));
+      if (r.ok) notes.push({ ...r.note, sha256: sha(f.bytes), path: file });
+      else problems.push({ path: file, message: r.message });
+    }
+    notes.sort((a, b) => cmp(b.updated, a.updated) || cmp(a.slug, b.slug));
+    return { notes, problems };
+  }
+
+  /** The checked fields of a create or an edit: { title?, category?, body? } or a BAD_ARGS failure. */
+  function fieldsOf(a, creating) {
+    const t = a.title === undefined && !creating ? null : seriesNoteLineProblem(a.title, SERIES_NOTE_LIMITS.title, 'title', true);
+    if (t) return fail('BAD_ARGS', { field: 'title', message: t });
+    const c = a.category === undefined ? null : seriesNoteLineProblem(a.category, SERIES_NOTE_LIMITS.category, 'category', false);
+    if (c) return fail('BAD_ARGS', { field: 'category', message: c });
+    if (a.body !== undefined && (typeof a.body !== 'string' || a.body.length > SERIES_NOTE_LIMITS.body)) return fail('BAD_ARGS', { field: 'body', message: `body must be text of at most ${SERIES_NOTE_LIMITS.body} characters` });
+    return { ok: true };
+  }
+
+  /** The series of the book with an open store, or a failure. */
+  async function seriesOf(bookId) {
+    const ctx = contextOf(await validate(abs('')), bookId);
+    if (!ctx) return { failure: fail('NOT_FOUND') };
+    if (!ctx.shared) return { failure: NOT_IN_SERIES };
+    return { series: ctx.shared.series, store: await openStore(abs(ctx.shared.series.path)) };
+  }
+
+  const out = (n) => ({ id: n.id, slug: n.slug, title: n.title, category: n.category, created: n.created, updated: n.updated, body: n.body, sha256: n.sha256 });
+
+  return {
+    /** GET /api/books/:b/series-notes: { series, notes: [{ id, slug, title, category, created, updated, body, sha256 }], problems }; series null (and no notes) for a standalone book; null for an unknown book. */
+    async listSeriesNotes(bookId) {
+      const ctx = contextOf(await readValidate(), bookId);
+      if (!ctx) return null;
+      if (!ctx.shared) return { series: null, notes: [], problems: [] };
+      const { notes, problems } = await readNotes(ctx.shared.series);
+      return { series: seriesOut(ctx.shared.series), notes: notes.map(out), problems };
+    },
+
+    /** POST /api/books/:b/series-notes { title, category?, body? }: a new note; its slug comes from the title (-2, -3 when taken). { ok, note, opId } or BAD_ARGS / NOT_IN_SERIES / NOT_FOUND. */
+    async createSeriesNote(bookId, args = {}) {
+      const a = args !== null && typeof args === 'object' ? args : {};
+      const checked = fieldsOf(a, true);
+      if (!checked.ok) return checked;
+      const s = await seriesOf(bookId);
+      if (s.failure) return s.failure;
+      const stem = slugify(a.title).slice(0, 70).replace(/-+$/, '') || 'note';
+      let slug = null;
+      for (let n = 1; n < 1000 && slug === null; n++) {
+        const candidate = n === 1 ? stem : `${stem}-${n}`;
+        if (isSeriesNoteSlug(candidate) && !(await s.store.exists(`${SERIES_NOTES_DIR}/${candidate}.md`))) slug = candidate;
+      }
+      if (slug === null) return fail('SLUG_TAKEN', { message: 'too many notes with that title' });
+      const at = nowIso();
+      const note = { id: `note_${ulid()}`, slug, title: a.title.trim(), category: typeof a.category === 'string' && a.category.trim() !== '' ? a.category.trim() : null, created: at, updated: at, body: typeof a.body === 'string' ? a.body : '' };
+      const bytes = Buffer.from(serializeSeriesNote(note), 'utf8');
+      const r = await s.store.batch('createSeriesNote', { id: note.id, slug }, (tx) => tx.create(`${SERIES_NOTES_DIR}/${slug}.md`, bytes));
+      if (!r.ok) return r.code === 'EXISTS' ? fail('SLUG_TAKEN', { slug, message: `a note named ${slug} already exists` }) : fail(r.code, r.message ? { message: r.message } : {});
+      return { ok: true, code: 'OK', note: out({ ...note, body: note.body.replace(/\r\n/g, '\n').trim(), sha256: sha(bytes) }), opId: r.opId ?? null };
+    },
+
+    /** POST /api/books/:b/series-notes/:slug { title?, category?, body?, base_sha256? }: change a note (null or '' category removes it). CONFLICT (with the current note) when the file is not the one the author saw. */
+    async updateSeriesNote(bookId, slug, args = {}) {
+      const a = args !== null && typeof args === 'object' ? args : {};
+      const checked = fieldsOf(a, false);
+      if (!checked.ok) return checked;
+      if (a.base_sha256 !== undefined && typeof a.base_sha256 !== 'string') return fail('BAD_ARGS', { field: 'base_sha256', message: 'base_sha256 must be a string' });
+      const s = await seriesOf(bookId);
+      if (s.failure) return s.failure;
+      if (!isSeriesNoteSlug(slug)) return fail('NOT_FOUND');
+      const rel = `${SERIES_NOTES_DIR}/${slug}.md`;
+      const cur = await s.store.read(rel);
+      if (!cur) return fail('NOT_FOUND');
+      const parsed = parseSeriesNote(cur.bytes.toString('utf8'), slug);
+      if (!parsed.ok) return fail('BAD_ARGS', { message: `the note file cannot be read: ${parsed.message}` });
+      if (typeof a.base_sha256 === 'string' && a.base_sha256 !== cur.sha256) return fail('CONFLICT', { current: out({ ...parsed.note, sha256: cur.sha256 }) });
+      const note = {
+        ...parsed.note,
+        ...(a.title !== undefined ? { title: a.title.trim() } : {}),
+        ...(a.category !== undefined ? { category: typeof a.category === 'string' && a.category.trim() !== '' ? a.category.trim() : null } : {}),
+        ...(a.body !== undefined ? { body: a.body } : {}),
+        updated: nowIso(),
+      };
+      const bytes = Buffer.from(serializeSeriesNote(note), 'utf8');
+      const r = await s.store.batch('updateSeriesNote', { id: note.id, slug }, (tx) => tx.write(rel, bytes, { baseSha256: cur.sha256 }));
+      if (!r.ok) return r.code === 'CONFLICT' ? fail('CONFLICT', { current: null }) : fail(r.code, r.message ? { message: r.message } : {});
+      return { ok: true, code: 'OK', note: out({ ...note, body: note.body.replace(/\r\n/g, '\n').trim(), sha256: sha(bytes) }), opId: r.opId ?? null };
+    },
+
+    /** POST /api/books/:b/series-notes/:slug/delete: the file goes into the trash (journaled; Undo brings it back). */
+    async deleteSeriesNote(bookId, slug) {
+      const s = await seriesOf(bookId);
+      if (s.failure) return s.failure;
+      if (!isSeriesNoteSlug(slug)) return fail('NOT_FOUND');
+      const rel = `${SERIES_NOTES_DIR}/${slug}.md`;
+      const cur = await s.store.read(rel);
+      if (!cur) return fail('NOT_FOUND');
+      const r = await s.store.batch('deleteSeriesNote', { slug }, (tx) => tx.remove(rel, { baseSha256: cur.sha256 }));
+      if (!r.ok) return r.code === 'NOT_FOUND' ? fail('NOT_FOUND') : r.code === 'CONFLICT' ? fail('CONFLICT', { current: null }) : fail(r.code, r.message ? { message: r.message } : {});
+      return { ok: true, code: 'OK', slug, opId: r.opId ?? null };
+    },
+  };
 }

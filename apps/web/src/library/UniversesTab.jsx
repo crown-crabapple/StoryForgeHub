@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { postJson, useApi } from '../api.js';
+import { Link } from '../router.jsx';
+import { tabHref } from '../routes.js';
 import { isOwner } from '../series/model.js';
 import { useSession } from '../shared/session.jsx';
 import { LabelChips } from '../world/LabelChip.jsx';
@@ -84,7 +86,13 @@ function UniverseCard({ row, options, admin, onRename, onAdd, onRemove }) {
           {row.members.map((m) => (
             <li key={m.slug}>
               <span>
-                {m.title}
+                {m.bookId ? (
+                  <Link to={tabHref(m.bookId, 'shared')} aria-label={`${m.title}: open its shared world`}>
+                    {m.title}
+                  </Link>
+                ) : (
+                  m.title
+                )}
                 {!m.found && <span className="muted"> not found</span>}
               </span>
               {admin && (

@@ -634,7 +634,14 @@ export function createServer({ repository, host, webRoot, recoverReport, instanc
           const up = await readUpload(req, imageOnly ? MAX_IMAGE_UPLOAD_BYTES : MAX_UPLOAD_BYTES);
           if (up.tooLarge) return sendJson(res, 413, { error: 'too_large', code: 'TOO_LARGE', message: imageOnly ? 'images can be at most 10 MB' : 'attachments can be at most 25 MB' });
           const query = new URLSearchParams(queryString);
-          const { status, body } = await handleUpload(current(), match, { name: query.get('name'), note: query.get('note'), purpose: query.get('for'), bytes: up.buffer });
+          // an image for a shared entry goes to the series' (or universe's) folder: a limited member may not change shared series data
+          const where = query.get('where');
+          const seriesRefusal = gate && where !== null ? await guardSeriesWrite(principal, match, { where }, current()) : null;
+          if (seriesRefusal) {
+            await record(seriesRefusal.status);
+            return sendJson(res, seriesRefusal.status, seriesRefusal.body);
+          }
+          const { status, body } = await handleUpload(current(), match, { name: query.get('name'), note: query.get('note'), purpose: query.get('for'), where, bytes: up.buffer });
           await record(status);
           return sendJson(res, status, body);
         }

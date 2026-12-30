@@ -9,7 +9,7 @@ import { openStore, runAsActor, runAsActorTracked } from '@storyforge/store';
 import pkg from '../package.json' with { type: 'json' };
 import { handleExportCheck } from './export-check.mjs';
 import { decidePlugin } from './plugin-policy.mjs';
-import { aiLevelOf, aiLevelRefused, moduleOff, moduleOn } from './preferences.mjs';
+import { aiAutoAcceptOf, aiLevelOf, aiLevelRefused, moduleOff, moduleOn } from './preferences.mjs';
 import { continuityOptions, handleWrite, matchWriteRoute, parseContextQuery } from './router.mjs';
 
 export const API_MAJOR = 1;
@@ -763,10 +763,17 @@ export async function handlePluginRequest({ method, pathname, params, bearer, re
       const status = r.code === 'NOT_FOUND' ? 404 : ['NO_CHANGE', 'SCENE_CHANGED', 'ROLLED_BACK'].includes(r.code) ? 409 : 400;
       return { ...none, res: { status, body: { error: r.code === 'NOT_FOUND' ? 'not_found' : status === 409 ? 'conflict' : 'bad_request', code: r.code, ...(r.message ? { message: r.message } : {}) } } };
     }
+    // the book's "accept AI suggestions automatically" setting: accept it now, as the author would in the Revise queue (Undo still works). When the accept
+    // is refused (the text moved, or the change would break the book) the suggestion stays pending for the author.
+    let autoAccepted = false;
+    if (await aiAutoAcceptOf(repository, state, { bookId: bk.id })) {
+      const d = await repository.decideSuggestion(bk.id, r.id, { decision: 'accept' });
+      autoAccepted = d.ok === true;
+    }
     const got = await repository.getSuggestion(bk.id, r.id);
     const suggestion = got.ok ? got.suggestion : { id: r.id, path: r.path, status: r.status, hunks: r.hunks };
-    pushMade({ kind: kindOfId(b.target), id: b.target, title: String((await describeTarget(b.target))?.title ?? b.target), href: reviewHref(bk.id), op: 'proposed' });
-    return { target: r.id, by, proposal: { id: r.id, path: r.path }, res: { status: 201, body: { suggestion: suggestionOut(suggestion) } } };
+    pushMade({ kind: kindOfId(b.target), id: b.target, title: String((await describeTarget(b.target))?.title ?? b.target), href: reviewHref(bk.id), op: autoAccepted ? 'updated' : 'proposed' });
+    return { target: r.id, by, proposal: { id: r.id, path: r.path }, res: { status: 201, body: { suggestion: suggestionOut(suggestion), ...(autoAccepted ? { auto_accepted: true } : {}) } } };
   }
 
   /** The text a proposal is made against, by the kind the id's prefix names; null when there is no such document. @param {string} bookId @param {string} id @returns {Promise<string | null>} */

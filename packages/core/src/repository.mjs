@@ -218,6 +218,7 @@
  *   recordAiWords(bookId: string, args: { words: number, chapter?: number, note?: string }): Promise<WriteResult & Record<string, any>>,
  *   setDailyGoal(bookId: string, goal: number | null): Promise<WriteResult & { daily_word_goal?: number }>,
  *   setAiLevel(bookId: string, level: string | null, opts?: { scope?: 'book' | 'library' }): Promise<WriteResult & { level?: string | null, scope?: string }>,  (M12: preferences.ai.level in book.md or library.md)
+ *   setAiAutoAccept(bookId: string, on: boolean | null, opts?: { scope?: 'book' | 'library' }): Promise<WriteResult & { auto_accept?: boolean | null, scope?: string }>,  (preferences.ai.auto_accept in book.md or library.md)
  *   setGrammarChecks(bookId: string, patch: { enabled?: boolean, dialect?: string, addWords?: string[], removeWords?: string[], disableRules?: string[], enableRules?: string[] }): Promise<WriteResult & { grammar?: Record<string, any> }>,  (M13-J02: preferences.checks.grammar in book.md)
  *   setStyleChecks(bookId: string, patch: { enabled?: boolean, rules?: Record<string, Record<string, any>> }): Promise<WriteResult & { style?: Record<string, any> }>,  (M13-J03: preferences.checks.style in book.md)
  *   setEpubChecks(bookId: string, patch: { validate: boolean }): Promise<WriteResult & { epub?: Record<string, any> }>,  (M13-J04: preferences.checks.epub.validate in book.md)
@@ -237,9 +238,9 @@
  *   createThread(bookId: string, args: { title: string, slug?: string, kind?: string, status?: string, dryRun?: boolean }): Promise<StructureResult>,
  *   setThreadFields(bookId: string, ref: string, args: { status?: string, setup?: string[], develop?: string[], payoff?: string[], characters?: string[], add?: Record<string, string[]>, remove?: Record<string, string[]>, dryRun?: boolean, baseSha256?: string }): Promise<StructureResult>,
  *   updateThreadBody(bookId: string, ref: string, body: string, opts: { baseSha256: string }): Promise<WriteResult & { sha256?: string, current?: { sha256: string, body: string } }>,
- *   getEntryImage(bookId: string, ref: string): Promise<{ bytes: Buffer, contentType: string, sha256: string } | null>,
+ *   getEntryImage(bookId: string, ref: string, opts?: { path?: string | null }): Promise<{ bytes: Buffer, contentType: string, sha256: string } | null>,
  *   createEntry(bookId: string, args: { type: string, name: string, slug?: string, status?: string, fields?: any, body?: string, dryRun?: boolean }): Promise<StructureResult>,
- *   setEntryFields(bookId: string, ref: string, args: { name?: string, status?: string, role?: string, aliases?: string[], fields?: any, related?: { to: string, as?: string }[], firstAppearance?: string | null, dryRun?: boolean, baseSha256?: string }): Promise<StructureResult>,
+ *   setEntryFields(bookId: string, ref: string, args: { name?: string, status?: string, role?: string, aliases?: string[], fields?: any, related?: { to: string, as?: string }[], firstAppearance?: string | null, image?: string | null, images?: { path: string, caption?: string }[], dryRun?: boolean, baseSha256?: string }): Promise<StructureResult>,
  *   changeEntrySlug(bookId: string, ref: string, args: { slug: string, dryRun?: boolean, baseSha256?: string }): Promise<StructureResult>,
  *   archiveEntry(bookId: string, ref: string, args?: { dryRun?: boolean, baseSha256?: string }): Promise<StructureResult>,
  *   restoreEntry(bookId: string, ref: string, args?: { dryRun?: boolean, baseSha256?: string }): Promise<StructureResult>,
@@ -289,6 +290,7 @@
  *   repairPlans(): Promise<any[]>,
  *   applyRepair(bookId: string, actions: any[]): Promise<WriteResult & { changes?: any[], opId?: string }>,
  *   moveEntryToSeries(bookId: string, ref: string, args?: { dryRun?: boolean, baseSha256?: string }): Promise<WriteResult & Record<string, any>>,
+ *   moveEntriesToSeries(bookId: string, refs: string[], args?: { dryRun?: boolean }): Promise<WriteResult & Record<string, any>>,  (the Series world's bulk move: { moved, skipped: [{ ref, id, slug, name, code, message }], assets, types, opId }; images and custom type files come along)
  *   copyEntryIntoBook(bookId: string, ref: string, args?: { dryRun?: boolean }): Promise<WriteResult & { id?: string, path?: string, warnings?: { code: string, location: string, message: string }[] }>,
  *   getLabels(bookId: string): Promise<{ book: { labels: { name: string, color: string | null }[] }, series: { slug: string, title: string | null, labels: { name: string, color: string | null }[] } | null } | null>,
  *   setLabels(bookId: string, args: { scope?: 'book' | 'series', labels: { name: string, color: string }[], dryRun?: boolean }): Promise<StructureResult>,

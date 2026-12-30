@@ -2,7 +2,7 @@
 // requests and the plain-words text of a refusal. Pure functions.
 
 /** What the Universes tab says when the library has none. */
-export const NO_UNIVERSES = 'A universe holds shared Codex entries for several series. Create one, then add series to it.';
+export const NO_UNIVERSES = 'A universe holds Codex entries shared by several series. Create one, then add series to it. Each series also has a shared world of its own: open a series to see it.';
 
 const enc = encodeURIComponent;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -16,16 +16,17 @@ export const universeSeriesUrl = (slug) => `${UNIVERSES_URL}/${enc(slug)}/series
 /**
  * The rows of the tab, in the order the API gave them (sorted by slug).
  * @param {{ id?: string, slug: string, title?: string | null, sha256?: string, series?: string[], labels?: { name: string, color?: string | null }[], entries?: number }[] | null | undefined} universes
- * @param {{ slug: string, title?: string | null }[] | null | undefined} series  the library's series (GET /api/library `series`)
+ * @param {{ slug: string, title?: string | null, book_ids?: string[] }[] | null | undefined} series  the library's series (GET /api/library `series`)
  * @returns {{ slug: string, id: string | null, title: string, sha256: string | null, labels: { name: string, color: string | null }[], summary: string,
- *   members: { slug: string, title: string, found: boolean }[] }[]}
+ *   members: { slug: string, title: string, found: boolean, bookId: string | null }[] }[]}
  */
 export function universeRows(universes, series) {
   const known = new Map((Array.isArray(series) ? series : []).map((s) => [s.slug, s]));
   return (Array.isArray(universes) ? universes : []).map((u) => {
     const members = (u.series ?? []).map((slug) => {
       const s = known.get(slug);
-      return { slug, title: s ? (s.title ?? slug) : slug, found: Boolean(s) };
+      // the first book of the series opens the series' shared world (any book of it shows the same one)
+      return { slug, title: s ? (s.title ?? slug) : slug, found: Boolean(s), bookId: Array.isArray(s?.book_ids) && s.book_ids.length > 0 ? s.book_ids[0] : null };
     });
     const entries = typeof u.entries === 'number' ? u.entries : 0;
     return {

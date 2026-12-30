@@ -2,7 +2,7 @@
 // @storyforge/store (the single writer) or @storyforge/manuscript (which uses the store).
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { AI_LEVELS, DRAFT_VERSION_MAX, EDITION_MAX, GRAMMAR_DIALECTS, MILESTONE_KEYS, GRAMMAR_RULE_RE, INTERIOR_DEFAULTS, MAX_GRAMMAR_WORDS, STYLE_RULE_IDS, extractDocs, isGrammarWord, isValidIsbn, preferenceProblems, readAiMade, stripAiMade, validate } from '@storyforge/format';
+import { AI_LEVELS, DRAFT_VERSION_MAX, EDITION_MAX, GRAMMAR_DIALECTS, MILESTONE_KEYS, GRAMMAR_RULE_RE, INTERIOR_DEFAULTS, MAX_GRAMMAR_WORDS, STYLE_RULE_IDS, extractDocs, extractShared, isGrammarWord, isValidIsbn, preferenceProblems, readAiMade, stripAiMade, validate } from '@storyforge/format';
 import { isMap, isScalar, parseDocument } from 'yaml';
 import {
   archiveArc,
@@ -123,6 +123,15 @@ export function frontMatterEnd(buf) {
  * @returns {{ ok: true, buf: Buffer, changed: boolean } | { ok: false, code: string, message: string }}
  */
 export function withAiLevel(bytes, level) {
+  return withAiSetting(bytes, 'level', level);
+}
+
+/**
+ * The bytes of a book.md / library.md with `preferences.ai.<key>` set to `value` (null removes it, and the `ai` and `preferences` maps with it when that leaves
+ * them empty). Only the front matter is touched. @param {Buffer} bytes @param {'level' | 'auto_accept'} key @param {string | boolean | null} value
+ * @returns {{ ok: true, buf: Buffer, changed: boolean } | { ok: false, code: string, message: string }}
+ */
+export function withAiSetting(bytes, key, value) {
   const end = frontMatterEnd(bytes);
   if (end < 0) return { ok: false, code: 'NOT_A_DOCUMENT', message: 'front matter is not terminated' };
   const head = bytes.subarray(0, end).toString('utf8');
@@ -133,7 +142,7 @@ export function withAiLevel(bytes, level) {
   const doc = parseDocument(inner, { version: '1.2', schema: 'core' });
   if (doc.errors.length > 0) return { ok: false, code: 'NOT_A_DOCUMENT', message: `the front matter cannot be read: ${doc.errors[0].message}` };
   if (inner.trim() !== '' && !isMap(doc.contents)) return { ok: false, code: 'NOT_A_DOCUMENT', message: 'the front matter is not a mapping' };
-  const bad = { ok: false, code: 'BAD_ARGS', message: 'preferences in this file is not a mapping, so the AI level cannot be set; edit it by hand' };
+  const bad = { ok: false, code: 'BAD_ARGS', message: 'preferences in this file is not a mapping, so the AI settings cannot be set; edit it by hand' };
   if (inner.trim() === '') doc.contents = doc.createNode({});
   const prefs = doc.get('preferences', true);
   const hasPrefs = prefs !== undefined && prefs !== null && !(prefs?.value === null);
@@ -141,16 +150,16 @@ export function withAiLevel(bytes, level) {
   const ai = isMap(prefs) ? prefs.get('ai', true) : undefined;
   const hasAi = ai !== undefined && ai !== null && !(ai?.value === null);
   if (hasAi && !isMap(ai)) return /** @type {any} */ (bad);
-  if (level === null) {
+  if (value === null) {
     if (!isMap(ai)) return { ok: true, buf: bytes, changed: false };
-    ai.delete('level');
+    ai.delete(key);
     if (ai.items.length === 0 && isMap(prefs)) {
       prefs.delete('ai');
       if (prefs.items.length === 0) doc.delete('preferences');
     }
-  } else if (isMap(ai)) ai.set('level', level);
-  else if (isMap(prefs)) prefs.set('ai', doc.createNode({ level }));
-  else doc.set('preferences', doc.createNode({ ai: { level } }));
+  } else if (isMap(ai)) ai.set(key, value);
+  else if (isMap(prefs)) prefs.set('ai', doc.createNode({ [key]: value }));
+  else doc.set('preferences', doc.createNode({ ai: { [key]: value } }));
   const text = doc.toString({ lineWidth: 0 });
   const next = Buffer.concat([Buffer.from(head.slice(0, firstNl + 1) + (head.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text) + rest.slice(close), 'utf8'), bytes.subarray(end)]);
   return { ok: true, buf: next, changed: !next.equals(bytes) };
@@ -1032,6 +1041,33 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
     },
 
     /**
+     * Set (or, with null, remove) `preferences.ai.auto_accept` in book.md (scope 'book') or library.md (scope 'library'). When it is true, an edit an AI connection
+     * proposes is accepted as soon as it is made (Undo still works). One journaled store write.
+     * @param {string} bookId @param {boolean | null} on @param {{ scope?: 'book' | 'library' }} [opts]
+     */
+    async setAiAutoAccept(bookId, on, { scope = 'book' } = {}) {
+      if (on !== null && typeof on !== 'boolean') return fail('BAD_ARGS', { message: 'auto_accept must be true, false or null' });
+      if (scope !== 'book' && scope !== 'library') return fail('BAD_ARGS', { message: "scope must be 'book' or 'library'" });
+      const found = await findBook(bookId);
+      if (!found) return fail('NOT_FOUND');
+      const store = await openStore(scope === 'library' ? root : bookRootOf(found.book));
+      const rel = scope === 'library' ? 'library.md' : 'book.md';
+      const cur = await store.read(rel);
+      if (!cur) return fail('NOT_FOUND', { message: scope === 'library' ? 'this library has no library.md to hold a default' : 'book.md was not found' });
+      const edit = withAiSetting(cur.bytes, 'auto_accept', on);
+      if (!edit.ok) return fail(edit.code, { message: edit.message });
+      if (edit.changed) {
+        const r = await store.write(rel, edit.buf, { baseSha256: cur.sha256 });
+        if (!r.ok) return r.code === 'CONFLICT' ? fail('CONFLICT', { current: null }) : fail(r.code, r.message ? { message: r.message } : {});
+        if (scope === 'book') {
+          if (reconcile) await reconcile(found.book.path);
+          else afterWrite(found.book.path);
+        }
+      }
+      return { ok: true, code: 'OK', auto_accept: on, scope, ...(edit.changed ? {} : { unchanged: true }) };
+    },
+
+    /**
      * M13-J02: change `preferences.checks.grammar` in book.md (on/off, dialect, the book dictionary, turned-off rules). Only that map changes (the rest of the front matter, its
      * comments and the body stay as they are); one journaled store write, so it can be undone like any other. `grammar` in the result is the book's resulting map.
      * @param {string} bookId @param {Parameters<typeof withGrammarChecks>[1]} patch
@@ -1475,7 +1511,27 @@ export function createWriteMethods({ root, getScene, afterWrite = () => {}, reco
      * Store an uploaded file as assets/research/<safe-name> (the store is the only writer; a taken name gets -2, -3). `notePath` is the note's book-relative path
      * (or its id): the returned `markdown` is the link to insert relative to that note's folder. Refusals: BAD_NAME / BAD_ARGS (400), UNSUPPORTED_TYPE (415), TOO_LARGE (413).
      */
-    async uploadAttachment(bookId, { name, bytes, note, purpose } = {}) {
+    async uploadAttachment(bookId, { name, bytes, note, purpose, where } = {}) {
+      // an image of a shared entry (`where: 'series' | 'universe'`, with purpose 'entry') is stored in that folder's assets/; every book of the series is reconciled
+      if (where === 'series' || where === 'universe') {
+        const result = await validate(root);
+        const book = result.books.find((/** @type {any} */ b) => b.id === bookId);
+        if (!book) return fail('NOT_FOUND');
+        const shared = extractShared(result, book.path);
+        if (!shared) return fail('REFUSED_NO_SERIES', { message: 'this book is not in a series' });
+        if (where === 'universe' && !shared.universe) return fail('REFUSED_NO_UNIVERSE', { message: 'the series of this book is not in a universe' });
+        const home = where === 'universe' ? shared.universe.path : shared.series.path;
+        const r = await uploadAttachment(home === '' ? root : path.join(root, ...home.split('/')), { name, bytes, purpose: 'entry' });
+        if (r.ok && !r.dryRun) {
+          for (const b of result.books) {
+            const s = extractShared(result, b.path);
+            if (where === 'universe' ? s?.universe?.path !== home : s?.series.path !== home) continue;
+            if (reconcile) await reconcile(b.path);
+            else afterWrite(b.path);
+          }
+        }
+        return r;
+      }
       let notePath = note;
       if (typeof note === 'string' && /^note_/.test(note)) {
         const found = await findBook(bookId);

@@ -525,3 +525,21 @@
   flex-wrap: wrap;
   gap: var(--s2);
 }
+
+/* the Series card: a series row, and its World button (the series' notes and shared entries) */
+.lp-series-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.lp-series-row .lp-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lp-world-btn {
+  flex: 0 0 auto;
+}
+/* the Series world shown inside the Library */
+.sw-embedded {
+  margin: 0 0 var(--s5);
+}

@@ -58,8 +58,8 @@ describe('universes model', () => {
     assert.equal(rows[0].summary, '2 series · 3 universe entries');
     assert.equal(rows[1].summary, '1 series · 1 universe entry');
     assert.deepEqual(rows[0].members, [
-      { slug: 'tidewater', title: 'The Tidewater Books', found: true },
-      { slug: 'gone-series', title: 'gone-series', found: false },
+      { slug: 'tidewater', title: 'The Tidewater Books', found: true, bookId: null },
+      { slug: 'gone-series', title: 'gone-series', found: false, bookId: null },
     ]);
     assert.equal(rows[0].sha256, 'abc');
     assert.deepEqual(rows[0].labels, [{ name: 'Canon', color: '#2E7D32' }]);
@@ -124,7 +124,7 @@ describe('the Universes tab', () => {
   });
   test('empty state says what a universe is and how to start one', () => {
     const text = plain(html(view({ universes: [] })));
-    assert.ok(text.includes('A universe holds shared Codex entries for several series. Create one, then add series to it.'));
+    assert.ok(text.includes('A universe holds Codex entries shared by several series. Create one, then add series to it. Each series also has a shared world of its own: open a series to see it.'));
     assert.ok(text.includes('New universe…'));
     assert.ok(!plain(html(view({ universes: [], admin: false }))).includes('New universe…'));
   });

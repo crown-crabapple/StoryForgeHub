@@ -38,7 +38,7 @@ export const WRITE_CLASSES = Object.freeze({
   'ai-profile-create': 'admin', 'ai-profile-update': 'admin', 'ai-profile-delete': 'admin', 'ai-profile-test': 'admin', 'ai-book-profile': 'admin',
   'ai-records': 'admin', 'ai-profile-secure': 'admin', 'ai-profile-discover': 'admin',
   // M07-J01b series worlds: shared-entry moves and labels are ordinary edits; saving a library template writes library-level files
-  'entry-move-to-series': 'write', 'entry-copy-to-book': 'write', 'labels-set': 'write', 'template-save': 'admin',
+  'entry-move-to-series': 'write', 'entries-move-to-series': 'write', 'entry-copy-to-book': 'write', 'labels-set': 'write', 'template-save': 'admin',
   // M09-J01 canvases (planning/canvases/*.canvas; planning material, never prose)
   'canvas-create': 'write', 'canvas-save': 'write', 'canvas-archive': 'write', 'canvas-restore': 'write',
   // M12 W2 workspace docs (planning/workspace, planning/state, planning/development; planning material, never prose). Lock and unlock are write too: owner and editor.
@@ -81,6 +81,7 @@ export const WRITE_CLASSES = Object.freeze({
   'oauth-approve': 'admin', 'oauth-deny': 'admin',
   // M12: how much AI a book allows (it caps every token), so in shared mode only the owner sets it
   'book-ai-level': 'admin',
+  'book-ai-auto-accept': 'admin',
   // M13-J02: a writer may add a name to the book dictionary or turn a grammar rule off
   'book-checks-grammar': 'write',
   // M13-J03: style settings, dismissals and applying a finding edit the book (write); checking a text and the scans only read it and write nothing (read)
@@ -96,7 +97,7 @@ export const WRITE_CLASSES = Object.freeze({
   // renaming a book, creating a series and moving a book into one change the library's layout: owner only in shared mode
   'book-title': 'admin', 'series-create': 'admin', 'book-move-to-series': 'admin', 'book-detach-from-series': 'admin',
   // V3-P6: a canon snapshot is a record of the series' shared codex kept in the series folder: taking or trashing one is the owner's
-  'canon-create': 'admin', 'canon-delete': 'admin',
+  'canon-create': 'admin', 'canon-delete': 'admin', 'series-note-create': 'write', 'series-note-update': 'write', 'series-note-delete': 'write',
   // v3 Phase 9 M6 (ADR 0014): a universe is a library-level record above series (its codex reaches every book of its series): creating, renaming and moving series in and out is the owner's
   'universe-create': 'admin', 'universe-update': 'admin', 'universe-series': 'admin',
 });

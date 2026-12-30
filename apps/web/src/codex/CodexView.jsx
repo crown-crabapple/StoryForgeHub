@@ -217,7 +217,7 @@ export function CodexView({ bookId, search = '', places = false }) {
       : async (file) => {
           let image = null;
           if (file) {
-            const up = await uploadAsset(bookId, file, 'entry');
+            const up = await uploadAsset(bookId, file, 'entry', undefined, { where: entry.shared ? (entry.scope ?? 'series') : null });
             if (!up.ok) return up.message;
             image = up.path;
           }

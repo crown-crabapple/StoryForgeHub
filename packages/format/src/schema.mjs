@@ -68,6 +68,8 @@ export const KINDS = {
       role: 'str', first_appearance: 'str', image: 'str', fields: 'map', related: 'list', previous_slugs: 'list',
       // v3 Phase 9 M3 (additive within v1): canon level (separate from status), confirmed facts and named states over chapters
       canon_level: ['primary', 'secondary', 'tentative'], facts: 'list', states: 'list',
+      // the entry's gallery (additive within v1): [{ path (a book-relative image under assets/), caption? }]
+      images: 'list',
     },
   },
   thread: {
@@ -695,6 +697,17 @@ function checkEntryM3(doc, add) {
       }
       for (const k of ['from', 'to']) if (!isAbsent(st[k]) && !isValidId(st[k], 'chap')) add('E102', file, `states[${i}].${k}`, `${k} must be a chapter id`);
       if (!isAbsent(st.note) && !(typeof st.note === 'string' && st.note.length <= M3_LIMITS.stateNote)) add('E102', file, `states[${i}].note`, `note must be text of at most ${M3_LIMITS.stateNote} characters`);
+    });
+  }
+  if (Array.isArray(fm.images)) {
+    if (fm.images.length > 50) add('E102', file, 'images', 'at most 50 images');
+    fm.images.forEach((im, i) => {
+      if (!isPlainMap(im) || typeof im.path !== 'string' || im.path === '') {
+        add('E102', file, `images[${i}].path`, 'image path must be a book-relative path');
+        return;
+      }
+      if (escapesRoot(im.path)) add('E103', file, `images[${i}].path`, `path escapes the book root: ${im.path}`);
+      if (!isAbsent(im.caption) && !(typeof im.caption === 'string' && im.caption.length <= 200 && !ONE_LINE_BAD.test(im.caption))) add('E102', file, `images[${i}].caption`, 'caption must be one line of at most 200 characters');
     });
   }
 }

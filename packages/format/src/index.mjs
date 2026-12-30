@@ -260,6 +260,8 @@ export { EXTENSION_SCHEMA, EXTENSION_API_MAJOR, EXTENSION_MODE_ICONS, BUILTIN_VI
 export { CANVAS_SCHEMA, CANVAS_DIR, CANVAS_EXT, CANVAS_NODE_TYPES, CANVAS_KINDS, CANVAS_SIDES, CANVAS_ENDS, CANVAS_LIMITS, isCanvasFilePath, parseCanvas, serializeCanvas, emptyCanvas, canvasTitle } from './canvas.mjs';
 // V3-P6: canon snapshots (<series>/canon/<slug>.md). Additive within v1: validate() does not read them (they sit outside codex/ and archive/).
 export { CANON_SCHEMA, CANON_DIR, CANON_OBJECTS_DIR, canonObjectPath, isCanonSlug, parseCanonSnapshot, serializeCanonSnapshot } from './canon.mjs';
+// Series notes (<series>/notes/<slug>.md): notes about a whole series. Additive within v1: validate() does not read them.
+export { SERIES_NOTE_SCHEMA, SERIES_NOTES_DIR, SERIES_NOTE_LIMITS, isSeriesNoteSlug, parseSeriesNote, serializeSeriesNote, seriesNoteLineProblem } from './series-notes.mjs';
 export { RICH_SCHEMA_VERSION, RichSerializeError, markdownToDoc, docToMarkdown, normalizeDoc, parseInline as parseRichInline } from './rich.mjs';
 // v3 Phase 9 M4 (ADR 0012): a book's editions (pure).
 export { includeOf, virtualEdition, editionOfDoc, editionsOf, pickEdition } from './editions.mjs';

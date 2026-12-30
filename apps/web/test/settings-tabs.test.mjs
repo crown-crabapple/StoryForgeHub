@@ -87,7 +87,7 @@ test('a book\'s settings: three tabs under the book, each with the book\'s own s
   assert.match(general, /href="\/books\/book_1\/settings\/ai"/);
   assert.deepEqual(h2s(general), ['Cover', 'Title and series']);
   assert.deepEqual(h2s(at('checks')), ['Grammar checks', 'Style checks']);
-  assert.deepEqual(h2s(at('ai')), ['AI provider', 'AI level']);
+  assert.deepEqual(h2s(at('ai')), ['AI provider', 'AI level', 'AI approval']);
   assert.match(at('ai'), /href="\/settings\/ai"/, 'the providers themselves are set up in Settings, AI');
   assert.match(text(html(h(B.BookSettingsView, { bookId: 'book_x', books: BOOKS }))), /Book not found/);
 });
