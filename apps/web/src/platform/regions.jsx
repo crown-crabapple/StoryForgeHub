@@ -12,7 +12,7 @@ import { createContext, useContext, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
 /**
- * @typedef {{ inStudio: true, explorerEl: HTMLElement | null, inspectorEl: HTMLElement | null, registerInspector: () => () => void, inline?: boolean }} ShellRegions
+ * @typedef {{ inStudio: true, explorerEl: HTMLElement | null, inspectorEl: HTMLElement | null, registerInspector: () => () => void, formatEl?: HTMLElement | null, referenceEl?: HTMLElement | null, setHasReference?: (on: boolean) => void, setSceneLabel?: Function, inline?: boolean }} ShellRegions
  * @type {import('react').Context<ShellRegions | null>}
  */
 export const ShellRegionsContext = createContext(null);
@@ -23,7 +23,7 @@ export function useInStudio() {
 }
 
 /**
- * Put `children` in the studio explorer, below the explorer's own sections, inside `<section class="studio-explorer-page" aria-label={label}>`.
+ * Put `children` in the studio explorer, before Recent, inside `<section class="studio-explorer-page" aria-label={label}>`.
  * Outside the studio: `children`, unchanged and in place.
  * @param {{ label: string, children?: import('react').ReactNode }} props
  */

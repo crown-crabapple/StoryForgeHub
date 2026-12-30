@@ -59,7 +59,9 @@ export function ManuscriptPane({ item, items, scene, sceneId, suggestionMarks = 
   const placed = ranges.some((r) => r.selected);
   useEffect(() => {
     const el = ref.current?.querySelector('[data-selected="true"]');
-    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    // Center only the paper's own scroll area. Opening Revise should not move the entire app.
+    const paper = ref.current;
+    if (el && paper) paper.scrollTop += el.getBoundingClientRect().top - paper.getBoundingClientRect().top - (paper.clientHeight - el.clientHeight) / 2;
   }, [item.key, body]);
   const title = scene.data?.title || item.sceneLabel || 'Scene';
   return (

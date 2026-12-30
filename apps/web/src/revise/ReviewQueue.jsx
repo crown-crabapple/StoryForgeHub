@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useApi } from '../api.js';
 import { contextUrl, sendRequest } from '../continuity/requests.js';
 import { useContinuityActions } from '../continuity/useContinuityActions.jsx';
-import { ShellExplorer } from '../platform/regions.jsx';
+import { ShellExplorer, useInStudio } from '../platform/regions.jsx';
 import { usePrefs } from '../prefs/PrefsContext.jsx';
 import { Link, useNavigate } from '../router.jsx';
 import { useWrites } from '../shell/writes.jsx';
@@ -25,6 +25,15 @@ const base = (bookId) => `/api/books/${enc(bookId)}`;
 
 /** The items of the current tab that the source and severity filters keep. @param {{ open: any[], resolved: any[] }} model @param {{ source: string[], severity: string[], tab: string }} filter */
 export const visibleItems = (model, filter) => filterItems(tabItems(model, filter.tab), filter);
+
+// A deep link always wins, even if its target has gone away. Wait for all sources
+// before choosing a default and keep that preview stable across background refreshes.
+export function previewKey(model, filter, previous, loading) {
+  if (filter.item) return filter.item;
+  if (loading) return null;
+  const visible = visibleItems(model, filter);
+  return findItem(visible, previous)?.key ?? visible[0]?.key ?? null;
+}
 
 const loaded = (r) => ({ loading: r.loading, data: r.data });
 
@@ -90,7 +99,13 @@ export function ReviewQueue({ bookId, search = '' }) {
     [bookId, continuity.data, suggestions.data, open.data, doing.data, decided.data, done.data, deferredList.data, continuityOn, tasksOn],
   );
   const scoped = useMemo(() => scopeModel(model, pass, filter.inPass), [model, pass, filter.inPass]);
-  const item = findItem(model.all, filter.item);
+  const studio = useInStudio();
+  const [preview, setPreview] = useState({ scope: '', key: null });
+  const scope = `${bookId}|${search}`;
+  const loading = Object.values(sources).some((s) => s.loading) || (filter.pass && passList.loading);
+  const selectedKey = studio ? previewKey(scoped, filter, preview.scope === scope ? preview.key : null, loading) : filter.item;
+  if (preview.scope !== scope || preview.key !== selectedKey) setPreview({ scope, key: selectedKey });
+  const item = findItem(model.all, selectedKey);
   const source = item ? contextSource(item) : null;
   const context = useApi(source ? contextUrl(bookId, source) : null, key);
   const suggestionOne = useApi(item?.source === 'suggestion' ? suggestionUrl(bookId, item.id) : null, key);
@@ -164,7 +179,7 @@ export function ReviewQueue({ bookId, search = '' }) {
     if (!r.ok) setTaskError(r.error);
   };
 
-  const onFilter = (next) => navigate(`${queuePath(bookId)}${queueSearch(next)}`);
+  const onFilter = (next) => navigate(`${queuePath(bookId)}${queueSearch({ ...next, item: null })}`);
   const onCheck = (id, on) => setSelected((cur) => (on ? (cur.includes(id) ? cur : [...cur, id]) : cur.filter((x) => x !== id)));
   async function onBatch(decision) {
     const ids = selected;
@@ -196,6 +211,7 @@ export function ReviewQueue({ bookId, search = '' }) {
       <ReviewQueueView
         bookId={bookId}
         search={search}
+        selectedKey={selectedKey}
         sources={sources}
         onFilter={onFilter}
         selected={selected}
@@ -230,7 +246,7 @@ const NO_SUGGESTION = { data: null, loading: false, error: null };
  * The page itself, from already-loaded sources (the data side is ReviewQueue above; this is what the tests render).
  * `sources` holds the three lists (and optionally `suggestionDecided` and `taskDone`, what the Resolved tab lists, and `deferred`, GET /review/deferred). Suggestion rows have a checkbox; "Accept selected" / "Decline selected"
  * act on the checked ones (batch review). `batch.summary` is the result of the last call. `suggestion` is the opened suggestion of the selected item, `context` the lines around a finding's evidence.
- * @param {{ bookId: string, search?: string, sources: Record<string, { on?: boolean, loading: boolean, error?: string | null, data: any }>, onFilter?: (f: { source: string[], severity: string[] }) => void,
+ * @param {{ bookId: string, search?: string, selectedKey?: string | null, sources: Record<string, { on?: boolean, loading: boolean, error?: string | null, data: any }>, onFilter?: (f: { source: string[], severity: string[] }) => void,
  *   selected?: string[], onSelect?: (id: string, on: boolean) => void, onBatch?: (decision: 'accept' | 'decline' | 'defer' | 'reopen') => void, batch?: { busy: boolean, summary: { headline: string, failed: { id: string, title: string, reason: string }[] } | null },
  *   suggestion?: { data: any, loading: boolean, error: string | null }, context?: any, actions?: any, busy?: boolean, error?: string | null, compare?: boolean, onCompare?: () => void,
  *   passes?: any[], chapters?: { id: string, label: string, title: string }[], passActions?: any, passBusy?: boolean, passMessage?: string | null,
@@ -241,6 +257,7 @@ export function ReviewQueueView({
   bookId,
   search = '',
   sources,
+  selectedKey = null,
   onFilter = () => {},
   selected = [],
   onSelect = () => {},
@@ -280,11 +297,33 @@ export function ReviewQueueView({
   const loading = active.some((s) => sources[s].loading);
   const failed = active.filter((s) => !sources[s].loading && sources[s].error);
   const filtered = filter.source.length > 0 || filter.severity.length > 0;
-  const item = findItem(model.all, filter.item);
+  const studio = useInStudio();
+  const item = findItem(model.all, filter.item ?? selectedKey);
   const hrefFor = (k, tab = filter.tab) => `${queuePath(bookId)}${queueSearch({ ...filter, item: k, tab })}`;
   const pager = item ? suggestionPager(visibleItems(scoped, { ...filter, tab: 'open' }), item.key) : { n: 0, total: 0, prev: null, next: null };
+  const list = (
+    <div className="rq-side-col">
+      <ItemList
+        tab={filter.tab}
+        counts={tabCounts(scoped, filter)}
+        items={shown}
+        selectedKey={item?.key ?? null}
+        hrefFor={hrefFor}
+        selected={selected}
+        onCheck={onSelect}
+        onBatch={onBatch}
+        batch={batch}
+        loading={loading}
+        emptyOk={failed.length < active.length}
+        pass={pass}
+        inPass={filter.inPass}
+        onInPass={(on) => onFilter({ ...filter, inPass: on })}
+      />
+    </div>
+  );
   return (
     <main id="main" tabIndex={-1} className="page review-queue" data-book={bookId}>
+      {studio && <ShellExplorer label="Review items"><div className="review-queue">{list}</div></ShellExplorer>}
       <ShellExplorer label="Queue filters">
         <div className="rq-filters">
           <fieldset className="rq-group">
@@ -353,6 +392,9 @@ export function ReviewQueueView({
       </p>
       <div className="rq-layout">
         <div className="rq-main">
+          {studio && !item && !loading && (
+            <p role="status">{filter.item ? 'This review item is unavailable.' : 'No items match this view.'} {shown[0] && <Link to={hrefFor(shown[0].key)}>Open first result</Link>}</p>
+          )}
           {item && manuscript ? (
             <ManuscriptPane
               item={item}
@@ -364,28 +406,11 @@ export function ReviewQueueView({
               hrefFor={hrefFor}
               detail={{ suggestion, context, busy, error, actions, compare, onCompare, passCtx }}
             />
-          ) : (
+          ) : (item || !studio) && (
             <ItemDetail item={item} suggestion={suggestion} context={context} pager={pager} hrefFor={hrefFor} busy={busy} error={error} actions={actions} compare={compare} onCompare={onCompare} passCtx={passCtx} />
           )}
         </div>
-        <div className="rq-side-col">
-          <ItemList
-            tab={filter.tab}
-            counts={tabCounts(scoped, filter)}
-            items={shown}
-            selectedKey={item?.key ?? null}
-            hrefFor={hrefFor}
-            selected={selected}
-            onCheck={onSelect}
-            onBatch={onBatch}
-            batch={batch}
-            loading={loading}
-            emptyOk={failed.length < active.length}
-            pass={pass}
-            inPass={filter.inPass}
-            onInPass={(on) => onFilter({ ...filter, inPass: on })}
-          />
-        </div>
+        {!studio && list}
       </div>
       <EditorialInspector item={item} suggestionData={suggestion.data} busy={busy || passBusy} actions={actions} passCtx={passCtx} />
     </main>

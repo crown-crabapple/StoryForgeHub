@@ -56,6 +56,18 @@ const buttons = (markup) => nodes(markup).filter((n) => n.tag === 'button').map(
 
 describe('studio model', () => {
   const model = () => m.buildQueueModel(B, { continuity, suggestions, tasks: [open], decided, done });
+  test('Studio previews a stable visible item, respecting filters, deep links and loading', () => {
+    const queue = model();
+    const filters = m.parseQueueSearch('');
+    const first = m.previewKey(queue, filters, null, false);
+    assert.equal(first, queue.open[0].key);
+    assert.equal(m.previewKey(queue, filters, null, true), null);
+    assert.equal(m.previewKey(queue, filters, queue.open[1].key, false), queue.open[1].key);
+    assert.equal(m.previewKey(queue, { ...filters, item: 'task:deleted' }, first, true), 'task:deleted');
+    assert.equal(m.previewKey(queue, { ...filters, source: ['task'] }, first, false), 'task:tsk_1');
+    assert.equal(m.previewKey(queue, { ...filters, tab: 'resolved' }, first, false), queue.resolved[0].key);
+    assert.equal(m.previewKey({ ...queue, open: [] }, filters, first, false), null);
+  });
   test('id labels are derived per source, oldest first, and are the same for open and resolved items', () => {
     const all = model().all;
     const label = (key) => all.find((i) => i.key === key).label;

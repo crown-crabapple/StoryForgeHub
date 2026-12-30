@@ -23,9 +23,9 @@ export function useMedia(query) {
 /**
  * While `active` (the drawer is open and is an overlay at this width): focus moves in, Tab stays inside, Escape calls `onClose`, and focus goes back to the toggle
  * that opened it when it closes.
- * @param {{ active: boolean, onClose: () => void, panel: { current: HTMLElement | null }, toggle: { current: HTMLElement | null } }} p
+ * @param {{ active: boolean, onClose: () => void, panel: { current: HTMLElement | null }, toggle: { current: HTMLElement | null }, closeOnLink?: boolean }} p
  */
-export function useDrawer({ active, onClose, panel, toggle }) {
+export function useDrawer({ active, onClose, panel, toggle, closeOnLink = false }) {
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
@@ -38,6 +38,7 @@ export function useDrawer({ active, onClose, panel, toggle }) {
     const items = () => [...node.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
     (items()[0] ?? node).focus({ preventScroll: true });
     const onKeyDown = (e) => {
+      if (e.defaultPrevented || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         closeRef.current();
@@ -50,10 +51,20 @@ export function useDrawer({ active, onClose, panel, toggle }) {
         (next === -1 ? node : list[next]).focus();
       }
     };
+    // Portalled links bubble through the page's React tree, so listen on the DOM node.
+    let followed = false;
+    const onPick = (e) => {
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !e.target.closest?.('a[href]')) return;
+      followed = true;
+      closeRef.current();
+    };
+    if (closeOnLink) node.addEventListener('click', onPick);
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+      node.removeEventListener('click', onPick);
+      if (followed) document.getElementById('main')?.focus({ preventScroll: true });
+      else if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
-  }, [active, panel, toggle]);
+  }, [active, panel, toggle, closeOnLink]);
 }

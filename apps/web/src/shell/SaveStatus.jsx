@@ -6,8 +6,8 @@ import { useWrites } from './writes.jsx';
 const formatTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** The indicator itself: icon and words, never colour alone. `live` false: not a live region (a second copy of the indicator, such as the writing strip's).
- * @param {{ view: import('./save-state.js').SaveView, live?: boolean }} props */
-export function SaveStatusView({ view, live = true }) {
+ * @param {{ view: import('./save-state.js').SaveView, live?: boolean, compact?: boolean }} props */
+export function SaveStatusView({ view, live = true, compact = false }) {
   let icon = <CheckIcon />;
   let text;
   switch (view.kind) {
@@ -40,7 +40,7 @@ export function SaveStatusView({ view, live = true }) {
       text = 'Read-only';
       break;
     case 'saved':
-      text = `Saved ${formatTime(view.at)}`;
+      text = compact ? 'Saved' : `Saved ${formatTime(view.at)}`;
       break;
     default:
       icon = <SpinnerIcon />;
@@ -55,9 +55,9 @@ export function SaveStatusView({ view, live = true }) {
 }
 
 /** Connected indicator: writes made here plus the book's last reconcile time from /api/status. */
-export function SaveStatus({ bookId }) {
+export function SaveStatus({ bookId, compact = false }) {
   const { status } = useStatus();
   const { writes, editor } = useWrites();
   const lastReconciledAt = status?.books?.find((b) => b.book_id === bookId)?.last_reconciled_at ?? null;
-  return <SaveStatusView view={deriveSave({ bookId: bookId ?? null, writes, lastReconciledAt, editor })} />;
+  return <SaveStatusView compact={compact} view={deriveSave({ bookId: bookId ?? null, writes, lastReconciledAt, editor })} />;
 }

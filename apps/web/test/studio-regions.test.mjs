@@ -277,6 +277,12 @@ describe('Library opens a book where the author left it', () => {
   const wsAt = (mode, url) => m.rememberLocation(m.emptyWorkspace(), b, mode, url);
   test("the remembered place of the book's last mode", () => {
     assert.equal(m.landingHref(wsAt('plan', `/books/${b}?view=board`), b), `/books/${b}?view=board`);
+    const workspace = wsAt('world', `/books/${b}/codex`);
+    workspace.books[b].lastByMode.write = `/books/${b}?scene=arrival`;
+    assert.equal(m.landingHref(workspace, b, 'write'), `/books/${b}?scene=arrival`);
+    assert.equal(m.landingHref(wsAt('write', `/books/${b}?scene=s1&view=read`), b, 'write'), `/books/${b}?scene=s1`);
+    assert.equal(m.landingHref(wsAt('write', `/books/${b}?file=notes`), b, 'write'), `/books/${b}`);
+    assert.equal(m.landingHref(workspace, b), `/books/${b}/codex`);
     assert.equal(m.landingHref(wsAt('world', `/books/${b}/codex`), b), `/books/${b}/codex`);
     assert.equal(m.landingHref(wsAt('write', `/books/${b}?scene=s1#x`), b), `/books/${b}?scene=s1#x`);
   });

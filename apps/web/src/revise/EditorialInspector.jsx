@@ -41,12 +41,18 @@ export function EditorialInspector({ item, suggestionData, busy, actions, passCt
           <section aria-label="Evidence">
             <h3>Evidence</h3>
             <blockquote className="rq-quote">{quote}</blockquote>
+            {item.source === 'continuity' && item.evidence.slice(1).map((e, i) => (
+              <div key={i}>
+                <p className="muted">{e.where}</p>
+                <blockquote className="rq-quote">{e.text}</blockquote>
+              </div>
+            ))}
             <button
               type="button"
               className="btn btn-small"
               onClick={async () => {
                 try {
-                  await actions.copy(quote);
+                  await actions.copy(item.source === 'continuity' ? item.evidence.map((e) => e.text).join('\n') : quote);
                   setCopied(true);
                 } catch {
                   setCopied(false);

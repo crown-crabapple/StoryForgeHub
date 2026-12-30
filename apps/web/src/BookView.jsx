@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { ShellRegionsContext } from './platform/regions.jsx';
 import { postJson, useApi } from './api.js';
 import { ProseView } from './ProseView.jsx';
 import { Outline } from './Outline.jsx';
@@ -189,6 +190,12 @@ export function BookView({ bookId, sceneId, file }) {
   const { data: book, error, loading } = useApi(`/api/books/${encodeURIComponent(bookId)}`, version);
   const allScenes = book ? book.acts.flatMap((a) => a.chapters.flatMap((c) => c.scenes)) : [];
   const activeId = sceneId && allScenes.some((s) => s.id === sceneId) ? sceneId : (allScenes[0]?.id ?? null);
+  const publishLabel = useContext(ShellRegionsContext)?.setSceneLabel;
+  const title = allScenes.find((s) => s.id === activeId)?.title;
+  useEffect(() => {
+    if (publishLabel && view === 'write' && !file && title) publishLabel({ bookId, sceneId, activeId, title });
+    return () => publishLabel?.(null);
+  }, [publishLabel, bookId, sceneId, activeId, title, view, file]);
   const showScene = Boolean(book) && !file && activeId !== null && view !== 'read';
   const sceneUrl = showScene ? `/api/books/${encodeURIComponent(bookId)}/scenes/${encodeURIComponent(activeId)}` : null;
   const { data: scene, error: sceneError, loading: sceneLoading } = useApi(sceneUrl, version);

@@ -87,7 +87,7 @@ export function SceneBreakView({ node }) {
         ) : ctx.canEdit && !readOnly ? (
           <h2 className="sf-break-title">
             <button type="button" className="sf-break-name" title="Rename this scene" aria-label={`Scene title: ${title}. Rename`} onClick={() => setRenaming(true)}>
-              {title}
+              {ctx.headerScene === sceneId ? 'Rename scene' : title}
             </button>
           </h2>
         ) : (

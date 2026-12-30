@@ -43,9 +43,12 @@ export function ResumeRow({ picks, workspace }) {
         {picks.map(({ book, r }) => {
           const title = book.title ?? book.slug ?? book.id;
           const place = last(book.id);
+          const writing = landingHref(workspace, book.id, 'write');
+          const previous = landingHref(workspace, book.id);
+          const scene = workspace?.recent?.find((r) => r.bookId === book.id && r.url === writing)?.label;
           return (
             <li key={book.id}>
-              <Link to={landingHref(workspace, book.id)} className="lp-resume-card sf-card">
+              <div className="lp-resume-card sf-card">
                 <BookCover book={book} width={64} height={92} />
                 <span className="lp-resume-body">
                   <span className="lp-resume-title">{title}</span>
@@ -53,11 +56,13 @@ export function ResumeRow({ picks, workspace }) {
                   <SmallProgress book={book} />
                   <span className="lp-resume-foot">
                     {book.status && <span className="sf-chip">{book.status}</span>}
-                    {place && <span className="sf-card-meta lp-resume-place">{place}</span>}
+                    {scene && <span className="sf-card-meta lp-resume-place">{scene}</span>}
                   </span>
                   <span className="sf-card-meta">{r.edited ? `Edited ${ago(r.edited)}` : `Opened ${ago(r.opened)}`}</span>
+                  <Link className="btn btn-primary btn-small" to={writing} aria-label={`Resume writing ${title}`}>Resume writing</Link>
+                  {previous !== writing && <Link to={previous}>Return to {place || 'last view'}</Link>}
                 </span>
-              </Link>
+              </div>
             </li>
           );
         })}

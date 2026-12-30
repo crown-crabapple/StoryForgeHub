@@ -26,6 +26,7 @@ import { authorNotesByScene, buildChapterDoc, changedScenes, editedSceneIds, rep
 import { aggregateSaveState, cannotSaveText, readNotesOpen, writeNotesOpen } from './chapter-state.js';
 import { ChapterContext } from './ChapterContext.js';
 import { ChapterToolbar } from './ChapterToolbar.jsx';
+import { useInStudio } from '../platform/regions.jsx';
 import { ReferenceAside, ReferenceLayout } from '../writing/reference/ReferencePanel.jsx';
 import { SceneHeader } from '../writing/reference/SceneHeader.jsx';
 import { sceneLocation, sceneWhere, totalsText, wordTotals } from '../writing/reference/model.js';
@@ -137,7 +138,10 @@ function showScene(editor, sceneId, { focus = false } = {}) {
     editor.view.focus();
   }
   const dom = editor.view.nodeDOM(slice.breakPos);
-  if (dom instanceof HTMLElement) dom.scrollIntoView({ block: 'start' });
+  if (!(dom instanceof HTMLElement)) return;
+  const page = dom.closest('.studio-writing .workspace-main');
+  if (page && slice.breakPos === 0 && !focus) page.scrollTop = 0;
+  else dom.scrollIntoView({ block: 'start' });
 }
 
 function ChapterSurface({ book, chapter, act, loaded, activeId, focusSceneId, chapterLabel, objects, onStructureChanged, onCursorScene }) {
@@ -584,6 +588,8 @@ function ChapterSurface({ book, chapter, act, loaded, activeId, focusSceneId, ch
     };
   }, [setNotice]);
 
+  const studio = useInStudio();
+  const headerScene = studio && cursorScene === summaries[0]?.id ? cursorScene : null;
   const value = useMemo(() => {
     const scenes = Object.fromEntries(
       summaries.map((s) => {
@@ -592,8 +598,8 @@ function ChapterSurface({ book, chapter, act, loaded, activeId, focusSceneId, ch
         return [s.id, { title: ov && ov.base === (s.title ?? '') ? ov.value : (s.title ?? ''), summary: summaryOf[s.id] ?? '', sourceHref: sourceHref(book.id, s.id), problem: json?.problem ?? null }];
       }),
     );
-    return { bookId: book.id, canEdit: !can.readOnly, canReview: can.comment, canDecide: can.decide, scenes, snaps, errors, notices, offers, queued, notes, notesOpen, actions };
-  }, [book.id, summaries, loaded, titleOverride, summaryOf, can.readOnly, can.comment, can.decide, snaps, errors, notices, offers, queued, notes, notesOpen, actions]);
+    return { headerScene, bookId: book.id, canEdit: !can.readOnly, canReview: can.comment, canDecide: can.decide, scenes, snaps, errors, notices, offers, queued, notes, notesOpen, actions };
+  }, [headerScene, book.id, summaries, loaded, titleOverride, summaryOf, can.readOnly, can.comment, can.decide, snaps, errors, notices, offers, queued, notes, notesOpen, actions]);
 
   const addScene = async () => {
     const { saved } = await apiRef.current.flushAll();

@@ -4,7 +4,8 @@ import { Dialog } from '../shell/Dialog.jsx';
 import { useNavigate } from '../router.jsx';
 import { useShortcuts } from '../shortcuts/ShortcutsContext.jsx';
 import { INPUT_ID, LISTBOX_ID, groupRows, moveActive, paletteRows } from './palette-model.js';
-import { objectRows, statusText, useObjectSearch } from './use-object-search.js';
+import { useSearchQuery } from '../searchQuery.jsx';
+import { libraryRows, objectRows, statusText, useLibrarySearch, useObjectSearch } from './use-object-search.js';
 
 /**
  * Open the palette on its shortcut ('palette.open', Mod+K by default). The global listener skips key presses an editor already handled
@@ -42,8 +43,15 @@ function PaletteBody({ onClose, registry, ctx, displayShortcut, bookId }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const search = useObjectSearch(bookId, query);
-  const objects = useMemo(() => (bookId ? objectRows(search.hits, bookId) : []), [search.hits, bookId]);
+  const library = useSearchQuery();
+  const local = useObjectSearch(bookId, query);
+  const global = useLibrarySearch(bookId ? '' : query);
+  const search = bookId ? local : global;
+  const objects = useMemo(() => {
+    const results = bookId ? objectRows(search.hits, bookId) : libraryRows(search.hits);
+    if (query.trim()) results.push({ id: 'library.filter', optionId: 'cmdk-filter-library', label: `Search all books for “${query.trim()}”`, group: 'Library', enabled: true });
+    return results;
+  }, [search.hits, bookId, query]);
   const rows = useMemo(() => paletteRows(registry, query, ctx, objects), [registry, query, ctx, objects]);
   const status = statusText(search.active && !search.error, search.loading, objects.length);
   const index = rows.length === 0 ? -1 : Math.min(Math.max(active, 0), rows.length - 1);
@@ -56,6 +64,12 @@ function PaletteBody({ onClose, registry, ctx, displayShortcut, bookId }) {
 
   const runRow = (row) => {
     if (!row || !row.enabled) return;
+    if (row.id === 'library.filter') {
+      library.setQuery(query.trim());
+      if (bookId) navigate('/');
+      onClose();
+      return;
+    }
     if (row.href) {
       navigate(row.href);
       onClose();
@@ -93,6 +107,7 @@ function PaletteBody({ onClose, registry, ctx, displayShortcut, bookId }) {
         aria-controls={LISTBOX_ID}
         aria-activedescendant={activeRow ? activeRow.optionId : undefined}
         aria-autocomplete="list"
+        maxLength={200}
         autoComplete="off"
         spellCheck={false}
         value={query}
@@ -105,6 +120,7 @@ function PaletteBody({ onClose, registry, ctx, displayShortcut, bookId }) {
       <div className="sr-only" role="status" aria-live="polite">
         {status}
       </div>
+      {search.error && <p role="status">Search results are unavailable. Commands still work.</p>}
       <div id={LISTBOX_ID} className="cmdk-list" role="listbox" aria-label="Commands">
         {rows.length === 0 ? (
           <p className="cmdk-empty">{search.active && search.loading ? 'Searching…' : 'No matches'}</p>

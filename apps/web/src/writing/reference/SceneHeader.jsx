@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useInStudio } from '../../platform/regions.jsx';
+import { useMedia } from '../../shell/useDrawer.js';
 import { STATUSES } from '../../structure/helpers.js';
 import { formatCount, runFieldChange } from './model.js';
 import './reference.css';
@@ -45,6 +47,8 @@ function TextChip({ label, value, field = undefined }) {
  *   `actions`: controls drawn at the right of the first line (the chapter editor's "New scene").
  */
 export function SceneHeader({ line = null, title, status, pov, povName = undefined, povOptions, location = null, words, canEdit, onChange, actions = null }) {
+  const studio = useInStudio();
+  const phone = useMedia('(max-width: 767px)');
   const [pending, setPending] = useState(/** @type {Record<string, { value: string, base: string } | null>} */ ({}));
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const own = { status, pov };
@@ -59,6 +63,24 @@ export function SceneHeader({ line = null, title, status, pov, povName = undefin
     }
   }
   const statusOptions = STATUSES.map((s) => ({ value: s, label: s }));
+  const chips = (
+    <div className="sf-scene-chips">
+      {canEdit ? (
+        <SelectChip field="pov" label="POV" value={shown('pov')} options={povOptions} placeholder="Choose whose eyes…" onPick={(v) => pick('pov', v)} />
+      ) : (
+        <TextChip field="pov" label="POV" value={povName ?? (pov || 'none')} />
+      )}
+      {location && <TextChip field="location" label="Location" value={location} />}
+      {canEdit ? (
+        <SelectChip field="status" label="Status" value={shown('status')} options={statusOptions} placeholder="No status" onPick={(v) => pick('status', v)} />
+      ) : (
+        <TextChip field="status" label="Status" value={status || 'no status'} />
+      )}
+      <span className="sf-fchip sf-fchip-words" data-field="words">
+        <span className="sf-fchip-key">Words:</span> <span className="sf-fchip-value">{formatCount(words)}</span>
+      </span>
+    </div>
+  );
   return (
     <header className="sf-scene-head" aria-label="Scene">
       {(line || actions) && (
@@ -68,22 +90,12 @@ export function SceneHeader({ line = null, title, status, pov, povName = undefin
         </div>
       )}
       <h1 className="sf-scene-title">{title || 'Untitled scene'}</h1>
-      <div className="sf-scene-chips">
-        {canEdit ? (
-          <SelectChip field="pov" label="POV" value={shown('pov')} options={povOptions} placeholder="Choose whose eyes…" onPick={(v) => pick('pov', v)} />
-        ) : (
-          <TextChip field="pov" label="POV" value={povName ?? (pov || 'none')} />
-        )}
-        {location && <TextChip field="location" label="Location" value={location} />}
-        {canEdit ? (
-          <SelectChip field="status" label="Status" value={shown('status')} options={statusOptions} placeholder="No status" onPick={(v) => pick('status', v)} />
-        ) : (
-          <TextChip field="status" label="Status" value={status || 'no status'} />
-        )}
-        <span className="sf-fchip sf-fchip-words" data-field="words">
-          <span className="sf-fchip-key">Words:</span> <span className="sf-fchip-value">{formatCount(words)}</span>
-        </span>
-      </div>
+      {studio && phone ? (
+        <details className="studio-metadata">
+          <summary>{[povName || pov, shown('status')].filter(Boolean).join(' · ') || 'Scene details'} ▾</summary>
+          {chips}
+        </details>
+      ) : chips}
       {error && (
         <p className="error sf-scene-error" role="alert">
           {error}
