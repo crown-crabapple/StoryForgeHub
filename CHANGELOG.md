@@ -4,12 +4,34 @@ All notable changes to StoryForge are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+A feature release on the v3 line. Known limits and upgrade notes are in [docs/release-notes/0.4.0.md](docs/release-notes/0.4.0.md).
+
 ### Added
 
+- **A responsive writing space in Studio.** The manuscript keeps its width before the side panels dock. Reference is inside **Details**, and the formatting toggle is in the tab row. Small screens get a compact mode picker, a layout menu and keyboard-accessible drawers. The manuscript tree comes before recent views, tabs carry scene titles, and Resume writing is separate from the last project view. Commands and search share one entry point. The Review queue opens the first available finding when none is chosen.
+- **Series world and series notes.** A shared world page for each series (`/books/:id/shared`) shows its shared characters, places and lore, with search, **New shared entry** and **Bring in from a book** (a bulk move, `POST /api/books/:b/series-world/move`, that skips clashes with a reason). Series notes are `<series>/notes/<slug>.md` (schema `storyforge.series-note/v1`; `/api/books/:b/series-notes`). The Library opens a series' world and notes, and shared entries can have images.
+- **An image gallery on Codex entries.** An entry holds up to 50 images besides its portrait, with captions and an order (`images: [{ path, caption? }]`).
+- **Accept AI suggestions automatically, per book.** Off by default, in Book settings, AI (`preferences.ai.auto_accept`). When on, an edit an AI connection proposes through API v1 is accepted at once; Undo still works, and an accept that is refused stays pending.
+- **Shared story memory for AI connections.** New MCP tools `codex_recall` and `codex_remember` keep decisions and handoffs, with status, source and revision history, in the book's workspace. The workspace docs can be filtered by topic, source, kind and status. See [docs/larry-shared-memory.md](docs/larry-shared-memory.md).
+- **Review items inline in the scene text.** Revise shows the whole scene with suggestions, continuity findings and tasks marked where they sit, and previous and next within the scene.
+- **Database-only saves.** `serve --database <url> --database-only` keeps the working copy in memory and skips the Markdown mirror on disk; `STORYFORGE_DATABASE_ONLY=1` does the same for the systemd unit and the container. Off by default. See [docs/database-only.md](docs/database-only.md).
 - **Archive and restore a book.** Archive or restore a book from its card menu, and set a book's status in Book details.
 - **`--app`: StoryForge in its own window.** `serve --app` opens Edge or Chrome in app mode (own profile per port, no tabs); closing the window stops the server. `StoryForge.cmd` and `storyforge.sh` now use it instead of `--open`, which still opens a browser tab. Without Edge or Chrome it falls back to a tab; in shared mode it is ignored.
 - **Library sync.** A personal-mode StoryForge can sync chosen books both ways with a shared-mode host, by hand (**Sync now**), using a device sync key made under **Settings, Sync keys** (`/api/sync/v1`, `sync-keys.json`). Conflicts are shown and never overwritten. See [docs/sync.md](docs/sync.md) and [ADR 0016](docs/decisions/0016-library-sync.md).
 - **The Story Engine builds the story as it goes ([ADR 0017](docs/decisions/0017-engine-builds-the-story.md)).** The in-app agent now makes Codex entries, a World map and a Plot board canvas, the outline, threads and timeline events as each stage runs. What it writes carries an optional `ai_made: { run, at, sha256 }` mark (canvases: `storyforge.ai_made`; malformed is warning `W323`) and shows an **AI** badge until the author edits it or chooses **Mark as mine** (`POST /api/books/:b/items/mine`). A write from the engine to an item the author owns is refused (`409 AUTHOR_OWNED`) and the engine proposes instead. Each run starts with a digest of the author's changes since the last run. The chat shows a run log of what was made, views refresh every second during a run, and **Undo this run** (`POST /api/books/:b/agent/runs/:run/undo`) reverses a run newest first, stopping at anything edited since. New MCP tools `codex_create_event`, `codex_propose_change` and `codex_get_changes`; `codex_update_event` sets title, order, dates and people; the agent's grant gains `canvas`. Creating an entry, thread, canvas, event or workspace doc is now undoable.
+
+### Changed
+
+- **The app is called Larry in the UI.** The packages, commands, files and settings keep the StoryForge name.
+- **AI Studio** has simpler navigation and a responsive Today dashboard.
+- **Speed.** Approving, declining and batch review of suggestions are faster; parsed front matter is cached across validation runs; the Review page reads tasks, passes and deferred items from the shared validation result.
+
+### Fixed
+
+- Export no longer refuses a book because text from an archived scene was moved into a kept scene. A real leak of an archived scene is still caught.
+- Sync uploads a book into a free folder when the name is taken, and shows each book's error and the host's reason when it refuses one.
 
 ## [0.3.0] - 2026-12-01
 
